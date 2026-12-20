@@ -453,3 +453,80 @@ final class ReadsTests: XCTestCase {
         XCTAssertEqual(ArticleMarkdown.plain("## H\n\nSome **bold** [link](https://example.com) text."), "Some bold link text.")
     }
 }
+
+// MARK: - Atlas
+
+final class AtlasTests: XCTestCase {
+    func testShortlistKeepsTheClosestAboveTheFloor() {
+        let now = Date()
+        func page(_ id: String) -> AtlasPage {
+            AtlasPage(id: id, domainID: nil, parentID: nil, title: id, kind: "", status: .spark, summary: "", links: [],
+                      createdAt: now, updatedAt: now, deleted: false, dirty: false)
+        }
+        let scored = [AtlasStore.Candidate(page: page("a"), score: 0.31), AtlasStore.Candidate(page: page("b"), score: 0.62),
+                      AtlasStore.Candidate(page: page("c"), score: 0.1), AtlasStore.Candidate(page: page("d"), score: 0.45)]
+        XCTAssertEqual(AtlasStore.top(scored, limit: 2).map(\.page.id), ["b", "d"])
+        XCTAssertEqual(AtlasStore.top(scored, limit: 8).map(\.page.id), ["b", "d", "a"])
+        XCTAssertEqual(AtlasAI.rules(AtlasStore.top(scored, limit: 8)).pageIDs, ["b"])
+    }
+
+    func testPathRaisesButNeverLowersAScore() {
+        XCTAssertEqual(AtlasStore.combined(own: 0.3, path: nil), 0.3)
+        XCTAssertEqual(AtlasStore.combined(own: 0.3, path: 0.7), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(AtlasStore.combined(own: 0.6, path: 0.2), 0.6)
+    }
+
+    func testRowsRoundTrip() throws {
+        let t = Date(timeIntervalSince1970: 1_797_000_000)
+        let page = AtlasPage(id: "zp-book", domainID: "moneyless-world", parentID: "moneyless-world", title: "Zero Profit",
+                             kind: "Book", status: .deadEnd, summary: "A book.", links: [AtlasLink(label: "Site", url: "https://example.com")],
+                             createdAt: t, updatedAt: t, deleted: false, dirty: true)
+        let back = try XCTUnwrap(AtlasStore.page(from: AtlasStore.row(from: page, user: "user_a")))
+        XCTAssertEqual(back.status, .deadEnd)
+        XCTAssertEqual(back.links, page.links)
+        XCTAssertEqual(back.parentID, "moneyless-world")
+        XCTAssertFalse(back.dirty)
+        let snip = AtlasSnippet(id: "snip_j1", journalID: "j1", pageIDs: ["zp-book", "zp-store"], type: .learning, text: "Learned it.",
+                                reflection: "", at: t, createdAt: t, updatedAt: t, deleted: false, dirty: true)
+        let row = AtlasStore.row(from: snip, user: nil)
+        XCTAssertEqual(row["type"] as? String, "learning")
+        let s = try XCTUnwrap(AtlasStore.snippet(from: row))
+        XCTAssertEqual(s.pageIDs, ["zp-book", "zp-store"])
+        XCTAssertEqual(s.at, t)
+    }
+
+    func testOnlyHttpsLinksAreShown() {
+        let page = AtlasPage(id: "x", domainID: nil, parentID: nil, title: "x", kind: "", status: .spark, summary: "",
+                             links: [AtlasLink(label: "ok", url: "https://example.com"), AtlasLink(label: "bad", url: "javascript:alert(1)"),
+                                     AtlasLink(label: "plain", url: "http://example.com")],
+                             createdAt: Date(), updatedAt: Date(), deleted: false, dirty: false)
+        XCTAssertEqual(page.safeLinks.map(\.label), ["ok"])
+    }
+
+    @MainActor
+    func testLinkParsingAndHelpers() {
+        XCTAssertEqual(IdeaDetailView.parseLinks("Repo | https://example.com/r\nhttps://example.com\njavascript:x\nNotes | ftp://x"),
+                       [AtlasLink(label: "Repo", url: "https://example.com/r"), AtlasLink(label: "", url: "https://example.com")])
+        XCTAssertEqual(AtlasStore.slug("Films & stories", existing: []), "films-and-stories")
+        XCTAssertEqual(AtlasStore.slug("Apps", existing: ["apps"]), "apps-2")
+        XCTAssertEqual(AtlasStore.excerpt("One. Two.  Three"), "One. Two. Three")
+        XCTAssertTrue(AtlasStore.excerpt(String(repeating: "word ", count: 100)).hasSuffix("…"))
+    }
+}
+
+// MARK: - Re-transcribe
+
+final class RetranscribeTests: XCTestCase {
+    func testReplacesOnlyTheChosenRecording() {
+        let body = "First part.\n\n— Continued 20 Dec 2026 at 09:00 —\n\nSecond part.\n\n— Continued 20 Dec 2026 at 10:00 —\n\nThird."
+        XCTAssertEqual(Processor.replacingPart(1, of: body, parts: 3, with: "New second."),
+                       "First part.\n\n— Continued 20 Dec 2026 at 09:00 —\n\nNew second.\n\n— Continued 20 Dec 2026 at 10:00 —\n\nThird.")
+        XCTAssertEqual(Processor.replacingPart(0, of: body, parts: 3, with: "New first.")?.hasPrefix("New first.\n\n— Continued"), true)
+    }
+
+    func testRefusesWhenSectionsNoLongerMatch() {
+        let edited = "First part, with the marker removed by hand. Second part."
+        XCTAssertNil(Processor.replacingPart(1, of: edited, parts: 2, with: "x"))
+        XCTAssertNil(Processor.replacingPart(3, of: "a\n\n— Continued now —\n\nb", parts: 2, with: "x"))
+    }
+}

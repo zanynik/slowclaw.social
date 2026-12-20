@@ -14,7 +14,7 @@ const KINDS = [
   { id: 'note', label: 'Notes', one: 'note' },
 ];
 
-const state = { session: null, journals: [], spaces: [], items: [], book: [], news: null, videos: null, reads: null, loading: false, error: null, query: '' };
+const state = { session: null, journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, news: null, videos: null, reads: null, loading: false, error: null, query: '' };
 const app = document.getElementById('app');
 
 // ---------- tiny DOM helper (text is always set via textContent) ----------
@@ -116,7 +116,7 @@ async function phone(method, path, body) {
 function signOut() {
   if (MODE === 'local' && state.session) phone('POST', 'api/signout').catch(() => {});
   saveSession(null);
-  Object.assign(state, { journals: [], spaces: [], items: [], book: [], news: null, videos: null, reads: null, error: null, query: '' });
+  Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, news: null, videos: null, reads: null, error: null, query: '' });
   render();
 }
 
@@ -139,6 +139,7 @@ async function loadAll() {
   try {
     if (MODE === 'local') {
       const d = await phone('GET', 'api/data');
+      state.atlas = { domains: d.atlas_domains || [], pages: d.atlas_pages || [], snippets: d.atlas_snippets || [] };
       Object.assign(state, { journals: d.journals, spaces: d.spaces, items: d.space_items, book: d.book_nodes, news: d.news, videos: d.videos || null, reads: d.reads || null });
     } else {
       if (!state.session.email) {
@@ -146,8 +147,11 @@ async function loadAll() {
         const user = await res.json().catch(() => ({}));
         if (user.email) saveSession({ ...state.session, email: user.email });
       }
-      const [journals, spaces, items, book] = await Promise.all([fetchAll('journals'), fetchAll('spaces'), fetchAll('space_items'), fetchAll('book_nodes')]);
-      Object.assign(state, { journals, spaces, items, book });
+      // The atlas tables are newer: an account without them still loads everything else.
+      const optional = table => fetchAll(table).catch(() => []);
+      const [journals, spaces, items, book, domains, pages, snippets] = await Promise.all([fetchAll('journals'), fetchAll('spaces'),
+        fetchAll('space_items'), fetchAll('book_nodes'), optional('atlas_domains'), optional('atlas_pages'), optional('atlas_snippets')]);
+      Object.assign(state, { journals, spaces, items, book, atlas: { domains, pages, snippets } });
     }
   } catch (e) {
     state.error = e.message;
@@ -215,12 +219,13 @@ function dayLabel(iso) {
 }
 
 // ---------- views ----------
-const TITLES = { journals: 'Journal', todos: 'To-dos', book: 'Book', news: 'News', videos: 'Videos', reads: 'Reads', unsorted: 'Unsorted', new: 'New entry' };
+const TITLES = { journals: 'Journal', todos: 'To-dos', book: 'Book', atlas: 'Idea atlas', news: 'News', videos: 'Videos', reads: 'Reads', unsorted: 'Unsorted', new: 'New entry' };
 function pageTitle() {
   const r = route();
   if (!state.session) return 'SlowClaw';
   const name = r.view === 'space' ? spaceById(r.id)?.name
     : r.view === 'journal' ? (j => j && journalTitle(j))(state.journals.find(j => j.id === r.id))
+    : r.view === 'idea' ? atlasPage(r.id)?.title
     : TITLES[r.view];
   return name ? name + ' · SlowClaw' : 'SlowClaw';
 }
@@ -407,6 +412,7 @@ function shell() {
       navItem('All journals', '#/journals', state.journals.length, r.view === 'journals'),
       navItem('To-dos', '#/todos', state.items.filter(i => i.kind === 'todo' && !i.done && spaceById(i.space_id)).length, r.view === 'todos'),
       navItem('Book', '#/book', state.book.filter(isPassage).length, r.view === 'book'),
+      state.atlas.pages.length ? navItem('Idea atlas', '#/atlas', state.atlas.pages.length, r.view === 'atlas' || r.view === 'idea') : null,
       state.news ? navItem('News', '#/news', state.news.length, r.view === 'news') : null,
       state.videos ? navItem('Videos', '#/videos', state.videos.reduce((n, g) => n + g.videos.length, 0), r.view === 'videos') : null,
       state.reads ? navItem('Reads', '#/reads', state.reads.reduce((n, g) => n + g.articles.length, 0), r.view === 'reads') : null,
@@ -427,6 +433,8 @@ function shell() {
   else if (r.view === 'new') content = journalView(null);
   else if (r.view === 'todos') content = todosView();
   else if (r.view === 'book') content = bookView(r.id);
+  else if (r.view === 'atlas') content = atlasView();
+  else if (r.view === 'idea') content = ideaView(r.id);
   else if (r.view === 'news' && state.news) content = newsView();
   else if (r.view === 'videos' && state.videos) content = videosView();
   else if (r.view === 'reads' && state.reads) content = readsView();
@@ -614,7 +622,17 @@ function journalView(id) {
       h('button', { class: 'primary', onclick: () => go('#/') }, 'Done'),
       isNew ? null : h('button', { onclick: () => { if (confirm('Delete this entry?')) { closed = true; clearTimeout(timer); save('journals', { ...j, deleted: true, title: '', body: '' }); go('#/'); } } }, 'Delete')),
     fromThis.length ? h('div', { class: 'card' }, h('h2', {}, 'From this entry'),
-      h('ul', { class: 'items' }, fromThis.map(i => h('li', {}, h('span', { class: 'chip' }, KINDS.find(k => k.id === i.kind)?.one || i.kind), h('span', { class: 'text' }, i.text))))) : null);
+      h('ul', { class: 'items' }, fromThis.map(i => h('li', {}, h('span', { class: 'chip' }, KINDS.find(k => k.id === i.kind)?.one || i.kind), h('span', { class: 'text' }, i.text))))) : null,
+    ideasFor(isNew ? null : id));
+}
+
+// The ideas a journal entry moves, as the iPhone linked them.
+function ideasFor(journalID) {
+  const s = journalID && state.atlas.snippets.find(x => x.journal_id === journalID);
+  const ideas = s ? (s.page_ids || []).map(atlasPage).filter(Boolean) : [];
+  if (!ideas.length) return null;
+  return h('div', { class: 'card' }, h('h2', {}, 'Ideas · ' + (STEP[s.type] || s.type)),
+    h('ul', { class: 'ideas' }, ideas.map(p => ideaRow(p))));
 }
 
 function todosView() {
@@ -685,6 +703,65 @@ function bookView() {
           j ? h('button', { class: 'link small', onclick: () => go('#/journal/' + encodeURIComponent(j.id)) },
             'From “' + journalTitle(j) + '”, ' + dayLabel(j.created_at)) : null);
       }))));
+}
+
+// ---------- idea atlas: ideas, and the journal moments that moved them (made on the iPhone) ----------
+const STATUS = { spark: 'Spark', exploring: 'Exploring', building: 'Building', shipped: 'Done', parked: 'Parked', 'dead-end': 'Tested: not feasible' };
+const STEP = { progress: 'Progress', learning: 'Learning', 'dead-end': 'Dead end', note: 'Note' };
+const atlasPage = id => state.atlas.pages.find(p => p.id === id);
+const ideaPath = id => state.atlas.snippets.filter(s => (s.page_ids || []).includes(id)).sort((a, b) => b.at.localeCompare(a.at));
+const ideaKids = id => state.atlas.pages.filter(p => p.parent_id === id && p.id !== id).sort((a, b) => a.title.localeCompare(b.title));
+const safeLinks = p => (Array.isArray(p.links) ? p.links : []).filter(l => l && /^https:\/\//i.test(l.url || ''));
+
+function ideaRow(p, child) {
+  const steps = ideaPath(p.id).length;
+  return h('li', { class: child ? 'child' : '' }, h('button', { onclick: () => go('#/idea/' + encodeURIComponent(p.id)) },
+    h('span', { class: 'status-dot ' + p.status, title: STATUS[p.status] || p.status }),
+    h('span', {}, p.title),
+    h('span', { class: 'muted small' }, (STATUS[p.status] || p.status) + (steps ? ` · ${steps} ${steps === 1 ? 'entry' : 'entries'}` : ''))));
+}
+
+function atlasView() {
+  const { domains, pages } = state.atlas;
+  const top = d => pages.filter(p => (p.domain_id || null) === d && !atlasPage(p.parent_id)).sort((a, b) => a.title.localeCompare(b.title));
+  const sections = [...domains].sort((a, b) => a.sort_order - b.sort_order || a.title.localeCompare(b.title))
+    .map(d => ({ title: d.title || d.id, list: top(d.id) }));
+  const known = new Set(domains.map(d => d.id));
+  const loose = pages.filter(p => !known.has(p.domain_id) && !atlasPage(p.parent_id));
+  if (loose.length) sections.push({ title: 'Not in an area', list: loose });
+  return h('div', { class: 'atlas' },
+    h('h1', {}, 'Idea atlas'),
+    h('p', { class: 'muted small' }, `${pages.length} ideas. Your iPhone links each new journal entry to the ideas it moves: progress, a learning, or a dead end.`),
+    sections.filter(s => s.list.length).map(s => h('section', { class: 'card' },
+      h('h2', {}, s.title),
+      h('ul', { class: 'ideas' }, s.list.flatMap(p => [ideaRow(p), ...ideaKids(p.id).map(k => ideaRow(k, true))])))));
+}
+
+function ideaView(id) {
+  const p = atlasPage(id);
+  if (!p) return h('div', {}, h('h1', {}, 'Idea atlas'), h('p', { class: 'muted' }, 'This idea is not here any more.'),
+    h('button', { class: 'link', onclick: () => go('#/atlas') }, 'Back to the atlas'));
+  const parent = atlasPage(p.parent_id);
+  const domain = state.atlas.domains.find(d => d.id === p.domain_id);
+  const path = ideaPath(id);
+  const journal = jid => state.journals.find(j => j.id === jid);
+  return h('div', { class: 'atlas' },
+    h('button', { class: 'link small', onclick: () => go('#/atlas') }, '← Idea atlas'),
+    h('h1', {}, p.title),
+    h('p', { class: 'muted small' }, [STATUS[p.status] || p.status, p.kind, domain?.title].filter(Boolean).join(' · ')),
+    parent ? h('p', { class: 'small' }, 'Part of ', h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(parent.id)) }, parent.title)) : null,
+    p.summary ? h('p', {}, p.summary) : null,
+    safeLinks(p).length ? h('p', { class: 'links' }, safeLinks(p).map(l => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.label || l.url))) : null,
+    ideaKids(id).length ? h('section', { class: 'card' }, h('h2', {}, 'Pieces'), h('ul', { class: 'ideas' }, ideaKids(id).map(k => ideaRow(k)))) : null,
+    h('section', { class: 'card' }, h('h2', {}, path.length ? `Path · ${path.length}` : 'Path'),
+      path.length ? h('ol', { class: 'path' }, path.map(s => {
+        const j = s.journal_id && journal(s.journal_id);
+        return h('li', { class: 'step ' + s.type },
+          h('div', { class: 'muted small' }, (STEP[s.type] || s.type) + ' · ' + dayLabel(s.at)),
+          h('p', {}, s.text),
+          s.reflection && s.reflection !== 'Linked by hand.' ? h('p', { class: 'muted small' }, s.reflection) : null,
+          j ? h('button', { class: 'link small', onclick: () => go('#/journal/' + encodeURIComponent(j.id)) }, 'Open “' + journalTitle(j) + '”') : null);
+      })) : h('p', { class: 'muted' }, 'Journal entries that move this idea will show here.')));
 }
 
 // ---------- news (local view only: the cards are made on the iPhone) ----------

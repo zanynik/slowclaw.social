@@ -256,6 +256,9 @@ final class LocalServer: ObservableObject {
                 "spaces": store.visibleSpaces.map { CloudSync.row(from: $0, user: nil) },
                 "space_items": store.items.filter { !$0.deleted }.map { CloudSync.row(from: $0, user: nil) },
                 "book_nodes": book,
+                "atlas_domains": AtlasStore.shared.visibleDomains.map { AtlasStore.row(from: $0, user: nil) },
+                "atlas_pages": AtlasStore.shared.visiblePages.map { AtlasStore.row(from: $0, user: nil) },
+                "atlas_snippets": AtlasStore.shared.snippets.filter { !$0.deleted }.map { AtlasStore.row(from: $0, user: nil) },
                 "news": news,
                 "videos": Dictionary(grouping: VideoStore.shared.videos, by: \.theme).map { theme, vs -> [String: Any] in
                     ["label": theme, "videos": vs.map { ["id": $0.id, "title": $0.title, "channel": $0.channel] }]

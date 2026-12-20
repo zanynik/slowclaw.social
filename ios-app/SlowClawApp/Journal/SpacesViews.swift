@@ -3,6 +3,7 @@ import UIKit
 
 struct SpacesView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var atlas: AtlasStore
     @EnvironmentObject private var processor: Processor
     @EnvironmentObject private var cloud: CloudSync
     @State private var newSpaceName = ""
@@ -39,6 +40,22 @@ struct SpacesView: View {
                         }
                     } footer: {
                         if let reason = OnDeviceAI.unavailableReason { Text(reason) }
+                    }
+                }
+
+                Section {
+                    NavigationLink {
+                        AtlasView()
+                    } label: {
+                        let ideas = atlas.visiblePages.count
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Idea atlas")
+                                Text(ideas == 0 ? "Your ideas and projects, and every step on them"
+                                                : "\(ideas) \(ideas == 1 ? "idea" : "ideas") and every step on them")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: { Image(systemName: "sparkles") }
                     }
                 }
 

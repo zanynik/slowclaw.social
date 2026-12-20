@@ -87,6 +87,18 @@ try {
     check(name + ' page', true);
   }
 
+  await nav('Idea atlas');
+  await page.waitForSelector('.ideas li.child');
+  check('atlas lists ideas with their pieces', (await page.locator('.ideas li').count()) === 2);
+  await page.click('.ideas li button:has-text("A reading group")');
+  await page.waitForSelector('.path .step.progress');
+  check('an idea shows its path', /every second week/.test(await page.locator('.path').innerText()));
+  check('only https links are shown', (await page.locator('.atlas .links a').count()) === 1);
+  await page.click('.path button:has-text("Open")');
+  await page.waitForSelector('.editor textarea');
+  check('a step opens its entry, which shows its ideas', (await page.locator('.card h2:has-text("Ideas · Progress")').count()) === 1);
+  await page.click('text=Done');
+
   await nav('Book');
   await page.waitForSelector('.chapter .passage');
   check('book marks a gap, between passages', (await page.locator('.chapter .book-line.bridge + .passage').count()) === 1);
