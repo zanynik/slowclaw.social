@@ -178,3 +178,25 @@ a.read-title:hover { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Idea atlas */
+.ideas { list-style: none; margin: 0; padding: 0; }
+.ideas li button { display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left; background: none; border: 0; padding: 8px 0; color: inherit; font: inherit; cursor: pointer; border-top: 1px solid var(--line); }
+.ideas li:first-child button { border-top: 0; }
+.ideas li.child button { padding-left: 22px; }
+.ideas li button span:nth-child(2) { flex: 1; }
+.status-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--muted); transform: translateY(-1px); }
+.status-dot.spark { background: #eab308; }
+.status-dot.exploring { background: #0891b2; }
+.status-dot.building { background: var(--accent); }
+.status-dot.shipped { background: var(--done); }
+.status-dot.parked { background: var(--muted); }
+.status-dot.dead-end { background: #9333ea; }
+.atlas .links { display: flex; flex-wrap: wrap; gap: 8px; }
+.atlas .links a { font-size: 13px; padding: 3px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+.path { list-style: none; margin: 0; padding: 0; }
+.path .step { border-left: 3px solid var(--line); padding: 2px 0 10px 12px; margin-bottom: 6px; }
+.path .step.progress { border-color: var(--accent); }
+.path .step.learning { border-color: #0891b2; }
+.path .step.dead-end { border-color: #9333ea; }
+.path .step p { margin: 4px 0; }

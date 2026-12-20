@@ -57,6 +57,21 @@ phrases. It appears right away; when the phone is idle Apple Intelligence tidies
 
 Continue any entry with **Continue recording**: the new words are added to the same entry.
 
+Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
+and shows the new text to check before it replaces just that recording's part of the entry.
+
+### The idea atlas
+
+Spaces opens the **Idea atlas**: every idea and project, grouped by area, with the pieces of a big
+project under it. Each idea has a status (spark, exploring, building, shipped, parked, dead end),
+links and a path: the journal entries that moved it forward, taught something, or hit a dead end.
+New entries are linked on the phone: MiniLM shortlists the closest ideas and Apple Intelligence
+picks the ones the entry is really about and whether it is progress, a learning, a dead end or a
+note (without Apple Intelligence only a clear match is linked). Change the links by hand under
+"Ideas" on any entry; older entries are linked with "Link older entries". The tables follow the
+Unity Ontology layout (areas = domains, ideas = pages, linked entries = snippets), so the same
+data can be exported to a Unity Catalog knowledge base. The website shows the atlas too.
+
 ### Signing in a browser
 
 - **slowclaw.social:** the page shows a QR code. Scan it in Settings. The phone proves it holds
@@ -81,7 +96,7 @@ the old database and recordings are left in place).
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/prototype/` | Where book and Discover rules are tried on real journals before they are ported. |
 | `docs/` | How the book and Discover work and what was measured; the nightly agent's instructions. |
-| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` and `20261104090000_book_and_nostr_links.sql` define the current tables. |
+| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` and `20261104090000_book_and_nostr_links.sql` define the current tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`). |
 | `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions). |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 

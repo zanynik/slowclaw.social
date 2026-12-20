@@ -105,6 +105,9 @@ final class Processor: ObservableObject {
             } else if autoOrganize,
                       let j = store.visibleJournals.last(where: { $0.status == .ready && !$0.organized && $0.createdAt >= autoOrganizeSince && $0.spaceID == nil }) {
                 await organize(j.id)
+            } else if let j = store.visibleJournals.last(where: { AtlasStore.shared.needsMapping($0) }) {
+                activity = "Linking to your ideas…"
+                await AtlasStore.shared.map(j)
             } else if let j = store.visibleJournals.last(where: { BookStore.shared.needsReading($0) }) {
                 // Oldest first, so the book grows in the order life happened.
                 let remaining = store.visibleJournals.filter { BookStore.shared.needsReading($0) }.count - 1
@@ -216,6 +219,73 @@ final class Processor: ObservableObject {
         let cleaned = await OnDeviceAI.cleanTranscript(source)
         store.updateJournal(id) { $0.body = cleaned }
         activity = nil
+    }
+
+    // MARK: - Re-transcribe
+
+    /// Transcribes one saved recording again from its audio file and cleans it up.
+    /// Changes nothing: the caller shows the result and applies it with `applyRetranscription`.
+    func retranscribe(url: URL) async -> (raw: String, cleaned: String)? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let raw = await Task.detached(priority: .userInitiated) { await Transcriber.transcribe(url: url) }.value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        let cleaned = await OnDeviceAI.cleanTranscript(raw)
+        return (raw, cleaned)
+    }
+
+    /// Puts a fresh transcript of recording `part` (of `parts`) into the entry. With one
+    /// recording the whole text is replaced; with several, only that recording's section.
+    /// Returns false when the sections can no longer be told apart (the text was edited).
+    @discardableResult
+    func applyRetranscription(journalID: String, part: Int, parts: Int, raw: String, cleaned: String) -> Bool {
+        guard let j = store.journal(journalID) else { return false }
+        let body: String
+        if parts <= 1 {
+            body = cleaned
+        } else if let replaced = Self.replacingPart(part, of: j.body, parts: parts, with: cleaned) {
+            body = replaced
+        } else {
+            return false
+        }
+        store.updateJournal(journalID) {
+            $0.body = body
+            if parts <= 1 { $0.transcript = raw }
+            $0.status = .ready
+        }
+        BookStore.shared.reread(journalID)
+        kick()
+        return true
+    }
+
+    /// Adds a fresh transcript to the end of the entry, for when sections cannot be matched.
+    func appendRetranscription(journalID: String, part: Int, cleaned: String) {
+        store.updateJournal(journalID) { $0.body += "\n\n— Recording \(part + 1), transcribed again —\n\n" + cleaned }
+        BookStore.shared.reread(journalID)
+        kick()
+    }
+
+    /// The marker `appendRecording` puts between recordings.
+    nonisolated static let continuedMarker = #"\n\n— Continued [^\n]*—\n\n"#
+
+    /// Replaces section `index` of a body made of `parts` recordings joined by the
+    /// continuation marker. Nil when the body does not have exactly that many sections.
+    nonisolated static func replacingPart(_ index: Int, of body: String, parts: Int, with text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: continuedMarker) else { return nil }
+        let ns = body as NSString
+        let markers = regex.matches(in: body, range: NSRange(location: 0, length: ns.length)).map(\.range)
+        guard markers.count == parts - 1, (0..<parts).contains(index) else { return nil }
+        var sections: [String] = []
+        var start = 0
+        for m in markers {
+            sections.append(ns.substring(with: NSRange(location: start, length: m.location - start)))
+            start = m.location + m.length
+        }
+        sections.append(ns.substring(from: start))
+        sections[index] = text
+        var out = sections[0]
+        for (k, m) in markers.enumerated() { out += ns.substring(with: m) + sections[k + 1] }
+        return out
     }
 
     func refreshSummary(spaceID: String) async {

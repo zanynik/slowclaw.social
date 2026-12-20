@@ -39,6 +39,8 @@ Read `README.md` first.
     cuts, gaps, keyphrases; the arrangement mirrors `tools/prototype/arrange.py` line by line),
     `BookEngine.swift` (vectors, words), `Book.swift` (store, layout, background polish, sync
     rows), `BookViews.swift`. See `docs/book.md`.
+  - `Atlas/` — `Atlas.swift` (ideas, areas and linked entries; MiniLM shortlist, Apple
+    Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`.
   - `Discover/` — `Discover.swift` (theme searches, relevance), `News.swift` (Google News RSS,
     reading history), `Videos.swift` (channel feeds), `Reads.swift` (Nostr long-form essays from
     chosen writers, Markdown blocks) and their views. See `docs/discover.md`.

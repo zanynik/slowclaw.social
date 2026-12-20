@@ -42,6 +42,16 @@ const data = {
     row({ id: 'gap_node_3', journal_id: null, kind: 'bridge', text: 'The book jumps here. What connects these two thoughts?', position: 2.5, chapter: 1, chapter_title: 'Morning walk' }, 0),
     row({ id: 'node_3', journal_id: 'journal_3', kind: 'passage', text: 'What if the reading group met every second week and each person brought one page they loved?', position: 3, chapter: 1, chapter_title: 'Morning walk' }, 1),
   ],
+  atlas_domains: [
+    row({ id: 'reading', title: 'Reading', description: '', sort_order: 0 }, 30),
+  ],
+  atlas_pages: [
+    row({ id: 'idea_group', domain_id: 'reading', parent_id: null, title: 'A reading group', kind: 'Project', status: 'exploring', summary: 'Meet every second week; each person brings one page they loved.', links: [{ label: 'Notes', url: 'https://example.com/notes' }, { label: 'bad', url: 'javascript:alert(1)' }] }, 21),
+    row({ id: 'idea_host', domain_id: 'reading', parent_id: 'idea_group', title: 'Find a host for the first evening', kind: '', status: 'spark', summary: '', links: [] }, 1),
+  ],
+  atlas_snippets: [
+    row({ id: 'snip_journal_3', journal_id: 'journal_3', page_ids: ['idea_group', 'idea_host'], type: 'progress', text: 'Settled the format: every second week, one loved page each.', reflection: '', at: ago(1) }, 1),
+  ],
   news: [
     { id: 'card_1', topic: 'Draft & Week', headline: 'Why short deadlines help writers finish', summary: '', has_image: false, sources: 'Example News', newest: ago(0),
       articles: [{ title: 'Why short deadlines help writers finish', source: 'Example News', url: 'https://example.com/deadlines' }] },

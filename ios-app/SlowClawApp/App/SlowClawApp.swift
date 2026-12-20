@@ -8,6 +8,7 @@ struct SlowClawApp: App {
     @StateObject private var cloud = CloudSync.shared
     @StateObject private var recorder = AudioRecorder()
     @StateObject private var book = BookStore.shared
+    @StateObject private var atlas = AtlasStore.shared
     @StateObject private var news = NewsStore.shared
     @StateObject private var videos = VideoStore.shared
     @StateObject private var reads = ReadsStore.shared
@@ -22,6 +23,7 @@ struct SlowClawApp: App {
                 .environmentObject(cloud)
                 .environmentObject(recorder)
                 .environmentObject(book)
+                .environmentObject(atlas)
                 .environmentObject(news)
                 .environmentObject(videos)
                 .environmentObject(reads)
@@ -29,6 +31,7 @@ struct SlowClawApp: App {
                 .task {
                     LegacyImport.runIfNeeded(store: store)
                     book.onLocalChange = { CloudSync.shared.schedulePush() }
+                    atlas.onLocalChange = { CloudSync.shared.schedulePush() }
                     processor.start()
                     if local.enabled { local.start() }
                     await cloud.sync()
@@ -43,6 +46,7 @@ struct SlowClawApp: App {
             case .background:
                 store.saveNow()
                 book.saveNow()
+                atlas.saveNow()
                 // iOS suspends the app in the background; the browser reconnects on return.
                 local.stop()
             default:

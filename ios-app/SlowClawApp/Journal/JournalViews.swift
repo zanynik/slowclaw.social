@@ -207,6 +207,7 @@ struct JournalDetailView: View {
     @State private var working = false
     @State private var continuing = false
     @State private var confirmDelete = false
+    @State private var retranscribing: RetranscribeRequest?
     @FocusState private var typing: Bool
     @StateObject private var player = AudioPlayer()
 
@@ -247,6 +248,8 @@ struct JournalDetailView: View {
                         }
                     }
 
+                    JournalIdeasSection(journal: j)
+
                     let fromThis = store.items(fromJournal: j.id)
                     if !fromThis.isEmpty {
                         Section("From this entry") {
@@ -260,15 +263,30 @@ struct JournalDetailView: View {
                     if !parts.isEmpty {
                         Section(parts.count == 1 ? "Recording" : "Recordings") {
                             ForEach(Array(parts.enumerated()), id: \.offset) { index, url in
-                                Button {
-                                    player.toggle(url)
-                                } label: {
-                                    let playingThis = player.playing && player.current == url
-                                    Label(playingThis ? "Pause" : (parts.count == 1 ? "Play recording" : "Play part \(index + 1)"),
-                                          systemImage: playingThis ? "pause.circle" : "play.circle")
+                                HStack {
+                                    Button {
+                                        player.toggle(url)
+                                    } label: {
+                                        let playingThis = player.playing && player.current == url
+                                        Label(playingThis ? "Pause" : (parts.count == 1 ? "Play recording" : "Play part \(index + 1)"),
+                                              systemImage: playingThis ? "pause.circle" : "play.circle")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    Spacer()
+                                    Button {
+                                        save()
+                                        player.stop()
+                                        retranscribing = RetranscribeRequest(url: url, part: index, parts: parts.count)
+                                    } label: {
+                                        Label("Re-transcribe", systemImage: "text.badge.checkmark")
+                                            .labelStyle(.iconOnly)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .disabled(j.status != .ready)
+                                    .accessibilityLabel(parts.count == 1 ? "Re-transcribe recording" : "Re-transcribe part \(index + 1)")
                                 }
                             }
-                            Text("Audio stays on this iPhone and is not synced.")
+                            Text("Audio stays on this iPhone and is not synced. Tap \(Image(systemName: "text.badge.checkmark")) to transcribe a recording again.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -339,6 +357,11 @@ struct JournalDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $continuing) { RecordView(continuing: journalID) }
+        .sheet(item: $retranscribing) { request in
+            RetranscribeView(journalID: journalID, request: request) { newBody in
+                if let newBody { bodyText = newBody }
+            }
+        }
     }
 
     private func save() {
@@ -386,5 +409,94 @@ final class AudioPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in self.playing = false }
+    }
+}
+
+struct RetranscribeRequest: Identifiable {
+    let url: URL
+    let part: Int
+    let parts: Int
+    var id: String { url.path }
+}
+
+/// Transcribes one recording again and shows the new text before anything changes.
+struct RetranscribeView: View {
+    @EnvironmentObject private var processor: Processor
+    @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let journalID: String
+    let request: RetranscribeRequest
+    /// Called with the entry's new text when it was replaced, nil otherwise.
+    let done: (String?) -> Void
+    @State private var result: (raw: String, cleaned: String)?
+    @State private var text = ""
+    @State private var failed = false
+    @State private var cannotMatch = false
+
+    private var what: String { request.parts == 1 ? "the recording" : "part \(request.part + 1)" }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if result != nil {
+                    Form {
+                        Section {
+                            TextEditor(text: $text).frame(minHeight: 260)
+                        } header: {
+                            Text("New transcript of \(what)")
+                        } footer: {
+                            Text(request.parts == 1
+                                 ? "Replacing swaps the entry's text for this one, including any edits you made."
+                                 : "Replacing swaps the section of the entry that came from \(what).")
+                        }
+                        if cannotMatch {
+                            Section {
+                                Button("Add to the end of the entry") {
+                                    processor.appendRetranscription(journalID: journalID, part: request.part, cleaned: text)
+                                    done(store.journal(journalID)?.body); dismiss()
+                                }
+                            } footer: {
+                                Text("The entry's text was edited, so the section from \(what) can't be found.")
+                            }
+                        }
+                    }
+                } else if failed {
+                    ContentUnavailableView("No speech recognized", systemImage: "waveform.slash",
+                                           description: Text("The recording is still saved on this iPhone."))
+                } else {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Transcribing \(what) again…").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .navigationTitle("Re-transcribe")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil); dismiss() } }
+                if let result, !cannotMatch {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Replace") {
+                            if processor.applyRetranscription(journalID: journalID, part: request.part, parts: request.parts,
+                                                             raw: result.raw, cleaned: text) {
+                                done(store.journal(journalID)?.body); dismiss()
+                            } else {
+                                cannotMatch = true
+                            }
+                        }
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .task {
+                if let r = await processor.retranscribe(url: request.url) {
+                    result = r; text = r.cleaned
+                } else {
+                    failed = true
+                }
+            }
+        }
+        .interactiveDismissDisabled(result != nil)
     }
 }

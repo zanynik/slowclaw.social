@@ -190,6 +190,7 @@ final class Store: ObservableObject {
             try? FileManager.default.removeItem(at: url)
         }
         BookStore.shared.journalDeleted(id)
+        AtlasStore.shared.journalDeleted(id)
     }
 
     /// Bulk insert used by the one-time legacy import. Skips IDs already present.

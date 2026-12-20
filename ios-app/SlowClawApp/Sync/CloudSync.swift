@@ -77,6 +77,7 @@ final class CloudSync: ObservableObject {
         // A new sign-in pushes everything once so the cloud has a full copy.
         store.markAllDirty()
         BookStore.shared.markAllDirty()
+        AtlasStore.shared.markAllDirty()
         resetCursors()
         await linkIdentity()
         await sync()
@@ -89,6 +90,7 @@ final class CloudSync: ObservableObject {
             try adopt(v, fallbackEmail: email)
             store.markAllDirty()
             BookStore.shared.markAllDirty()
+            AtlasStore.shared.markAllDirty()
             resetCursors()
             await linkIdentity()
             await sync()
@@ -138,6 +140,7 @@ final class CloudSync: ObservableObject {
         UserDefaults.standard.set(session?.userID, forKey: linkedKey)
         store.markAllDirty()
         BookStore.shared.markAllDirty()
+        AtlasStore.shared.markAllDirty()
         resetCursors()
         await sync()
     }
@@ -294,7 +297,7 @@ final class CloudSync: ObservableObject {
     private func cursorKey(_ table: String) -> String { "slowclaw.sync.cursor.\(table)" }
 
     private func resetCursors() {
-        for t in ["journals", "spaces", "space_items", "book_nodes"] { UserDefaults.standard.removeObject(forKey: cursorKey(t)) }
+        for t in ["journals", "spaces", "space_items", "book_nodes", "atlas_domains", "atlas_pages", "atlas_snippets"] { UserDefaults.standard.removeObject(forKey: cursorKey(t)) }
     }
 
     func schedulePush() {
@@ -319,6 +322,10 @@ final class CloudSync: ObservableObject {
             try await pull("journals") { rows in for r in rows { if let j = Self.journal(from: r) { self.store.applyRemote(journal: j) } } }
             try await pull("space_items") { rows in for r in rows { if let i = Self.item(from: r) { self.store.applyRemote(item: i) } } }
             try await pull("book_nodes") { rows in BookStore.shared.applyRemote(rows: rows) }
+            let atlas = AtlasStore.shared
+            try await pull("atlas_domains") { rows in for r in rows { if let d = AtlasStore.domain(from: r) { atlas.applyRemote(domain: d) } } }
+            try await pull("atlas_pages") { rows in for r in rows { if let p = AtlasStore.page(from: r) { atlas.applyRemote(page: p) } } }
+            try await pull("atlas_snippets") { rows in for r in rows { if let x = AtlasStore.snippet(from: r) { atlas.applyRemote(snippet: x) } } }
             try await push()
             lastSynced = Date()
             UserDefaults.standard.set(lastSynced!.timeIntervalSince1970, forKey: "slowclaw.sync.last")
@@ -365,6 +372,12 @@ final class CloudSync: ObservableObject {
         let nodes = BookStore.shared.dirtyNodes
         try await upsert("book_nodes", nodes.map { BookStore.row(from: $0, user: s.userID) })
         BookStore.shared.markPushed(nodes)
+        let atlas = AtlasStore.shared
+        let domains = atlas.dirtyDomains, pages = atlas.dirtyPages, snippets = atlas.dirtySnippets
+        try await upsert("atlas_domains", domains.map { AtlasStore.row(from: $0, user: s.userID) })
+        try await upsert("atlas_pages", pages.map { AtlasStore.row(from: $0, user: s.userID) })
+        try await upsert("atlas_snippets", snippets.map { AtlasStore.row(from: $0, user: s.userID) })
+        atlas.markPushed(domains: domains, pages: pages, snippets: snippets)
     }
 
     private func upsert(_ table: String, _ rows: [[String: Any]]) async throws {
