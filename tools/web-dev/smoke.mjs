@@ -87,6 +87,18 @@ try {
     check(name + ' page', true);
   }
 
+  await nav('Feed');
+  await page.waitForSelector('.feed .block.card');
+  check('feed shows the latest block first', /first evening/.test(await page.locator('.feed .block.card h2').first().innerText()));
+  check('what was added today is highlighted', (await page.locator('.feed mark.today:has-text("Nobody wants to read first")').count()) === 1
+    && (await page.locator('.feed mark:has-text("Four chairs")').count()) === 0);
+  check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 1
+    && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 1);
+  check('an unsafe published link is not shown', (await page.locator('.reactions a[href^="javascript"]').count()) === 0);
+  await page.click('.feed .block.card >> nth=0 >> button.link.small.muted');
+  await page.waitForSelector('.feed.work details');
+  check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');
+
   await nav('Idea atlas');
   await page.waitForSelector('.ideas li.child');
   check('atlas lists ideas with their pieces', (await page.locator('.ideas li').count()) === 2);

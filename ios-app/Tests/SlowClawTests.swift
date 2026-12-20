@@ -530,3 +530,73 @@ final class RetranscribeTests: XCTestCase {
         XCTAssertNil(Processor.replacingPart(3, of: "a\n\n— Continued now —\n\nb", parts: 2, with: "x"))
     }
 }
+
+final class WorksTests: XCTestCase {
+    private let d0 = Date(timeIntervalSince1970: 1_000_000)
+    private var d1: Date { d0.addingTimeInterval(86_400) }
+    private var d2: Date { d0.addingTimeInterval(2 * 86_400) }
+
+    func testTokensJoinBackExactly() {
+        let s = "INT. SUPERMARKET – DAY\n\nA child  looks up. "
+        XCTAssertEqual(BlockDiff.tokens(s).joined(), s)
+    }
+
+    func testWordsKeepTheVersionThatAddedThem() {
+        let pieces = BlockDiff.attribute([
+            BlockVersion(at: d0, body: "The child looks up."),
+            BlockVersion(at: d1, body: "The small child looks up."),
+            BlockVersion(at: d2, body: "The small child looks up. No prices anywhere."),
+        ])
+        XCTAssertEqual(pieces.map(\.text).joined(), "The small child looks up. No prices anywhere.")
+        XCTAssertEqual(pieces.map(\.at), [d0, d1, d0, d2])
+        XCTAssertEqual(pieces[1].text, "small ")
+        XCTAssertEqual(pieces[3].text, "No prices anywhere.")
+    }
+
+    func testRemovedWordsDisappearAndRestStays() {
+        let pieces = BlockDiff.attribute([
+            BlockVersion(at: d0, body: "one two three four"),
+            BlockVersion(at: d1, body: "one three four five"),
+        ])
+        XCTAssertEqual(pieces, [BlockDiff.Piece(text: "one three four ", at: d0), BlockDiff.Piece(text: "five", at: d1)])
+    }
+
+    func testFreshness() {
+        let now = d0.addingTimeInterval(10 * 86_400)
+        XCTAssertEqual(Freshness.of(now.addingTimeInterval(-3600), now: now), .today)
+        XCTAssertEqual(Freshness.of(now.addingTimeInterval(-2 * 86_400), now: now), .recent)
+        XCTAssertEqual(Freshness.of(now.addingTimeInterval(-5 * 86_400), now: now), .older)
+        XCTAssertEqual(Freshness.of(now.addingTimeInterval(-5 * 86_400), now: now, since: now.addingTimeInterval(-6 * 86_400)), .today)
+    }
+
+    func testBlockRowsAndUnsafeImagesAreDropped() {
+        let row: [String: Any] = ["id": "b1", "work_id": "w1", "title": "Scene 1", "stage": "image", "body": "Text",
+                                  "revised_at": "2026-12-20T10:00:00Z", "history": [["at": "2026-12-19T10:00:00Z", "body": "Old"]],
+                                  "image": "data:image/svg+xml;base64,PHN2Zz4=", "action": "publish",
+                                  "done_url": "javascript:alert(1)",
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        let b = WorksStore.block(from: row)
+        XCTAssertEqual(b?.stage, .image)
+        XCTAssertEqual(b?.action, .publish)
+        XCTAssertNil(b?.image)
+        XCTAssertNil(b?.safeDoneURL)
+        XCTAssertEqual(b?.versions.map(\.body), ["Old", "Text"])
+        let r = BlockReaction(id: "r1", blockID: "b1", workID: "w1", kind: .note, note: "Shorter", createdAt: d0, updatedAt: d0,
+                              deleted: false, dirty: true)
+        XCTAssertEqual(WorksStore.reaction(from: WorksStore.row(from: r, user: "user_a"))?.note, "Shorter")
+    }
+
+    func testSVGCheck() {
+        let ok = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="10" height="10" fill="url(#g)"/></svg>"#
+        XCTAssertTrue(SVGCheck.isSafe(ok))
+        XCTAssertEqual(SVGCheck.aspect(ok), 960 / 540, accuracy: 0.001)
+        for bad in [#"<svg onload="alert(1)"></svg>"#, #"<svg><script>x()</script></svg>"#,
+                    #"<svg><image href="https://example.com/a.png"/></svg>"#, #"<svg><foreignObject/></svg>"#,
+                    #"<svg><style>@import url(x)</style></svg>"#, "<div><svg></svg></div>"] {
+            XCTAssertFalse(SVGCheck.isSafe(bad), bad)
+        }
+        let row: [String: Any] = ["id": "b2", "work_id": "w1", "svg": #"<svg onload="x()"></svg>"#,
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        XCTAssertNil(WorksStore.block(from: row)?.svg)
+    }
+}

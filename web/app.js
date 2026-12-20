@@ -14,7 +14,7 @@ const KINDS = [
   { id: 'note', label: 'Notes', one: 'note' },
 ];
 
-const state = { session: null, journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, news: null, videos: null, reads: null, loading: false, error: null, query: '' };
+const state = { session: null, journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [] }, news: null, videos: null, reads: null, loading: false, error: null, query: '' };
 const app = document.getElementById('app');
 
 // ---------- tiny DOM helper (text is always set via textContent) ----------
@@ -116,7 +116,7 @@ async function phone(method, path, body) {
 function signOut() {
   if (MODE === 'local' && state.session) phone('POST', 'api/signout').catch(() => {});
   saveSession(null);
-  Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, news: null, videos: null, reads: null, error: null, query: '' });
+  Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [] }, news: null, videos: null, reads: null, error: null, query: '' });
   render();
 }
 
@@ -140,6 +140,7 @@ async function loadAll() {
     if (MODE === 'local') {
       const d = await phone('GET', 'api/data');
       state.atlas = { domains: d.atlas_domains || [], pages: d.atlas_pages || [], snippets: d.atlas_snippets || [] };
+      state.works = { works: d.works || [], blocks: d.blocks || [], reactions: d.block_reactions || [] };
       Object.assign(state, { journals: d.journals, spaces: d.spaces, items: d.space_items, book: d.book_nodes, news: d.news, videos: d.videos || null, reads: d.reads || null });
     } else {
       if (!state.session.email) {
@@ -149,9 +150,10 @@ async function loadAll() {
       }
       // The atlas tables are newer: an account without them still loads everything else.
       const optional = table => fetchAll(table).catch(() => []);
-      const [journals, spaces, items, book, domains, pages, snippets] = await Promise.all([fetchAll('journals'), fetchAll('spaces'),
-        fetchAll('space_items'), fetchAll('book_nodes'), optional('atlas_domains'), optional('atlas_pages'), optional('atlas_snippets')]);
-      Object.assign(state, { journals, spaces, items, book, atlas: { domains, pages, snippets } });
+      const [journals, spaces, items, book, domains, pages, snippets, works, blocks, reactions] = await Promise.all([fetchAll('journals'), fetchAll('spaces'),
+        fetchAll('space_items'), fetchAll('book_nodes'), optional('atlas_domains'), optional('atlas_pages'), optional('atlas_snippets'),
+        optional('works'), optional('blocks'), optional('block_reactions')]);
+      Object.assign(state, { journals, spaces, items, book, atlas: { domains, pages, snippets }, works: { works, blocks, reactions } });
     }
   } catch (e) {
     state.error = e.message;
@@ -202,7 +204,11 @@ function route() {
   return { view: parts[0] || 'journals', id: decodeURIComponent(parts[1] || '') };
 }
 const go = hash => { location.hash = hash; };
-window.addEventListener('hashchange', () => { document.querySelector('.side')?.classList.remove('open'); render(); });
+window.addEventListener('hashchange', () => {
+  document.querySelector('.side')?.classList.remove('open');
+  if (!['feed', 'work'].includes(route().view)) feedSince = null;
+  render();
+});
 
 // ---------- helpers ----------
 const spaceById = id => state.spaces.find(s => s.id === id);
@@ -219,13 +225,14 @@ function dayLabel(iso) {
 }
 
 // ---------- views ----------
-const TITLES = { journals: 'Journal', todos: 'To-dos', book: 'Book', atlas: 'Idea atlas', news: 'News', videos: 'Videos', reads: 'Reads', unsorted: 'Unsorted', new: 'New entry' };
+const TITLES = { feed: 'Feed', journals: 'Journal', todos: 'To-dos', book: 'Book', atlas: 'Idea atlas', news: 'News', videos: 'Videos', reads: 'Reads', unsorted: 'Unsorted', new: 'New entry' };
 function pageTitle() {
   const r = route();
   if (!state.session) return 'SlowClaw';
   const name = r.view === 'space' ? spaceById(r.id)?.name
     : r.view === 'journal' ? (j => j && journalTitle(j))(state.journals.find(j => j.id === r.id))
     : r.view === 'idea' ? atlasPage(r.id)?.title
+    : r.view === 'work' ? workByID(r.id)?.title
     : TITLES[r.view];
   return name ? name + ' · SlowClaw' : 'SlowClaw';
 }
@@ -409,6 +416,7 @@ function shell() {
   side.append(
     h('div', { class: 'brand' }, 'SlowClaw', h('button', { class: 'icon', title: 'Refresh', 'aria-label': 'Refresh', onclick: loadAll }, '↻')),
     h('ul', { class: 'nav' },
+      feedBlocks().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
       navItem('All journals', '#/journals', state.journals.length, r.view === 'journals'),
       navItem('To-dos', '#/todos', state.items.filter(i => i.kind === 'todo' && !i.done && spaceById(i.space_id)).length, r.view === 'todos'),
       navItem('Book', '#/book', state.book.filter(isPassage).length, r.view === 'book'),
@@ -435,6 +443,8 @@ function shell() {
   else if (r.view === 'book') content = bookView(r.id);
   else if (r.view === 'atlas') content = atlasView();
   else if (r.view === 'idea') content = ideaView(r.id);
+  else if (r.view === 'feed') content = feedView();
+  else if (r.view === 'work') content = workView(r.id);
   else if (r.view === 'news' && state.news) content = newsView();
   else if (r.view === 'videos' && state.videos) content = videosView();
   else if (r.view === 'reads' && state.reads) content = readsView();
@@ -762,6 +772,177 @@ function ideaView(id) {
           s.reflection && s.reflection !== 'Linked by hand.' ? h('p', { class: 'muted small' }, s.reflection) : null,
           j ? h('button', { class: 'link small', onclick: () => go('#/journal/' + encodeURIComponent(j.id)) }, 'Open “' + journalTitle(j) + '”') : null);
       })) : h('p', { class: 'muted' }, 'Journal entries that move this idea will show here.')));
+}
+
+// ---------- feed: the finished blocks your journaling produced (written by the works agent) ----------
+const LOOKED_KEY = 'slowclaw.feed.looked';
+const SINCE_KEY = 'slowclaw.feed.since-last-look';
+const workByID = id => state.works.works.find(w => w.id === id && !w.deleted);
+const changedAt = b => (b.revised_at > b.updated_at ? b.revised_at : b.updated_at) || b.updated_at;
+const feedBlocks = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id)).sort((a, b) => changedAt(b).localeCompare(changedAt(a)));
+const workBlocks = id => state.works.blocks.filter(b => b.work_id === id && !b.deleted)
+  .sort((a, b) => (a.position - b.position) || a.created_at.localeCompare(b.created_at));
+const reactionsFor = id => state.works.reactions.filter(r => r.block_id === id && !r.deleted).sort((a, b) => a.created_at.localeCompare(b.created_at));
+const thumbOf = id => reactionsFor(id).filter(r => r.kind === 'up' || r.kind === 'down').pop()?.kind;
+const safeImage = s => typeof s === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : null;
+// Same rule as the database check (supabase/migrations/20261220140000_blocks_svg.sql). Drawn as an
+// <img>, an SVG can neither run scripts nor load anything.
+const safeSvg = s => typeof s === 'string' && s.length <= 60000 && /^\s*<svg[\s>]/i.test(s)
+  && !/(<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=)/i
+    .test(s.replace(/xmlns(:xlink)?\s*=\s*"http:\/\/www\.w3\.org\/[0-9]{4}\/(svg|xlink)"/gi, '')) ? s : null;
+const pictureOf = b => safeSvg(b.svg) ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(b.svg) : safeImage(b.image);
+const safeHttps = s => typeof s === 'string' && /^https:\/\//i.test(s) ? s : null;
+const lastLook = () => localStorage.getItem(LOOKED_KEY) || '';
+const newSinceLook = () => { const l = lastLook(); return feedBlocks().filter(b => !l || changedAt(b) > l).length; };
+let feedSince = null; // captured when the feed opens, so highlights stay put while reading
+
+// Which words of a block arrived when; mirrors BlockDiff in ios-app/SlowClawApp/Works/Works.swift.
+const tokensOf = s => s.match(/\S+\s*|^\s+/g) || [];
+function lcsPairs(a, b) {
+  const n = a.length, m = b.length, t = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const pairs = []; let i = 0, j = 0;
+  while (i < n && j < m) { if (a[i] === b[j]) { pairs.push([i, j]); i++; j++; } else if (t[i + 1][j] >= t[i][j + 1]) i++; else j++; }
+  return pairs;
+}
+function attribute(versions) {
+  if (!versions.length) return [];
+  let words = tokensOf(versions[0].body).map(w => [w, versions[0].at]);
+  for (const v of versions.slice(1)) {
+    const next = tokensOf(v.body), old = words.map(w => w[0].trim()), neu = next.map(w => w.trim());
+    let start = 0; while (start < old.length && start < neu.length && old[start] === neu[start]) start++;
+    let eo = old.length, en = neu.length; while (eo > start && en > start && old[eo - 1] === neu[en - 1]) { eo--; en--; }
+    const stamps = next.map(() => v.at);
+    for (let k = 0; k < start; k++) stamps[k] = words[k][1];
+    for (let k = 0; k < neu.length - en; k++) stamps[en + k] = words[eo + k][1];
+    const a = old.slice(start, eo), b = neu.slice(start, en);
+    if (a.length && b.length && a.length * b.length <= 1e6) for (const [i, j] of lcsPairs(a, b)) stamps[start + j] = words[start + i][1];
+    words = next.map((w, k) => [w, stamps[k]]);
+  }
+  const pieces = [];
+  for (const [w, at] of words) { const last = pieces[pieces.length - 1]; if (last && last.at === at) last.text += w; else pieces.push({ text: w, at }); }
+  return pieces;
+}
+const versionsOf = b => [...(Array.isArray(b.history) ? b.history : []).filter(v => v && typeof v.body === 'string' && v.at), { at: b.revised_at || b.created_at, body: b.body || '' }];
+function freshness(at, since) {
+  if (since != null) return at > since ? 'today' : '';
+  const age = Date.now() - new Date(at).getTime();
+  return age < 864e5 ? 'today' : age < 3 * 864e5 ? 'recent' : '';
+}
+const sinceMode = () => localStorage.getItem(SINCE_KEY) === '1';
+function blockText(b) {
+  const since = sinceMode() ? (feedSince ?? lastLook()) : null;
+  const script = workByID(b.work_id)?.kind === 'script';
+  return h('div', { class: 'block-text' + (script ? ' script' : '') }, attribute(versionsOf(b)).map(p => {
+    const f = freshness(p.at, since);
+    return f ? h('mark', { class: f, title: 'Added ' + dayLabel(p.at) }, p.text) : p.text;
+  }));
+}
+function legend() {
+  return h('p', { class: 'legend small muted' },
+    sinceMode() ? [h('mark', { class: 'today' }, 'new since you last looked')] : [h('mark', { class: 'today' }, 'today'), ' ', h('mark', { class: 'recent' }, 'last 3 days')],
+    ' · ', h('button', { class: 'link', onclick: () => { localStorage.setItem(SINCE_KEY, sinceMode() ? '0' : '1'); render(); } },
+      sinceMode() ? 'Highlight by age' : 'Highlight what is new since I last looked'));
+}
+async function react(b, kind, note = '') {
+  if (MODE === 'local') { flash('React on your iPhone, or on slowclaw.social.'); return; }
+  const now = new Date().toISOString();
+  if (kind === 'up' || kind === 'down') {
+    const current = thumbOf(b.id);
+    for (const r of reactionsFor(b.id).filter(r => r.kind === 'up' || r.kind === 'down')) await saveReaction({ ...r, deleted: true, updated_at: now });
+    if (current === kind) { render(); return; }
+  }
+  await saveReaction({ id: uid('react'), block_id: b.id, work_id: b.work_id, kind, note, created_at: now, updated_at: now, deleted: false });
+  flash(kind === 'approve' ? 'It goes out on the agent’s next run' : 'Saved');
+  render();
+}
+async function saveReaction(row) {
+  try {
+    const saved = (await rest('POST', 'block_reactions?on_conflict=user_id,id', [row]))[0] || row;
+    const list = state.works.reactions, i = list.findIndex(r => r.id === saved.id);
+    if (i >= 0) list[i] = saved; else list.push(saved);
+  } catch (e) { flash(e.message, { sticky: true }); }
+}
+// A picture to share must be a PNG: draw the SVG onto a canvas.
+function svgToPng(svg) {
+  return new Promise(resolve => {
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth || 960; c.height = im.naturalHeight || 540;
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/png'));
+    };
+    im.onerror = () => resolve(null);
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+}
+async function shareBlock(b) {
+  const text = [b.title, b.body].filter(Boolean).join('\n\n');
+  try {
+    const img = safeImage(b.image) || (safeSvg(b.svg) ? await svgToPng(b.svg) : null);
+    if (img && navigator.canShare) {
+      const blob = await (await fetch(img)).blob();
+      const file = new File([blob], (b.title || 'block').replace(/[^\w-]+/g, '-') + (blob.type === 'image/png' ? '.png' : '.jpg'), { type: blob.type });
+      if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: b.title, text: b.caption || b.title }); return; }
+    }
+    if (navigator.share) { await navigator.share({ title: b.title, text }); return; }
+    await navigator.clipboard.writeText(text); flash('Copied');
+  } catch (e) { if (e.name !== 'AbortError') flash('Could not share: ' + e.message); }
+}
+function reactionBar(b) {
+  const t = thumbOf(b.id), approved = reactionsFor(b.id).some(r => r.kind === 'approve');
+  const done = safeHttps(b.done_url);
+  const mail = b.action === 'send' ? 'mailto:' + encodeURIComponent((b.action_to || '').trim()) + '?subject=' + encodeURIComponent(b.title || '') + '&body=' + encodeURIComponent(b.body || '') : null;
+  return h('div', { class: 'reactions' },
+    h('button', { class: 'icon' + (t === 'up' ? ' on' : ''), title: 'Good', 'aria-label': 'Good', onclick: () => react(b, 'up') }, '👍'),
+    h('button', { class: 'icon' + (t === 'down' ? ' on' : ''), title: 'Not right', 'aria-label': 'Not right', onclick: () => react(b, 'down') }, '👎'),
+    h('button', { class: 'link small', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, 'Say what to change'),
+    h('span', { class: 'grow' }),
+    b.action !== 'none' ? h('button', { class: 'link small', onclick: () => shareBlock(b) }, 'Share') : null,
+    mail ? h('a', { class: 'button', href: mail }, 'Send') : null,
+    b.action === 'publish' ? (done ? h('a', { href: done, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓')
+      : b.done_at ? h('span', { class: 'muted small' }, 'Published ✓')
+      : approved ? h('span', { class: 'muted small' }, 'Publishing soon')
+      : h('button', { class: 'primary', onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '”? It goes out on the agent’s next run.')) react(b, 'approve'); } }, 'Publish')) : null);
+}
+function blockCard(b, inFeed) {
+  const w = workByID(b.work_id), img = pictureOf(b);
+  const notes = reactionsFor(b.id).filter(r => r.kind === 'note');
+  return h('article', { class: 'block' + (inFeed ? ' card' : ''), id: 'b-' + b.id },
+    inFeed && w ? h('button', { class: 'link small muted', onclick: () => go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)) },
+      w.title + ' · ' + ({ text: 'Text', image: 'Picture', '3d': '3D', video: 'Video' }[b.stage] || b.stage) + ' · ' + dayLabel(changedAt(b)) + ' →') : null,
+    b.title ? h('h2', {}, b.title) : null,
+    img ? h('img', { src: img, alt: b.caption || b.title || '', loading: 'lazy' }) : null,
+    b.body ? blockText(b) : null,
+    b.caption ? h('p', { class: 'muted small caption' }, b.caption) : null,
+    !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
+    !inFeed && (b.history || []).length ? h('details', { class: 'small' }, h('summary', { class: 'muted' }, `${b.history.length + 1} versions`),
+      versionsOf(b).reverse().map(v => h('div', { class: 'version' }, h('div', { class: 'muted' }, dayLabel(v.at)), h('p', {}, v.body)))) : null,
+    reactionBar(b));
+}
+function feedView() {
+  if (feedSince == null) { feedSince = lastLook(); localStorage.setItem(LOOKED_KEY, new Date().toISOString()); }
+  const list = feedBlocks();
+  return h('div', { class: 'feed' },
+    h('h1', {}, 'Feed'),
+    list.length ? [legend(), ...list.map(b => blockCard(b, true))]
+      : h('p', { class: 'muted' }, 'Nothing made yet. Keep journaling: when an entry turns into something real, like a scene, a passage or a picture, it appears here.'));
+}
+function workView(id) {
+  const w = workByID(id);
+  if (!w) return h('div', {}, h('h1', {}, 'Feed'), h('p', { class: 'muted' }, 'This work is not here any more.'), h('button', { class: 'link', onclick: () => go('#/feed') }, 'Back to the feed'));
+  const idea = atlasPage(w.page_id), pub = safeHttps(w.published_url);
+  const focus = decodeURIComponent(location.hash.split('/')[3] || '');
+  if (focus) setTimeout(() => document.getElementById('b-' + focus)?.scrollIntoView({ block: 'start' }), 0);
+  return h('div', { class: 'feed work' },
+    h('button', { class: 'link small', onclick: () => go('#/feed') }, '← Feed'),
+    h('h1', {}, w.title),
+    w.summary ? h('p', { class: 'muted' }, w.summary) : null,
+    h('p', { class: 'small' }, idea ? h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, idea.title) : null,
+      pub ? [' · ', h('a', { href: pub, target: '_blank', rel: 'noopener noreferrer' }, 'Published version')] : null),
+    legend(),
+    workBlocks(id).map(b => blockCard(b, false)));
 }
 
 // ---------- news (local view only: the cards are made on the iPhone) ----------

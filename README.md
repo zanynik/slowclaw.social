@@ -29,8 +29,8 @@ audio stays on the phone                      owner-only RLS                  st
 
 | Tab | What it does |
 | --- | --- |
-| Journal | All entries by day, search (text, titles and space names), big record button, write button. Tap an entry to edit it, move it to another space, replay its audio or see the original transcript. Long-press an entry to file, share or delete it. |
-| To-dos | Every open to-do from every space in one list. Check things off (today's stay under "Done today" in case of a slip), or add one and pick its space. |
+| Journal | All entries by day, your to-dos (checklist button: every open to-do from every space; check things off or add one), search (text, titles and space names), big record button, write button. Tap an entry to edit it, move it to another space, replay its audio or see the original transcript. Long-press an entry to file, share or delete it. |
+| Feed | What your journaling has produced: finished blocks such as a scene of a script, a passage or a storyboard frame, newest first. Text added today is highlighted strongly and the last three days faintly; or highlight "new since I last looked". Open a work to read it whole, with every earlier version. React with 👍 / 👎 or say what to change; **Share** uses the share sheet, **Send** opens your own mail app, **Publish** goes out on the works agent's next run. See `docs/works-agent.md`. |
 | Book | A living book grown from your journal, in your own words: a table of contents of chapters by theme, and a reader. See below. |
 | Discover | **News**, **Videos** and **Reads** for the chapters of your book: results are scored on the phone against what you wrote and only close ones are shown. News searches are shown in Topics; videos come from public channel feeds you choose; reads are long essays published on Nostr by writers you choose, opened in a quiet in-app reader. See `docs/discover.md`. |
 | Spaces | Your areas of life. Each space has an on-device overview, to-dos (with checkboxes), ideas, questions, notes and its journal entries. "Organize unsorted" files older entries in one go. |
@@ -56,6 +56,15 @@ phrases. It appears right away; when the phone is idle Apple Intelligence tidies
 (keeping your words). Details in `docs/book.md`.
 
 Continue any entry with **Continue recording**: the new words are added to the same entry.
+
+### The feed and the works agent
+
+You journal; things get made. A scheduled Claude session, the **works agent** (`docs/works-agent.md`),
+reads new entries, the atlas and your reactions every few hours. It writes **works** (a movie script,
+an essay, an email) as small **blocks**, one meaningful piece each, that grow through stages: text, then a
+picture, later 3D and video. Blocks appear in the Feed. The agent never sends or posts anything. Share and
+Send happen from your phone; Publish waits for your tap, then puts the block on zanynik.com/works.
+Works and blocks are read-only in the apps; your reactions are the only thing they write.
 
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
@@ -96,7 +105,7 @@ the old database and recordings are left in place).
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/prototype/` | Where book and Discover rules are tried on real journals before they are ported. |
 | `docs/` | How the book and Discover work and what was measured; the nightly agent's instructions. |
-| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` and `20261104090000_book_and_nostr_links.sql` define the current tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`). |
+| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` and `20261104090000_book_and_nostr_links.sql` define the current tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`); `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log. |
 | `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions). |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 

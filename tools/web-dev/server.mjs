@@ -52,6 +52,19 @@ const data = {
   atlas_snippets: [
     row({ id: 'snip_journal_3', journal_id: 'journal_3', page_ids: ['idea_group', 'idea_host'], type: 'progress', text: 'Settled the format: every second week, one loved page each.', reflection: '', at: ago(1) }, 1),
   ],
+  works: [
+    row({ id: 'work_script', page_id: 'idea_group', title: 'The reading group: a short film', kind: 'script', summary: 'Scenes grown from journal entries.', published_url: null }, 0),
+  ],
+  blocks: [
+    { ...row({ id: 'block_1', work_id: 'work_script', parent_id: null, position: 1, title: 'Scene 1: the first evening', stage: 'image',
+      body: 'INT. KITCHEN – NIGHT\n\nFour chairs. Each guest holds one page. Nobody wants to read first.',
+      history: [{ at: ago(5), body: 'INT. KITCHEN – NIGHT\n\nFour chairs.' }],
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><rect width="960" height="540" fill="#f1dfb8"/><circle cx="480" cy="270" r="80" fill="#f2a93b"/></svg>', image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', caption: 'Storyboard: four chairs around a table', action: 'publish', action_to: '', done_at: null, done_url: 'javascript:alert(1)', journal_ids: ['journal_3'] }, 5), revised_at: ago(0), updated_at: ago(0) },
+    { ...row({ id: 'block_2', work_id: 'work_script', parent_id: null, position: 2, title: 'Scene 2: the page', stage: 'text',
+      body: 'A guest reads her page aloud.', history: [], image: 'data:image/svg+xml;base64,PHN2Zz4=', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><rect width="10" height="10"/></svg>', caption: '', action: 'share', action_to: '',
+      done_at: null, done_url: null, journal_ids: [] }, 6), revised_at: ago(6) },
+  ],
+  block_reactions: [],
   news: [
     { id: 'card_1', topic: 'Draft & Week', headline: 'Why short deadlines help writers finish', summary: '', has_image: false, sources: 'Example News', newest: ago(0),
       articles: [{ title: 'Why short deadlines help writers finish', source: 'Example News', url: 'https://example.com/deadlines' }] },
