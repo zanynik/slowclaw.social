@@ -8,6 +8,7 @@ struct JournalListView: View {
     @Binding var showRecorder: Bool
     @State private var search = ""
     @State private var showWriter = false
+    @State private var showTodos = false
     @State private var showSettings = false
     @State private var pendingDelete: Journal?
 
@@ -78,11 +79,16 @@ struct JournalListView: View {
                         .accessibilityLabel("Settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { showTodos = true } label: { Image(systemName: "checklist") }
+                        .accessibilityLabel("To-dos")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showWriter = true } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel("Write")
                 }
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showTodos) { TodosView() }
             .overlay(alignment: .bottom) {
                 Button { showRecorder = true } label: {
                     Image(systemName: "mic.fill")

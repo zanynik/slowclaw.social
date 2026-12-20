@@ -41,6 +41,10 @@ Read `README.md` first.
     rows), `BookViews.swift`. See `docs/book.md`.
   - `Atlas/` — `Atlas.swift` (ideas, areas and linked entries; MiniLM shortlist, Apple
     Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`.
+  - `Works/` — `Works.swift` (works, blocks, reactions; which words arrived when; sync rows),
+    `WorksViews.swift` (Feed tab, work reader, reactions, share/send/publish), `SVGRaster.swift`
+    (draws the agent's checked SVG pictures, no scripts or network). Written by the works agent
+    (`docs/works-agent.md`); the app only writes reactions.
   - `Discover/` — `Discover.swift` (theme searches, relevance), `News.swift` (Google News RSS,
     reading history), `Videos.swift` (channel feeds), `Reads.swift` (Nostr long-form essays from
     chosen writers, Markdown blocks) and their views. See `docs/discover.md`.

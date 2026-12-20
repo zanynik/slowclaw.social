@@ -9,6 +9,7 @@ struct SlowClawApp: App {
     @StateObject private var recorder = AudioRecorder()
     @StateObject private var book = BookStore.shared
     @StateObject private var atlas = AtlasStore.shared
+    @StateObject private var works = WorksStore.shared
     @StateObject private var news = NewsStore.shared
     @StateObject private var videos = VideoStore.shared
     @StateObject private var reads = ReadsStore.shared
@@ -24,6 +25,7 @@ struct SlowClawApp: App {
                 .environmentObject(recorder)
                 .environmentObject(book)
                 .environmentObject(atlas)
+                .environmentObject(works)
                 .environmentObject(news)
                 .environmentObject(videos)
                 .environmentObject(reads)
@@ -32,6 +34,7 @@ struct SlowClawApp: App {
                     LegacyImport.runIfNeeded(store: store)
                     book.onLocalChange = { CloudSync.shared.schedulePush() }
                     atlas.onLocalChange = { CloudSync.shared.schedulePush() }
+                    works.onLocalChange = { CloudSync.shared.schedulePush() }
                     processor.start()
                     if local.enabled { local.start() }
                     await cloud.sync()
@@ -47,6 +50,7 @@ struct SlowClawApp: App {
                 store.saveNow()
                 book.saveNow()
                 atlas.saveNow()
+                works.saveNow()
                 // iOS suspends the app in the background; the browser reconnects on return.
                 local.stop()
             default:
@@ -56,11 +60,12 @@ struct SlowClawApp: App {
     }
 }
 
-enum AppTab: Hashable { case journal, todos, spaces, book, discover }
+enum AppTab: Hashable { case journal, feed, spaces, book, discover }
 
 struct RootView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var recorder: AudioRecorder
+    @EnvironmentObject private var works: WorksStore
     @State private var tab: AppTab = .journal
     @State private var showRecorder = false
     @AppStorage("slowclaw.open-into-recording") private var openIntoRecording = false
@@ -72,9 +77,10 @@ struct RootView: View {
             JournalListView(showRecorder: $showRecorder)
                 .tabItem { Label("Journal", systemImage: "book.closed") }
                 .tag(AppTab.journal)
-            TodosView()
-                .tabItem { Label("To-dos", systemImage: "checklist") }
-                .tag(AppTab.todos)
+            FeedView()
+                .tabItem { Label("Feed", systemImage: "sparkles.rectangle.stack") }
+                .badge(tab == .feed ? 0 : works.newSinceLastLook)
+                .tag(AppTab.feed)
             SpacesView()
                 .tabItem { Label("Spaces", systemImage: "square.grid.2x2") }
                 .tag(AppTab.spaces)

@@ -200,3 +200,25 @@ a.read-title:hover { color: var(--accent); }
 .path .step.learning { border-color: #0891b2; }
 .path .step.dead-end { border-color: #9333ea; }
 .path .step p { margin: 4px 0; }
+
+/* Feed: finished blocks, with what is new highlighted */
+.feed { max-width: 720px; }
+.feed .block { margin: 0 0 18px; }
+.feed .block.card { padding: 16px 18px; }
+.feed .block h2 { margin: 6px 0 8px; font-size: 1.1rem; }
+.feed .block img { display: block; max-width: 100%; border-radius: 10px; margin: 8px 0; }
+.feed.work .block { padding-bottom: 18px; border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); }
+.block-text { white-space: pre-wrap; line-height: 1.55; }
+.block-text.script { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .92rem; }
+mark { color: inherit; border-radius: 3px; padding: 0 1px; }
+mark.today { background: rgba(255, 204, 0, .45); }
+mark.recent { background: rgba(255, 204, 0, .18); }
+.legend mark { padding: 0 4px; }
+.reactions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.reactions .grow { flex: 1; }
+.reactions button.icon { font-size: 1.05rem; opacity: .55; }
+.reactions button.icon.on { opacity: 1; }
+.reactions a.button { padding: 5px 12px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; }
+.block .caption { font-style: italic; }
+.block .version { border-left: 3px solid var(--line, rgba(127,127,127,.3)); padding-left: 10px; margin: 8px 0; white-space: pre-wrap; }
+.block .notes { padding-left: 18px; }

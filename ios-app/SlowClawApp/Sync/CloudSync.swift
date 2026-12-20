@@ -78,6 +78,7 @@ final class CloudSync: ObservableObject {
         store.markAllDirty()
         BookStore.shared.markAllDirty()
         AtlasStore.shared.markAllDirty()
+        WorksStore.shared.markAllDirty()
         resetCursors()
         await linkIdentity()
         await sync()
@@ -91,6 +92,8 @@ final class CloudSync: ObservableObject {
             store.markAllDirty()
             BookStore.shared.markAllDirty()
             AtlasStore.shared.markAllDirty()
+            WorksStore.shared.markAllDirty()
+        WorksStore.shared.markAllDirty()
             resetCursors()
             await linkIdentity()
             await sync()
@@ -141,6 +144,7 @@ final class CloudSync: ObservableObject {
         store.markAllDirty()
         BookStore.shared.markAllDirty()
         AtlasStore.shared.markAllDirty()
+        WorksStore.shared.markAllDirty()
         resetCursors()
         await sync()
     }
@@ -297,7 +301,7 @@ final class CloudSync: ObservableObject {
     private func cursorKey(_ table: String) -> String { "slowclaw.sync.cursor.\(table)" }
 
     private func resetCursors() {
-        for t in ["journals", "spaces", "space_items", "book_nodes", "atlas_domains", "atlas_pages", "atlas_snippets"] { UserDefaults.standard.removeObject(forKey: cursorKey(t)) }
+        for t in ["journals", "spaces", "space_items", "book_nodes", "atlas_domains", "atlas_pages", "atlas_snippets", "works", "blocks", "block_reactions"] { UserDefaults.standard.removeObject(forKey: cursorKey(t)) }
     }
 
     func schedulePush() {
@@ -326,6 +330,11 @@ final class CloudSync: ObservableObject {
             try await pull("atlas_domains") { rows in for r in rows { if let d = AtlasStore.domain(from: r) { atlas.applyRemote(domain: d) } } }
             try await pull("atlas_pages") { rows in for r in rows { if let p = AtlasStore.page(from: r) { atlas.applyRemote(page: p) } } }
             try await pull("atlas_snippets") { rows in for r in rows { if let x = AtlasStore.snippet(from: r) { atlas.applyRemote(snippet: x) } } }
+            let works = WorksStore.shared
+            try await pull("works") { rows in for r in rows { if let w = WorksStore.work(from: r) { works.applyRemote(work: w) } } }
+            // Blocks can carry a picture, so fetch fewer per page.
+            try await pull("blocks", pageSize: 40) { rows in for r in rows { if let b = WorksStore.block(from: r) { works.applyRemote(block: b) } } }
+            try await pull("block_reactions") { rows in for r in rows { if let x = WorksStore.reaction(from: r) { works.applyRemote(reaction: x) } } }
             try await push()
             lastSynced = Date()
             UserDefaults.standard.set(lastSynced!.timeIntervalSince1970, forKey: "slowclaw.sync.last")
@@ -335,10 +344,10 @@ final class CloudSync: ObservableObject {
         }
     }
 
-    private func pull(_ table: String, apply: ([[String: Any]]) -> Void) async throws {
+    private func pull(_ table: String, pageSize: Int = 500, apply: ([[String: Any]]) -> Void) async throws {
         var firstPage = true
         while true {
-            var query = "\(table)?select=*&order=synced_at.asc&limit=500"
+            var query = "\(table)?select=*&order=synced_at.asc&limit=\(pageSize)"
             if let cursor = UserDefaults.standard.string(forKey: cursorKey(table)) {
                 // Re-read a short window before the cursor: a row from a transaction that
                 // committed late can carry an earlier synced_at. Re-applying rows is harmless.
@@ -356,7 +365,7 @@ final class CloudSync: ObservableObject {
             if let last = rows.last?["synced_at"] as? String {
                 UserDefaults.standard.set(last, forKey: cursorKey(table))
             }
-            if rows.count < 500 { break }
+            if rows.count < pageSize { break }
         }
     }
 
@@ -378,6 +387,9 @@ final class CloudSync: ObservableObject {
         try await upsert("atlas_pages", pages.map { AtlasStore.row(from: $0, user: s.userID) })
         try await upsert("atlas_snippets", snippets.map { AtlasStore.row(from: $0, user: s.userID) })
         atlas.markPushed(domains: domains, pages: pages, snippets: snippets)
+        let reactions = WorksStore.shared.dirtyReactions
+        try await upsert("block_reactions", reactions.map { WorksStore.row(from: $0, user: s.userID) })
+        WorksStore.shared.markPushed(reactions)
     }
 
     private func upsert(_ table: String, _ rows: [[String: Any]]) async throws {
