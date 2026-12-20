@@ -53,7 +53,14 @@ const data = {
     row({ id: 'snip_journal_3', journal_id: 'journal_3', page_ids: ['idea_group', 'idea_host'], type: 'progress', text: 'Settled the format: every second week, one loved page each.', reflection: '', at: ago(1) }, 1),
   ],
   works: [
-    row({ id: 'work_script', page_id: 'idea_group', title: 'The reading group: a short film', kind: 'script', summary: 'Scenes grown from journal entries.', published_url: null }, 0),
+    row({ id: 'work_script', page_id: 'idea_host', title: 'The reading group: a short film', kind: 'script', summary: 'Scenes grown from journal entries.', published_url: null,
+      cover: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1d2b4f"/></svg>' }, 0),
+    row({ id: 'work_notes', page_id: null, title: 'Loose notes', kind: 'essay', summary: '', published_url: null,
+      cover: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3" onload="alert(1)"><rect width="4" height="3"/></svg>' }, 2),
+  ],
+  works_agent_runs: [
+    { id: 'run_1', started_at: ago(0), finished_at: ago(0), summary: 'Wrote scene 1 from the newest journal.', session_url: 'https://claude.ai/code/session_example123' },
+    { id: 'run_0', started_at: ago(3), finished_at: ago(3), summary: 'Older run.', session_url: 'javascript:alert(1)' },
   ],
   blocks: [
     { ...row({ id: 'block_1', work_id: 'work_script', parent_id: null, position: 1, title: 'Scene 1: the first evening', stage: 'image',

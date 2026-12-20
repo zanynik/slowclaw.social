@@ -4,6 +4,7 @@ import UIKit
 struct SpacesView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var atlas: AtlasStore
+    @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var processor: Processor
     @EnvironmentObject private var cloud: CloudSync
     @State private var newSpaceName = ""
@@ -40,6 +41,13 @@ struct SpacesView: View {
                         }
                     } footer: {
                         if let reason = OnDeviceAI.unavailableReason { Text(reason) }
+                    }
+                }
+
+                if !works.visibleWorks.isEmpty {
+                    Section("Projects") {
+                        ProjectsGrid()
+                            .padding(.vertical, 6)
                     }
                 }
 

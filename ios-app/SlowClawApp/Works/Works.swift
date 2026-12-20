@@ -36,6 +36,23 @@ struct Work: Codable, Identifiable, Hashable {
     var createdAt: Date
     var updatedAt: Date
     var deleted: Bool
+    /// A cover drawing (SVG) made by the agent; the work's thumbnail in Spaces.
+    var cover: String? = nil
+}
+
+/// One run of the scheduled works agent, written by the agent; the app only reads it.
+struct AgentRun: Codable, Identifiable, Hashable {
+    var id: String
+    var startedAt: Date
+    var finishedAt: Date?
+    var summary: String
+    var sessionURL: String?
+
+    /// Only links into Claude's own sessions are opened.
+    var safeSessionURL: URL? {
+        guard let s = sessionURL, s.hasPrefix("https://claude.ai/code/session_") else { return nil }
+        return URL(string: s)
+    }
 }
 
 struct BlockVersion: Codable, Hashable {
@@ -177,6 +194,7 @@ final class WorksStore: ObservableObject {
     @Published private(set) var works: [Work] = []
     @Published private(set) var blocks: [Block] = []
     @Published private(set) var reactions: [BlockReaction] = []
+    @Published private(set) var runs: [AgentRun] = []
     /// When the owner last opened the feed: "new since I last looked".
     @Published private(set) var lastLooked: Date?
     var onLocalChange: (@MainActor () -> Void)?
@@ -191,6 +209,7 @@ final class WorksStore: ObservableObject {
         var blocks: [Block]
         var reactions: [BlockReaction]
         var lastLooked: Date?
+        var runs: [AgentRun]?
     }
 
     private static var fileURL: URL {
@@ -202,7 +221,7 @@ final class WorksStore: ObservableObject {
     init() {
         let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
         if let data = try? Data(contentsOf: Self.fileURL), let s = try? d.decode(Snapshot.self, from: data) {
-            works = s.works; blocks = s.blocks; reactions = s.reactions; lastLooked = s.lastLooked
+            works = s.works; blocks = s.blocks; reactions = s.reactions; lastLooked = s.lastLooked; runs = s.runs ?? []
         }
     }
 
@@ -217,7 +236,7 @@ final class WorksStore: ObservableObject {
 
     func saveNow() {
         let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970
-        let snap = Snapshot(works: works, blocks: blocks, reactions: reactions, lastLooked: lastLooked)
+        let snap = Snapshot(works: works, blocks: blocks, reactions: reactions, lastLooked: lastLooked, runs: runs)
         guard let data = try? e.encode(snap) else { return }
         try? FileManager.default.createDirectory(at: Self.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: Self.fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -270,6 +289,49 @@ final class WorksStore: ObservableObject {
     }
 
     func hasPicture(_ b: Block) -> Bool { b.svg != nil || b.image != nil }
+
+    /// The work's thumbnail: its cover once drawn, else the first picture among its blocks.
+    func thumbnail(for w: Work) -> UIImage? {
+        if w.cover != nil, let img = drawn["cover:" + w.id + "@" + CloudDates.format(w.updatedAt)] { return img }
+        return blocks(in: w.id).lazy.compactMap { self.image(for: $0) }.first
+    }
+
+    /// Draws the cover, or else the first block picture, for a work's thumbnail.
+    func drawThumbnail(_ w: Work) async {
+        if let svg = w.cover {
+            let key = "cover:" + w.id + "@" + CloudDates.format(w.updatedAt)
+            guard drawn[key] == nil, !drawing.contains(key) else { return }
+            drawing.insert(key)
+            defer { drawing.remove(key) }
+            if let img = await SVGRaster.render(svg) { drawn[key] = img }
+        } else if let b = blocks(in: w.id).first(where: { $0.svg != nil }) {
+            await drawPicture(b)
+        }
+    }
+
+    /// Works grouped by the top idea of the atlas they belong to (a project such as
+    /// "The Moneyless World"); works with no idea go under nil.
+    func projects(atlas: AtlasStore) -> [(page: AtlasPage?, works: [Work])] {
+        var groups: [String: [Work]] = [:]
+        var order: [String] = []
+        for w in visibleWorks {
+            var top = atlas.page(w.pageID)
+            var seen: Set<String> = []
+            while let p = top, let parent = atlas.page(p.parentID), !seen.contains(parent.id) {
+                seen.insert(p.id); top = parent
+            }
+            let key = top?.id ?? ""
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(w)
+        }
+        return order.map { key in (atlas.page(key.isEmpty ? nil : key), groups[key] ?? []) }
+            .sorted { a, b in
+                if (a.page == nil) != (b.page == nil) { return a.page != nil }
+                return (a.works.map(\.updatedAt).max() ?? .distantPast) > (b.works.map(\.updatedAt).max() ?? .distantPast)
+            }
+    }
+
+    var lastRun: AgentRun? { runs.max { $0.startedAt < $1.startedAt } }
 
     /// Draws an SVG picture once per version of the block.
     func drawPicture(_ b: Block) async {
@@ -368,6 +430,12 @@ final class WorksStore: ObservableObject {
         scheduleSave()
     }
 
+    func applyRemote(run r: AgentRun) {
+        if let i = runs.firstIndex(where: { $0.id == r.id }) { runs[i] = r } else { runs.append(r) }
+        if runs.count > 50 { runs = Array(runs.sorted { $0.startedAt > $1.startedAt }.prefix(50)) }
+        scheduleSave()
+    }
+
     func applyRemote(reaction r: BlockReaction) {
         if let i = reactions.firstIndex(where: { $0.id == r.id }) {
             guard r.updatedAt > reactions[i].updatedAt else { return }
@@ -384,7 +452,14 @@ final class WorksStore: ObservableObject {
         return Work(id: id, pageID: r["page_id"] as? String, title: r["title"] as? String ?? "",
                     kind: r["kind"] as? String ?? "document", summary: r["summary"] as? String ?? "",
                     publishedURL: r["published_url"] as? String, createdAt: created, updatedAt: updated,
-                    deleted: r["deleted"] as? Bool ?? false)
+                    deleted: r["deleted"] as? Bool ?? false,
+                    cover: (r["cover"] as? String).flatMap { SVGCheck.isSafe($0) ? $0 : nil })
+    }
+
+    nonisolated static func run(from r: [String: Any]) -> AgentRun? {
+        guard let id = r["id"] as? String, let started = CloudDates.parse(r["started_at"] as? String) else { return nil }
+        return AgentRun(id: id, startedAt: started, finishedAt: CloudDates.parse(r["finished_at"] as? String),
+                        summary: r["summary"] as? String ?? "", sessionURL: r["session_url"] as? String)
     }
 
     nonisolated static func block(from r: [String: Any]) -> Block? {
@@ -439,7 +514,14 @@ final class WorksStore: ObservableObject {
     nonisolated static func row(from w: Work) -> [String: Any] {
         ["id": w.id, "page_id": w.pageID.map { $0 as Any } ?? NSNull(), "title": w.title, "kind": w.kind,
          "summary": w.summary, "published_url": w.publishedURL.map { $0 as Any } ?? NSNull(),
-         "created_at": CloudDates.format(w.createdAt), "updated_at": CloudDates.format(w.updatedAt), "deleted": w.deleted]
+         "created_at": CloudDates.format(w.createdAt), "updated_at": CloudDates.format(w.updatedAt), "deleted": w.deleted,
+         "cover": w.cover.map { $0 as Any } ?? NSNull()]
+    }
+
+    nonisolated static func row(from r: AgentRun) -> [String: Any] {
+        ["id": r.id, "started_at": CloudDates.format(r.startedAt),
+         "finished_at": r.finishedAt.map { CloudDates.format($0) as Any } ?? NSNull(),
+         "summary": r.summary, "session_url": r.sessionURL.map { $0 as Any } ?? NSNull()]
     }
 }
 

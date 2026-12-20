@@ -93,7 +93,6 @@ final class CloudSync: ObservableObject {
             BookStore.shared.markAllDirty()
             AtlasStore.shared.markAllDirty()
             WorksStore.shared.markAllDirty()
-        WorksStore.shared.markAllDirty()
             resetCursors()
             await linkIdentity()
             await sync()
@@ -189,7 +188,8 @@ final class CloudSync: ObservableObject {
     }
 
     func sendPasswordReset(email: String) async throws {
-        _ = try await authRequest(path: "/auth/v1/recover", body: ["email": email])
+        // The link in the email opens the website, which lets the owner choose a new password.
+        _ = try await authRequest(path: "/auth/v1/recover?redirect_to=https%3A%2F%2Fslowclaw.social%2F", body: ["email": email])
     }
 
     func signOut() {
@@ -335,6 +335,11 @@ final class CloudSync: ObservableObject {
             // Blocks can carry a picture, so fetch fewer per page.
             try await pull("blocks", pageSize: 40) { rows in for r in rows { if let b = WorksStore.block(from: r) { works.applyRemote(block: b) } } }
             try await pull("block_reactions") { rows in for r in rows { if let x = WorksStore.reaction(from: r) { works.applyRemote(reaction: x) } } }
+            // The agent's last few runs: small, so read them whole each time.
+            if let runs = try? await rest("GET", "works_agent_runs?select=id,started_at,finished_at,summary,session_url&order=started_at.desc&limit=10"),
+               let rows = (try? JSONSerialization.jsonObject(with: runs)) as? [[String: Any]] {
+                for r in rows { if let x = WorksStore.run(from: r) { works.applyRemote(run: x) } }
+            }
             try await push()
             lastSynced = Date()
             UserDefaults.standard.set(lastSynced!.timeIntervalSince1970, forKey: "slowclaw.sync.last")

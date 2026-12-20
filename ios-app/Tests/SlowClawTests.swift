@@ -599,4 +599,21 @@ final class WorksTests: XCTestCase {
                                   "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
         XCTAssertNil(WorksStore.block(from: row)?.svg)
     }
+
+    func testWorkCoverAndAgentRun() {
+        let ok = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="4" height="3"/></svg>"#
+        var row: [String: Any] = ["id": "w1", "title": "Script", "kind": "script", "cover": ok,
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        XCTAssertEqual(WorksStore.work(from: row)?.cover, ok)
+        row["cover"] = #"<svg><image href="https://example.com/a.png"/></svg>"#
+        XCTAssertNil(WorksStore.work(from: row)?.cover)
+
+        let good = WorksStore.run(from: ["id": "r1", "started_at": "2026-12-20T10:00:00Z", "summary": "Made 2 blocks",
+                                         "session_url": "https://claude.ai/code/session_abc12345"])
+        XCTAssertEqual(good?.summary, "Made 2 blocks")
+        XCTAssertNotNil(good?.safeSessionURL)
+        let bad = WorksStore.run(from: ["id": "r2", "started_at": "2026-12-20T10:00:00Z",
+                                        "session_url": "https://example.com/session_abc12345"])
+        XCTAssertNil(bad?.safeSessionURL)
+    }
 }

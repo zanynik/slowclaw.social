@@ -99,6 +99,22 @@ try {
   await page.waitForSelector('.feed.work details');
   check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');
 
+  await nav('Feed');
+  await page.waitForSelector('.agent-run');
+  check('the feed shows the agent\'s last run with a link to its session', /scene 1 from the newest journal/.test(await page.locator('.agent-run').innerText())
+    && (await page.locator('.agent-run a[href="https://claude.ai/code/session_example123"]').count()) === 1);
+
+  await nav('Projects');
+  await page.waitForSelector('.thumbs .thumb');
+  check('projects are grouped by their top idea', (await page.locator('.thumbs .thumb-title').allInnerTexts()).join('|') === 'A reading group|Other works');
+  check('a project thumbnail shows its cover', (await page.locator('.thumbs .thumb >> nth=0 >> img[src^="data:image/svg+xml"]').count()) === 1);
+  check('an unsafe cover is not shown', (await page.locator('.thumbs .thumb >> nth=1 >> img').count()) === 0);
+  await page.click('.thumbs .thumb >> nth=0');
+  await page.waitForSelector('.thumbs .thumb-title:has-text("short film")');
+  await page.click('.thumbs .thumb >> nth=0');
+  await page.waitForSelector('.feed.work');
+  check('a work opens from its project', /short film/.test(await page.locator('.feed.work h1').innerText()));
+
   await nav('Idea atlas');
   await page.waitForSelector('.ideas li.child');
   check('atlas lists ideas with their pieces', (await page.locator('.ideas li').count()) === 2);
