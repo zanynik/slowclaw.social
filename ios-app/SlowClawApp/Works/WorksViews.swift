@@ -20,6 +20,7 @@ struct FeedView: View {
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 14) {
+                            AgentStatus()
                             HighlightLegend(sinceLastLook: sinceLastLook)
                             ForEach(works.feed) { b in
                                 BlockCard(block: b, since: sinceLastLook ? since : nil, inFeed: true)
@@ -42,6 +43,139 @@ struct FeedView: View {
         }
         .onAppear { since = works.lastLooked ?? .distantPast }
         .onDisappear { works.markLooked() }
+    }
+}
+
+/// When the works agent last ran, what it did, and a link to its Claude session.
+struct AgentStatus: View {
+    @EnvironmentObject private var works: WorksStore
+
+    var body: some View {
+        if let run = works.lastRun {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Label("Agent ran \(run.startedAt.formatted(.relative(presentation: .named)))", systemImage: "gearshape.2")
+                        .font(.footnote.weight(.semibold))
+                    Spacer()
+                    if let url = run.safeSessionURL {
+                        Link(destination: url) { Label("Session", systemImage: "arrow.up.forward.app") }
+                            .font(.footnote)
+                    }
+                }
+                if !run.summary.isEmpty {
+                    Text(run.summary).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+}
+
+// MARK: - Projects (shown in Spaces)
+
+/// A project's or a work's thumbnail: a picture with its title under it.
+struct Thumbnail: View {
+    let image: UIImage?
+    let title: String
+    let subtitle: String
+    let symbol: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Color.clear
+                .aspectRatio(4 / 3, contentMode: .fit)
+                .overlay {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        ZStack {
+                            Rectangle().fill(.quaternary)
+                            Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            Text(title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+            Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .foregroundStyle(.primary)
+    }
+}
+
+extension Work {
+    var symbol: String {
+        switch kind {
+        case "script": return "film"
+        case "book": return "book.closed"
+        case "essay": return "doc.richtext"
+        case "email": return "envelope"
+        case "post": return "text.bubble"
+        case "video": return "play.rectangle"
+        case "game": return "gamecontroller"
+        default: return "doc.text"
+        }
+    }
+}
+
+/// The grid of projects at the top of Spaces. Each opens a folder of its works.
+struct ProjectsGrid: View {
+    @EnvironmentObject private var works: WorksStore
+    @EnvironmentObject private var atlas: AtlasStore
+    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+            ForEach(works.projects(atlas: atlas), id: \.page?.id) { group in
+                NavigationLink {
+                    ProjectView(pageID: group.page?.id)
+                } label: {
+                    let first = group.works.first
+                    Thumbnail(image: first.flatMap { works.thumbnail(for: $0) },
+                              title: group.page?.title ?? "Other works",
+                              subtitle: "\(group.works.count) \(group.works.count == 1 ? "work" : "works")",
+                              symbol: first?.symbol ?? "folder")
+                        .task(id: first?.updatedAt) { if let first { await works.drawThumbnail(first) } }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// One project: its works as thumbnails, like a folder.
+struct ProjectView: View {
+    @EnvironmentObject private var works: WorksStore
+    @EnvironmentObject private var atlas: AtlasStore
+    let pageID: String?
+    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
+
+    var body: some View {
+        let list = works.projects(atlas: atlas).first { $0.page?.id == pageID }?.works ?? []
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let page = atlas.page(pageID) {
+                    NavigationLink { IdeaDetailView(pageID: page.id) } label: {
+                        Label("Open the idea in the atlas", systemImage: "sparkles").font(.footnote)
+                    }
+                }
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+                    ForEach(list) { w in
+                        NavigationLink { WorkView(workID: w.id) } label: {
+                            let n = works.blocks(in: w.id).count
+                            Thumbnail(image: works.thumbnail(for: w), title: w.title,
+                                      subtitle: "\(n) \(n == 1 ? "part" : "parts")", symbol: w.symbol)
+                                .task(id: w.updatedAt) { await works.drawThumbnail(w) }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding()
+        }
+        .navigationTitle(atlas.page(pageID)?.title ?? "Other works")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

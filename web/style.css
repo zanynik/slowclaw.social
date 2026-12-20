@@ -222,3 +222,13 @@ mark.recent { background: rgba(255, 204, 0, .18); }
 .block .caption { font-style: italic; }
 .block .version { border-left: 3px solid var(--line, rgba(127,127,127,.3)); padding-left: 10px; margin: 8px 0; white-space: pre-wrap; }
 .block .notes { padding-left: 18px; }
+
+/* Projects: works as thumbnails */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 18px; margin-top: 12px; }
+.thumb { display: block; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; }
+.thumb-pic { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--line); display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
+.thumb-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb:hover .thumb-pic { outline: 2px solid var(--accent); outline-offset: 2px; }
+.thumb-title { font-weight: 600; margin-top: 6px; }
+.agent-run { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+.agent-run p { margin: 4px 0 0; }

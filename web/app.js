@@ -14,7 +14,7 @@ const KINDS = [
   { id: 'note', label: 'Notes', one: 'note' },
 ];
 
-const state = { session: null, journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [] }, news: null, videos: null, reads: null, loading: false, error: null, query: '' };
+const state = { session: null, journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, news: null, videos: null, reads: null, loading: false, error: null, query: '' };
 const app = document.getElementById('app');
 
 // ---------- tiny DOM helper (text is always set via textContent) ----------
@@ -116,7 +116,7 @@ async function phone(method, path, body) {
 function signOut() {
   if (MODE === 'local' && state.session) phone('POST', 'api/signout').catch(() => {});
   saveSession(null);
-  Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [] }, news: null, videos: null, reads: null, error: null, query: '' });
+  Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, news: null, videos: null, reads: null, error: null, query: '' });
   render();
 }
 
@@ -140,7 +140,7 @@ async function loadAll() {
     if (MODE === 'local') {
       const d = await phone('GET', 'api/data');
       state.atlas = { domains: d.atlas_domains || [], pages: d.atlas_pages || [], snippets: d.atlas_snippets || [] };
-      state.works = { works: d.works || [], blocks: d.blocks || [], reactions: d.block_reactions || [] };
+      state.works = { works: d.works || [], blocks: d.blocks || [], reactions: d.block_reactions || [], runs: d.works_agent_runs || [] };
       Object.assign(state, { journals: d.journals, spaces: d.spaces, items: d.space_items, book: d.book_nodes, news: d.news, videos: d.videos || null, reads: d.reads || null });
     } else {
       if (!state.session.email) {
@@ -150,10 +150,11 @@ async function loadAll() {
       }
       // The atlas tables are newer: an account without them still loads everything else.
       const optional = table => fetchAll(table).catch(() => []);
-      const [journals, spaces, items, book, domains, pages, snippets, works, blocks, reactions] = await Promise.all([fetchAll('journals'), fetchAll('spaces'),
+      const [journals, spaces, items, book, domains, pages, snippets, works, blocks, reactions, runs] = await Promise.all([fetchAll('journals'), fetchAll('spaces'),
         fetchAll('space_items'), fetchAll('book_nodes'), optional('atlas_domains'), optional('atlas_pages'), optional('atlas_snippets'),
-        optional('works'), optional('blocks'), optional('block_reactions')]);
-      Object.assign(state, { journals, spaces, items, book, atlas: { domains, pages, snippets }, works: { works, blocks, reactions } });
+        optional('works'), optional('blocks'), optional('block_reactions'),
+        rest('GET', 'works_agent_runs?select=id,started_at,finished_at,summary,session_url&order=started_at.desc&limit=10').catch(() => [])]);
+      Object.assign(state, { journals, spaces, items, book, atlas: { domains, pages, snippets }, works: { works, blocks, reactions, runs } });
     }
   } catch (e) {
     state.error = e.message;
@@ -225,7 +226,7 @@ function dayLabel(iso) {
 }
 
 // ---------- views ----------
-const TITLES = { feed: 'Feed', journals: 'Journal', todos: 'To-dos', book: 'Book', atlas: 'Idea atlas', news: 'News', videos: 'Videos', reads: 'Reads', unsorted: 'Unsorted', new: 'New entry' };
+const TITLES = { feed: 'Feed', projects: 'Projects', journals: 'Journal', todos: 'To-dos', book: 'Book', atlas: 'Idea atlas', news: 'News', videos: 'Videos', reads: 'Reads', unsorted: 'Unsorted', new: 'New entry' };
 function pageTitle() {
   const r = route();
   if (!state.session) return 'SlowClaw';
@@ -233,6 +234,7 @@ function pageTitle() {
     : r.view === 'journal' ? (j => j && journalTitle(j))(state.journals.find(j => j.id === r.id))
     : r.view === 'idea' ? atlasPage(r.id)?.title
     : r.view === 'work' ? workByID(r.id)?.title
+    : r.view === 'project' ? (atlasPage(r.id)?.title || 'Other works')
     : TITLES[r.view];
   return name ? name + ' · SlowClaw' : 'SlowClaw';
 }
@@ -388,7 +390,7 @@ function authView(mode = 'signin', message = '') {
           mode === 'signin' ? 'Create an account' : 'I already have an account'),
         h('button', { class: 'link', type: 'button', onclick: async () => {
           if (!email.value) return show('Enter your email first.');
-          try { await auth('/auth/v1/recover', { email: email.value }); show('Password reset email sent.'); } catch (err) { show(err.message); }
+          try { await auth('/auth/v1/recover?redirect_to=' + encodeURIComponent('https://slowclaw.social/'), { email: email.value }); show('Password reset email sent.'); } catch (err) { show(err.message); }
         } }, 'Forgot password')))),
       note);
 }
@@ -427,6 +429,7 @@ function shell() {
       navItem('Unsorted', '#/unsorted', unsorted.length, r.view === 'unsorted')),
     h('div', { class: 'nav-title' }, 'Spaces'),
     h('ul', { class: 'nav' },
+      state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', r.view === 'projects' || r.view === 'project') : null,
       sortedSpaces().map(s => navItem(s.name, '#/space/' + encodeURIComponent(s.id), openTodos(s.id) || '', r.view === 'space' && r.id === s.id)),
       h('li', {}, h('button', { class: 'muted', onclick: addSpace }, '+ New space'))),
     h('div', { class: 'side-foot' },
@@ -445,6 +448,8 @@ function shell() {
   else if (r.view === 'idea') content = ideaView(r.id);
   else if (r.view === 'feed') content = feedView();
   else if (r.view === 'work') content = workView(r.id);
+  else if (r.view === 'projects') content = projectsView();
+  else if (r.view === 'project') content = projectView(r.id);
   else if (r.view === 'news' && state.news) content = newsView();
   else if (r.view === 'videos' && state.videos) content = videosView();
   else if (r.view === 'reads' && state.reads) content = readsView();
@@ -926,6 +931,7 @@ function feedView() {
   const list = feedBlocks();
   return h('div', { class: 'feed' },
     h('h1', {}, 'Feed'),
+    agentStatus(),
     list.length ? [legend(), ...list.map(b => blockCard(b, true))]
       : h('p', { class: 'muted' }, 'Nothing made yet. Keep journaling: when an entry turns into something real, like a scene, a passage or a picture, it appears here.'));
 }
@@ -943,6 +949,62 @@ function workView(id) {
       pub ? [' · ', h('a', { href: pub, target: '_blank', rel: 'noopener noreferrer' }, 'Published version')] : null),
     legend(),
     workBlocks(id).map(b => blockCard(b, false)));
+}
+
+// When the works agent last ran, what it did, and a link to its Claude session.
+function agentStatus() {
+  const run = [...(state.works.runs || [])].sort((a, b) => (b.started_at || '').localeCompare(a.started_at || ''))[0];
+  if (!run) return null;
+  const url = typeof run.session_url === 'string' && /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/.test(run.session_url) ? run.session_url : null;
+  return h('div', { class: 'agent-run small' },
+    h('strong', {}, 'Agent ran ' + dayLabel(run.started_at).toLowerCase() + ' at ' + new Date(run.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
+    url ? [' · ', h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open session')] : null,
+    run.summary ? h('p', { class: 'muted' }, run.summary) : null);
+}
+
+// ---------- projects: every work as a thumbnail, grouped by the top idea it belongs to ----------
+const coverOf = w => safeSvg(w.cover) ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(w.cover)
+  : workBlocks(w.id).map(pictureOf).find(Boolean) || null;
+function topIdea(pageID) {
+  let p = atlasPage(pageID);
+  const seen = new Set();
+  while (p && p.parent_id && atlasPage(p.parent_id) && !seen.has(p.id)) { seen.add(p.id); p = atlasPage(p.parent_id); }
+  return p || null;
+}
+function projectGroups() {
+  const groups = new Map();
+  for (const w of state.works.works.filter(w => !w.deleted).sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
+    const top = topIdea(w.page_id), key = top ? top.id : '_other';
+    if (!groups.has(key)) groups.set(key, { key, title: top ? top.title : 'Other works', works: [] });
+    groups.get(key).works.push(w);
+  }
+  return [...groups.values()].sort((a, b) => (a.key === '_other') - (b.key === '_other'));
+}
+const KIND_MARK = { script: '🎬', book: '📖', essay: '📝', email: '✉️', post: '💬', video: '▶️', game: '🎮' };
+function thumb(src, title, subtitle, mark, onclick) {
+  return h('button', { class: 'thumb', onclick },
+    h('div', { class: 'thumb-pic' }, src ? h('img', { src, alt: '' }) : h('span', {}, mark || '📄')),
+    h('div', { class: 'thumb-title' }, title),
+    h('div', { class: 'muted small' }, subtitle));
+}
+function projectsView() {
+  const groups = projectGroups();
+  return h('div', {},
+    h('h1', {}, 'Projects'),
+    groups.length ? h('div', { class: 'thumbs' }, groups.map(g => thumb(coverOf(g.works[0]), g.title,
+      `${g.works.length} ${g.works.length === 1 ? 'work' : 'works'}`, KIND_MARK[g.works[0].kind], () => go('#/project/' + encodeURIComponent(g.key)))))
+      : h('p', { class: 'muted' }, 'No works yet.'));
+}
+function projectView(key) {
+  const g = projectGroups().find(g => g.key === key);
+  const idea = key !== '_other' ? atlasPage(key) : null;
+  return h('div', {},
+    h('button', { class: 'link small', onclick: () => go('#/projects') }, '← Projects'),
+    h('h1', {}, g ? g.title : (idea?.title || 'Other works')),
+    idea ? h('p', { class: 'small' }, h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, 'Open the idea in the atlas')) : null,
+    g ? h('div', { class: 'thumbs' }, g.works.map(w => { const n = workBlocks(w.id).length;
+      return thumb(coverOf(w), w.title, `${n} ${n === 1 ? 'part' : 'parts'}`, KIND_MARK[w.kind], () => go('#/work/' + encodeURIComponent(w.id))); }))
+      : h('p', { class: 'muted' }, 'Nothing here any more.'));
 }
 
 // ---------- news (local view only: the cards are made on the iPhone) ----------

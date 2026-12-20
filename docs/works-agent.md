@@ -105,7 +105,9 @@ owner sees the style.
      improve the blocks it is about.
    - **No work yet:** create one only when an entry clearly describes an artifact to make, such as a
      scene, a chapter, an essay or an email to someone. Use a lowercase id with dashes, link it to
-     the atlas idea in `page_id`, and set `kind`.
+     the atlas idea in `page_id`, and set `kind`. Give it a `cover`: an SVG like the pictures below,
+     but `viewBox="0 0 400 300"`, no words, a simple image of what the work is about. The app shows
+     it as the work's thumbnail under Projects in Spaces, grouped by the top idea of the atlas.
    - **Plain thoughts:** leave them alone. Most entries need nothing.
    - **Already handled:** skip journal ids that are in an earlier run's `journal_ids`, unless the
      entry changed since that run.
@@ -130,6 +132,9 @@ owner sees the style.
    - `id`: `run_<UTC timestamp>`;
    - `journals_until` and `reactions_until`: the newest `updated_at` you read;
    - `journal_ids`: the entries you considered;
+   - `session_url`: this session's link, `https://claude.ai/code/<session id>` (the `get_session`
+     tool, called with no arguments, gives the id). The app shows it in the Feed so the owner can
+     open the run;
    - `finished_at` and a short `summary` in product terms. Example: "Movie script: 2 new scenes, 1
      storyboard frame; published scene 3."
 9. **Report** the same summary as your final message. If nothing qualified, say so and stop.

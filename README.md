@@ -66,6 +66,10 @@ picture, later 3D and video. Blocks appear in the Feed. The agent never sends or
 Send happen from your phone; Publish waits for your tap, then puts the block on zanynik.com/works.
 Works and blocks are read-only in the apps; your reactions are the only thing they write.
 
+Spaces shows **Projects**: each work as a thumbnail with its title, grouped by the top idea it belongs
+to (for example The Moneyless World → the movie script and the book). The top of the Feed shows when
+the agent last ran, what it did, and a link to that run's Claude session.
+
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
 
