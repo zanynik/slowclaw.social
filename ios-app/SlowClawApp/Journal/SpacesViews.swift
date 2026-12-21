@@ -1,7 +1,68 @@
 import SwiftUI
 import UIKit
 
+/// Spaces: your projects as thumbnails, the idea atlas, and (tucked away) the journal spaces
+/// that new entries are filed into.
 struct SpacesView: View {
+    @EnvironmentObject private var works: WorksStore
+    @EnvironmentObject private var atlas: AtlasStore
+    @EnvironmentObject private var store: Store
+    @EnvironmentObject private var cloud: CloudSync
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    if works.visibleWorks.isEmpty {
+                        ContentUnavailableView {
+                            Label("No projects yet", systemImage: "square.grid.2x2")
+                        } description: {
+                            Text("Keep journaling. Each thing your journals grow into, a script, an essay, a book, appears here as a project.")
+                        }
+                    } else {
+                        ProjectsGrid()
+                    }
+                    VStack(spacing: 0) {
+                        NavigationLink { AtlasView() } label: {
+                            SpacesLinkRow(title: "Idea atlas", subtitle: "\(atlas.visiblePages.count) ideas and every step on them", symbol: "sparkles")
+                        }
+                        Divider().padding(.leading, 44)
+                        NavigationLink { JournalSpacesView() } label: {
+                            SpacesLinkRow(title: "Journal spaces", subtitle: "Where entries are filed, with their to-dos and questions", symbol: "tray.2")
+                        }
+                    }
+                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .padding()
+            }
+            .navigationTitle("Spaces")
+            .refreshable { await cloud.sync() }
+        }
+    }
+}
+
+struct SpacesLinkRow: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(Color.accentColor).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body).foregroundStyle(.primary)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(12)
+        .contentShape(Rectangle())
+    }
+}
+
+/// The spaces new journals are filed into (Work, Family…), with unsorted entries.
+struct JournalSpacesView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var atlas: AtlasStore
     @EnvironmentObject private var works: WorksStore
@@ -12,7 +73,6 @@ struct SpacesView: View {
     @State private var pendingDelete: Space?
 
     var body: some View {
-        NavigationStack {
             List {
                 let unsorted = store.unsortedJournals
                 if !unsorted.isEmpty || processor.bulkProgress != nil {
@@ -44,29 +104,6 @@ struct SpacesView: View {
                     }
                 }
 
-                if !works.visibleWorks.isEmpty {
-                    Section("Projects") {
-                        ProjectsGrid()
-                            .padding(.vertical, 6)
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        AtlasView()
-                    } label: {
-                        let ideas = atlas.visiblePages.count
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Idea atlas")
-                                Text(ideas == 0 ? "Your ideas and projects, and every step on them"
-                                                : "\(ideas) \(ideas == 1 ? "idea" : "ideas") and every step on them")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        } icon: { Image(systemName: "sparkles") }
-                    }
-                }
-
                 Section {
                     ForEach(store.visibleSpaces) { space in
                         NavigationLink(value: space.id) { SpaceRow(space: space) }
@@ -80,7 +117,7 @@ struct SpacesView: View {
                     Text("New journals are filed into a space automatically. To-dos, ideas and questions from them collect here.")
                 }
             }
-            .navigationTitle("Spaces")
+            .navigationTitle("Journal spaces")
             .navigationDestination(for: String.self) { id in SpaceDetailView(spaceID: id) }
             .refreshable { await cloud.sync() }
             .toolbar {
@@ -107,7 +144,6 @@ struct SpacesView: View {
             } message: { _ in
                 Text("Its journal entries are kept and become unsorted. Its to-dos, ideas, questions and notes are removed.")
             }
-        }
     }
 }
 

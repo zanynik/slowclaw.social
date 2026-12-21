@@ -27,11 +27,18 @@ struct ReadsView: View {
                     ForEach(themes, id: \.self) { theme in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(theme).font(.headline)
-                            ForEach(reads.articles.filter { $0.theme == theme }) { a in
+                            ForEach(DiscoverOrder.unreadFirst(reads.articles.filter { $0.theme == theme }) { reads.opened.contains($0.id) }) { a in
+                                let done = reads.opened.contains(a.id)
                                 NavigationLink(value: a.id) {
-                                    ReadCard(article: a, opened: reads.opened.contains(a.id))
+                                    ReadCard(article: a, opened: done, seconds: reads.seconds[a.id] ?? 0)
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button { reads.setOpened(a, !done) } label: {
+                                        Label(done ? "Mark as unread" : "Mark as read", systemImage: done ? "circle" : "checkmark.circle")
+                                    }
+                                    if let link = a.link { ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") } }
+                                }
                             }
                         }
                     }
@@ -61,6 +68,7 @@ struct ReadsView: View {
 struct ReadCard: View {
     let article: ReadArticle
     let opened: Bool
+    var seconds: Int = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -78,7 +86,10 @@ struct ReadCard: View {
                 Text("\(article.minutes) min read")
                 Text("·")
                 Text(article.published, format: .relative(presentation: .named))
-                if opened { Label("Read", systemImage: "checkmark.circle").labelStyle(.titleAndIcon) }
+                if opened {
+                    Label(seconds > 0 ? "Read \(DiscoverOrder.spent(seconds))" : "Read", systemImage: "checkmark.circle")
+                        .labelStyle(.titleAndIcon)
+                }
             }
             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
@@ -95,6 +106,7 @@ struct ArticleReaderView: View {
     @Environment(\.openURL) private var openURL
     let articleID: String
     @State private var blocks: [ArticleMarkdown.Block] = []
+    @State private var openedAt: Date?
 
     var body: some View {
         if let article = reads.articles.first(where: { $0.id == articleID }) {
@@ -141,6 +153,11 @@ struct ArticleReaderView: View {
             .task(id: articleID) {
                 blocks = ArticleMarkdown.blocks(article.content)
                 reads.markOpened(article)
+                openedAt = Date()
+            }
+            .onDisappear {
+                if let start = openedAt { reads.addTime(article, since: start) }
+                openedAt = nil
             }
         } else {
             ContentUnavailableView("Essay no longer available", systemImage: "text.book.closed")

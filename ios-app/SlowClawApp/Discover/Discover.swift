@@ -108,3 +108,15 @@ enum Relevance {
         return scores.indices.filter { scores[$0] >= bar }.sorted { scores[$0] > scores[$1] }.prefix(limit).map { $0 }
     }
 }
+
+enum DiscoverOrder {
+    /// Things not yet read or watched first; each half keeps its own order.
+    static func unreadFirst<T>(_ items: [T], done: (T) -> Bool) -> [T] {
+        items.filter { !done($0) } + items.filter(done)
+    }
+
+    /// "4 min" or "40s": how long something stayed open.
+    static func spent(_ seconds: Int) -> String {
+        seconds < 60 ? "\(seconds)s" : "\(seconds / 60) min"
+    }
+}

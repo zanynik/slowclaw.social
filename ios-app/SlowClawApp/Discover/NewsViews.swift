@@ -26,7 +26,7 @@ struct NewsView: View {
                                                         : "Pull down to look for stories on your topics."))
                         }
                     }
-                    ForEach(news.cards) { card in
+                    ForEach(DiscoverOrder.unreadFirst(news.cards) { news.isRead($0) }) { card in
                         NavigationLink(value: card.id) { NewsCardView(card: card) }
                             .buttonStyle(.plain)
                     }
