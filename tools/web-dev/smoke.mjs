@@ -107,6 +107,7 @@ try {
   await nav('Projects');
   await page.waitForSelector('.thumbs .thumb');
   check('projects are grouped by their top idea', (await page.locator('.thumbs .thumb-title').allInnerTexts()).join('|') === 'A reading group|Other works');
+  check('a project shows when it last changed', /1 work · today/.test(await page.locator('.thumbs .thumb >> nth=0').innerText()));
   check('a project thumbnail shows its cover', (await page.locator('.thumbs .thumb >> nth=0 >> img[src^="data:image/svg+xml"]').count()) === 1);
   check('an unsafe cover is not shown', (await page.locator('.thumbs .thumb >> nth=1 >> img').count()) === 0);
   await page.click('.thumbs .thumb >> nth=0');
