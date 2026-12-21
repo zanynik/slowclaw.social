@@ -56,12 +56,19 @@ struct VideosView: View {
                     ForEach(themes, id: \.self) { theme in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(theme).font(.headline)
-                            ForEach(videos.videos.filter { $0.theme == theme }) { v in
+                            ForEach(DiscoverOrder.unreadFirst(videos.videos.filter { $0.theme == theme }) { videos.watched.contains($0.id) }) { v in
+                                let done = videos.watched.contains(v.id)
                                 Button {
                                     videos.markWatched(v)
                                     openURL(v.url)
-                                } label: { VideoCard(video: v, watched: videos.watched.contains(v.id)) }
+                                } label: { VideoCard(video: v, watched: done) }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button { videos.setWatched(v, !done) } label: {
+                                        Label(done ? "Mark as not watched" : "Mark as watched", systemImage: done ? "circle" : "checkmark.circle")
+                                    }
+                                    ShareLink(item: v.url) { Label("Share", systemImage: "square.and.arrow.up") }
+                                }
                             }
                         }
                     }

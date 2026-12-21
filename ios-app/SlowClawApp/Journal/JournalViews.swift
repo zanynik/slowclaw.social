@@ -9,6 +9,8 @@ struct JournalListView: View {
     @State private var search = ""
     @State private var showWriter = false
     @State private var showTodos = false
+    @State private var showImporter = false
+    @State private var importNote: String?
     @State private var showSettings = false
     @State private var pendingDelete: Journal?
 
@@ -78,6 +80,10 @@ struct JournalListView: View {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showImporter = true } label: { Image(systemName: "square.and.arrow.down") }
+                        .accessibilityLabel("Import audio")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showTodos = true } label: { Image(systemName: "checklist") }
                         .accessibilityLabel("To-dos")
@@ -89,6 +95,17 @@ struct JournalListView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showTodos) { TodosView() }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: AudioImport.types,
+                          allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result {
+                    let n = AudioImport.importFiles(urls)
+                    importNote = n == 0 ? "Nothing new to import: those recordings are already in your journal."
+                        : "Imported \(n) \(n == 1 ? "recording" : "recordings"). Transcribing on this iPhone…"
+                }
+            }
+            .alert("Import", isPresented: Binding(get: { importNote != nil }, set: { if !$0 { importNote = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(importNote ?? "") }
             .overlay(alignment: .bottom) {
                 Button { showRecorder = true } label: {
                     Image(systemName: "mic.fill")

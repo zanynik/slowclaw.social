@@ -212,6 +212,8 @@ final class ReadsStore: ObservableObject {
     @Published private(set) var authors: [ReadAuthor] = ReadsStore.defaultAuthors
     @Published private(set) var articles: [ReadArticle] = []
     @Published private(set) var opened: Set<String> = []
+    /// Seconds each essay stayed open, added up over every visit.
+    @Published private(set) var seconds: [String: Int] = [:]
     @Published private(set) var updatedAt: Date?
     @Published private(set) var loading = false
     @Published var error: String?
@@ -220,6 +222,7 @@ final class ReadsStore: ObservableObject {
         var authors: [ReadAuthor]?
         var articles: [ReadArticle]?
         var opened: [String]
+        var seconds: [String: Int]?
         var updatedAt: Date?
     }
 
@@ -232,12 +235,12 @@ final class ReadsStore: ObservableObject {
     init() {
         if let data = try? Data(contentsOf: Self.fileURL), let s = try? JSONDecoder().decode(Snapshot.self, from: data) {
             if let a = s.authors, !a.isEmpty { authors = a }
-            articles = s.articles ?? []; opened = Set(s.opened); updatedAt = s.updatedAt
+            articles = s.articles ?? []; opened = Set(s.opened); seconds = s.seconds ?? [:]; updatedAt = s.updatedAt
         }
     }
 
     private func save() {
-        let snap = Snapshot(authors: authors, articles: articles, opened: Array(opened), updatedAt: updatedAt)
+        let snap = Snapshot(authors: authors, articles: articles, opened: Array(opened), seconds: seconds, updatedAt: updatedAt)
         guard let data = try? JSONEncoder().encode(snap) else { return }
         try? FileManager.default.createDirectory(at: Self.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: Self.fileURL, options: .atomic)
@@ -248,6 +251,19 @@ final class ReadsStore: ObservableObject {
 
     func markOpened(_ a: ReadArticle) {
         guard opened.insert(a.id).inserted else { return }
+        save()
+    }
+
+    /// Adds the time an essay stayed open (a few seconds are just a glance and not counted).
+    func addTime(_ a: ReadArticle, since start: Date) {
+        let s = Int(Date().timeIntervalSince(start))
+        guard s >= 5 else { return }
+        seconds[a.id, default: 0] += min(s, 3 * 3600)
+        save()
+    }
+
+    func setOpened(_ a: ReadArticle, _ on: Bool) {
+        if on { opened.insert(a.id) } else { opened.remove(a.id) }
         save()
     }
 

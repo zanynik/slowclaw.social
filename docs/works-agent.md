@@ -109,6 +109,10 @@ owner sees the style.
      but `viewBox="0 0 400 300"`, no words, a simple image of what the work is about. The app shows
      it as the work's thumbnail under Projects in Spaces, grouped by the top idea of the atlas.
    - **Plain thoughts:** leave them alone. Most entries need nothing.
+   - **Nothing new at all** (no new entries and no reactions): take the work whose last change is
+     oldest among those with no 👎 waiting, and move it one step: the next block it clearly needs
+     (the next scene, the next essay in a series, a storyboard frame for a text block with a 👍),
+     using only what earlier journals already said. One block per quiet run, never more.
    - **Already handled:** skip journal ids that are in an earlier run's `journal_ids`, unless the
      entry changed since that run.
 6. **Write the blocks** as described above. Choose `action`:
@@ -138,3 +142,4 @@ owner sees the style.
    - `finished_at` and a short `summary` in product terms. Example: "Movie script: 2 new scenes, 1
      storyboard frame; published scene 3."
 9. **Report** the same summary as your final message. If nothing qualified, say so and stop.
+   Record the run (step 8) even then, so the Feed shows that the agent ran.

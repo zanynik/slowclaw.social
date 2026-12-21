@@ -60,6 +60,30 @@
     <array>
         <string>audio</string>
     </array>
+    <!-- Audio files: lets SlowClaw appear when sharing a recording from Voice Memos or Files.
+         The file is copied in (not opened in place) and becomes a journal entry. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Audio recording</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.audio</string>
+                <string>com.apple.m4a-audio</string>
+                <string>public.mpeg-4-audio</string>
+                <string>public.mp3</string>
+                <string>com.microsoft.waveform-audio</string>
+                <string>public.aiff-audio</string>
+            </array>
+        </dict>
+    </array>
+    <key>LSSupportsOpeningDocumentsInPlace</key>
+    <false/>
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
 </dict>

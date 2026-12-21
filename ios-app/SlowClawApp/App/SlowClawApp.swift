@@ -60,7 +60,7 @@ struct SlowClawApp: App {
     }
 }
 
-enum AppTab: Hashable { case journal, feed, spaces, book, discover }
+enum AppTab: Hashable { case journal, feed, spaces, discover }
 
 struct RootView: View {
     @EnvironmentObject private var store: Store
@@ -84,15 +84,17 @@ struct RootView: View {
             SpacesView()
                 .tabItem { Label("Spaces", systemImage: "square.grid.2x2") }
                 .tag(AppTab.spaces)
-            BookView()
-                .tabItem { Label("Book", systemImage: "book") }
-                .tag(AppTab.book)
             DiscoverView()
                 .tabItem { Label("Discover", systemImage: "sparkle.magnifyingglass") }
                 .tag(AppTab.discover)
         }
         .fullScreenCover(isPresented: $showRecorder) {
             RecordView()
+        }
+        .onOpenURL { url in
+            // A recording shared from Voice Memos or Files ("Open in SlowClaw").
+            guard url.isFileURL else { return }
+            if AudioImport.importFiles([url]) > 0 { tab = .journal }
         }
         .onAppear {
             if (openIntoRecording || recordRequest.pending) && !didAutoOpen {

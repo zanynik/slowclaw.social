@@ -134,13 +134,23 @@ struct ProjectsGrid: View {
                     let first = group.works.first
                     Thumbnail(image: first.flatMap { works.thumbnail(for: $0) },
                               title: group.page?.title ?? "Other works",
-                              subtitle: "\(group.works.count) \(group.works.count == 1 ? "work" : "works")",
+                              subtitle: "\(group.works.count) \(group.works.count == 1 ? "work" : "works") · \(Self.when(first.map { works.lastActivity($0) }))",
                               symbol: first?.symbol ?? "folder")
                         .task(id: first?.updatedAt) { if let first { await works.drawThumbnail(first) } }
                 }
                 .buttonStyle(.plain)
             }
         }
+    }
+}
+
+extension ProjectsGrid {
+    /// "today", "yesterday", or a short date.
+    static func when(_ d: Date?) -> String {
+        guard let d else { return "" }
+        if Calendar.current.isDateInToday(d) { return "today" }
+        if Calendar.current.isDateInYesterday(d) { return "yesterday" }
+        return d.formatted(.dateTime.day().month(.abbreviated))
     }
 }
 
@@ -165,7 +175,7 @@ struct ProjectView: View {
                         NavigationLink { WorkView(workID: w.id) } label: {
                             let n = works.blocks(in: w.id).count
                             Thumbnail(image: works.thumbnail(for: w), title: w.title,
-                                      subtitle: "\(n) \(n == 1 ? "part" : "parts")", symbol: w.symbol)
+                                      subtitle: "\(n) \(n == 1 ? "part" : "parts") · \(ProjectsGrid.when(works.lastActivity(w)))", symbol: w.symbol)
                                 .task(id: w.updatedAt) { await works.drawThumbnail(w) }
                         }
                         .buttonStyle(.plain)

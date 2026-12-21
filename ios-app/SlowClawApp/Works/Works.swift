@@ -309,12 +309,19 @@ final class WorksStore: ObservableObject {
         }
     }
 
+    /// When anything in a work last changed: the work itself or any of its blocks.
+    func lastActivity(_ w: Work) -> Date {
+        blocks.lazy.filter { $0.workID == w.id && !$0.deleted }.map(\.changedAt).max().map { max($0, w.updatedAt) } ?? w.updatedAt
+    }
+
     /// Works grouped by the top idea of the atlas they belong to (a project such as
-    /// "The Moneyless World"); works with no idea go under nil.
+    /// "The Moneyless World"), the most recently worked-on first; works with no idea go
+    /// under nil, last.
     func projects(atlas: AtlasStore) -> [(page: AtlasPage?, works: [Work])] {
         var groups: [String: [Work]] = [:]
         var order: [String] = []
-        for w in visibleWorks {
+        let recent = visibleWorks.map { ($0, lastActivity($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
+        for w in recent {
             var top = atlas.page(w.pageID)
             var seen: Set<String> = []
             while let p = top, let parent = atlas.page(p.parentID), !seen.contains(parent.id) {
@@ -327,7 +334,7 @@ final class WorksStore: ObservableObject {
         return order.map { key in (atlas.page(key.isEmpty ? nil : key), groups[key] ?? []) }
             .sorted { a, b in
                 if (a.page == nil) != (b.page == nil) { return a.page != nil }
-                return (a.works.map(\.updatedAt).max() ?? .distantPast) > (b.works.map(\.updatedAt).max() ?? .distantPast)
+                return (a.works.first.map(lastActivity) ?? .distantPast) > (b.works.first.map(lastActivity) ?? .distantPast)
             }
     }
 

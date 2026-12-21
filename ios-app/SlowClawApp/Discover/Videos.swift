@@ -134,6 +134,11 @@ final class VideoStore: ObservableObject {
 
     func markWatched(_ v: VideoItem) { watched.insert(v.id); save() }
 
+    func setWatched(_ v: VideoItem, _ on: Bool) {
+        if on { watched.insert(v.id) } else { watched.remove(v.id) }
+        save()
+    }
+
     func setEnabled(_ c: VideoChannel, _ on: Bool) {
         guard let i = channels.firstIndex(of: c) else { return }
         channels[i].enabled = on; save()

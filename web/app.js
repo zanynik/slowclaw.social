@@ -971,9 +971,13 @@ function topIdea(pageID) {
   while (p && p.parent_id && atlasPage(p.parent_id) && !seen.has(p.id)) { seen.add(p.id); p = atlasPage(p.parent_id); }
   return p || null;
 }
+// When anything in a work last changed: the work itself or any of its blocks.
+const lastActivity = w => workBlocks(w.id).map(changedAt).reduce((m, t) => t > m ? t : m, w.updated_at);
+const whenLabel = iso => iso ? dayLabel(iso).replace(/^(Today|Yesterday)$/, m => m.toLowerCase()) : '';
+// Projects, the most recently worked-on first (works with no idea last).
 function projectGroups() {
   const groups = new Map();
-  for (const w of state.works.works.filter(w => !w.deleted).sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
+  for (const w of state.works.works.filter(w => !w.deleted).map(w => [w, lastActivity(w)]).sort((a, b) => b[1].localeCompare(a[1])).map(x => x[0])) {
     const top = topIdea(w.page_id), key = top ? top.id : '_other';
     if (!groups.has(key)) groups.set(key, { key, title: top ? top.title : 'Other works', works: [] });
     groups.get(key).works.push(w);
@@ -992,7 +996,7 @@ function projectsView() {
   return h('div', {},
     h('h1', {}, 'Projects'),
     groups.length ? h('div', { class: 'thumbs' }, groups.map(g => thumb(coverOf(g.works[0]), g.title,
-      `${g.works.length} ${g.works.length === 1 ? 'work' : 'works'}`, KIND_MARK[g.works[0].kind], () => go('#/project/' + encodeURIComponent(g.key)))))
+      `${g.works.length} ${g.works.length === 1 ? 'work' : 'works'} · ${whenLabel(lastActivity(g.works[0]))}`, KIND_MARK[g.works[0].kind], () => go('#/project/' + encodeURIComponent(g.key)))))
       : h('p', { class: 'muted' }, 'No works yet.'));
 }
 function projectView(key) {
@@ -1003,7 +1007,7 @@ function projectView(key) {
     h('h1', {}, g ? g.title : (idea?.title || 'Other works')),
     idea ? h('p', { class: 'small' }, h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, 'Open the idea in the atlas')) : null,
     g ? h('div', { class: 'thumbs' }, g.works.map(w => { const n = workBlocks(w.id).length;
-      return thumb(coverOf(w), w.title, `${n} ${n === 1 ? 'part' : 'parts'}`, KIND_MARK[w.kind], () => go('#/work/' + encodeURIComponent(w.id))); }))
+      return thumb(coverOf(w), w.title, `${n} ${n === 1 ? 'part' : 'parts'} · ${whenLabel(lastActivity(w))}`, KIND_MARK[w.kind], () => go('#/work/' + encodeURIComponent(w.id))); }))
       : h('p', { class: 'muted' }, 'Nothing here any more.'));
 }
 

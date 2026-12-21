@@ -531,6 +531,21 @@ final class RetranscribeTests: XCTestCase {
     }
 }
 
+final class ImportAndDiscoverTests: XCTestCase {
+    func testImportedRecordingTitles() {
+        XCTAssertEqual(AudioImport.title(for: "New Recording 12"), "")
+        XCTAssertEqual(AudioImport.title(for: "Recording 3"), "")
+        XCTAssertEqual(AudioImport.title(for: "Walk by the river"), "Walk by the river")
+    }
+
+    func testUnreadComeFirstInOrder() {
+        let out = DiscoverOrder.unreadFirst([1, 2, 3, 4, 5]) { $0 % 2 == 0 }
+        XCTAssertEqual(out, [1, 3, 5, 2, 4])
+        XCTAssertEqual(DiscoverOrder.spent(42), "42s")
+        XCTAssertEqual(DiscoverOrder.spent(300), "5 min")
+    }
+}
+
 final class WorksTests: XCTestCase {
     private let d0 = Date(timeIntervalSince1970: 1_000_000)
     private var d1: Date { d0.addingTimeInterval(86_400) }

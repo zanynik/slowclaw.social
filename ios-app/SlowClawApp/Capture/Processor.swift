@@ -48,6 +48,14 @@ final class Processor: ObservableObject {
         kick()
     }
 
+    /// An audio file from elsewhere (Voice Memos, Files): saved as an entry dated when it was
+    /// recorded, then transcribed like any recording.
+    func importRecording(title: String, audioURL: URL, recordedAt: Date) {
+        guard let path = AudioRecorder.documentsRelativePath(for: audioURL) else { return }
+        store.addJournal(title: title, body: "", audioPath: path, status: .transcribing, createdAt: recordedAt)
+        store.saveNow()
+    }
+
     /// Adds a new recording to an existing entry, so one topic stays in one place.
     /// The audio is kept with the entry; the words are transcribed, cleaned and appended.
     func appendRecording(to id: String, transcript: String, audioURL: URL?) {
