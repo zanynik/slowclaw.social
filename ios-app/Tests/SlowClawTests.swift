@@ -273,6 +273,13 @@ final class DiscoverTests: XCTestCase {
         XCTAssertNil(DiscoverStore.find(from: row(["url": "http://example.com"]))?.link)
     }
 
+    func testRankedFindsComeFirst() {
+        let finds = [row(["id": "new"]), row(["id": "second", "rank": 2]),
+                     row(["id": "old", "created_at": "2026-12-01T10:00:00Z"]), row(["id": "first", "rank": 1])]
+            .compactMap { DiscoverStore.find(from: $0) }
+        XCTAssertEqual(finds.sorted(by: DiscoverStore.inOrder).map(\.id), ["first", "second", "new", "old"])
+    }
+
     func testReactionRowsRoundTrip() throws {
         let at = Date(timeIntervalSince1970: 1_790_000_000)
         let x = FindReaction(id: "r1", findID: "find_1", kind: .opened, note: "", seconds: 95, createdAt: at, updatedAt: at,

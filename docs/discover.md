@@ -1,8 +1,9 @@
 # Discover (v4)
 
 Discover brings in what the reader's own thinking cannot produce. Every item is a **find** with one
-job: **Fill a gap** in an idea, take it **further**, or give a good reason to **think again**. A
-scheduled agent chooses them from the idea atlas (`docs/discovery-agent.md`); the app and the website
+job: **Fill a gap** in an idea, take it **further**, or give a good reason to **think again**. The
+scheduled works agent chooses articles, news and videos from the idea atlas and ranks them again as it
+goes, the most important on top (`docs/discovery-agent.md`); the app and the website
 show them with what they say, why they matter to a named idea, and a question to journal about.
 
 ```

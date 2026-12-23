@@ -87,8 +87,8 @@ try {
     check(name + ' page', true);
   }
 
-  check('discover shows safe finds only, each with its role', (await page.locator('.find .find-role').allInnerTexts()).join('|') === 'Think again|Fill a gap');
-  check('a find names the idea it is for', (await page.locator('.find >> nth=1 >> .find-why button').allInnerTexts()).join('|') === 'Find a host for the first evening');
+  check('discover shows safe finds only, in the agent\'s order', (await page.locator('.find .find-role').allInnerTexts()).join('|') === 'Fill a gap|Think again');
+  check('a find names the idea it is for', (await page.locator('.find >> nth=0 >> .find-why button').allInnerTexts()).join('|') === 'Find a host for the first evening');
   check('discover lists the searches it sent', (await page.locator('.agent-run li').count()) === 2);
   await page.click('.filters button:has-text("Fill a gap")');
   check('discover filters by role', (await page.locator('.find').count()) === 1);

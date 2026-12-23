@@ -125,10 +125,10 @@ struct DiscoverView: View {
     @ViewBuilder private var empty: some View {
         if cloud.signedIn {
             ContentUnavailableView("Nothing found yet", systemImage: "sparkle.magnifyingglass",
-                                   description: Text("Once a day, a few things from the outside world arrive here: what your ideas are missing, where they could go next, and good reasons to think again."))
+                                   description: Text("Every few hours, articles, news and videos from the outside world arrive here, the most important on top: what your ideas are missing, where they could go next, and good reasons to think again."))
         } else {
             ContentUnavailableView("Turn on sync", systemImage: "arrow.triangle.2.circlepath.icloud",
-                                   description: Text("Discover follows the ideas in your atlas. Turn on sync in Settings so your discovery agent can bring you things."))
+                                   description: Text("Discover follows the ideas in your atlas. Turn on sync in Settings so your agent can bring you things."))
         }
     }
 }
@@ -254,7 +254,7 @@ struct FindNoteSheet: View {
                         .lineLimit(4...12)
                         .focused($focused)
                 } footer: {
-                    Text("Your discovery agent reads this before it looks again.")
+                    Text("Your agent reads this before it looks again.")
                 }
                 let notes = discover.reactions(for: find.id).filter { $0.kind == .note }
                 if !notes.isEmpty {

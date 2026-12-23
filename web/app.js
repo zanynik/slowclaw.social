@@ -1044,13 +1044,13 @@ function projectView(key) {
       : h('p', { class: 'muted' }, 'Nothing here any more.'));
 }
 
-// ---------- discover: things from outside, chosen for the ideas in the atlas (written by the discovery agent) ----------
+// ---------- discover: things from outside, chosen for the ideas in the atlas (written by the works agent) ----------
 const ROLES = { gap: 'Fill a gap', extend: 'Go further', challenge: 'Think again' };
 let findFilter = 'all';
 const findReactions = id => state.discover.reactions.filter(r => r.find_id === id && !r.deleted);
 const findHas = (id, kind) => findReactions(id).some(r => r.kind === kind);
 const visibleFinds = () => state.discover.finds.filter(f => !f.deleted && ROLES[f.role] && safeHttps(f.url) && !findHas(f.id, 'down'))
-  .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  .sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || b.created_at.localeCompare(a.created_at));
 const formatName = f => (f.format || 'article').replace(/^./, c => c.toUpperCase());
 
 async function saveFindReaction(row) {
@@ -1107,7 +1107,7 @@ function discoverView() {
   const run = [...state.discover.runs].sort((a, b) => (b.started_at || '').localeCompare(a.started_at || ''))[0];
   return h('div', { class: 'feed discover' },
     h('h1', {}, 'Discover'),
-    h('p', { class: 'muted small' }, 'From the outside world, for the ideas in your atlas.'),
+    h('p', { class: 'muted small' }, 'From the outside world, for the ideas in your atlas. The most important come first.'),
     all.length ? h('div', { class: 'filters' }, [['all', 'All'], ...Object.entries(ROLES), ['kept', 'Kept']].map(([key, label]) =>
       h('button', { class: findFilter === key ? 'on' : '', 'aria-pressed': String(findFilter === key), onclick: () => { findFilter = key; render(); } }, label))) : null,
     list.length ? null : h('p', { class: 'muted' }, findFilter === 'kept' ? 'Nothing kept yet.' : 'Nothing here right now.'),

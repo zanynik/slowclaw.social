@@ -13,7 +13,7 @@ Read `README.md` first.
 3. **On-device AI only.** Use Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based
    fallback. Do not add server-side model calls or API keys.
 4. **Audio stays on the phone.** Only text rows sync. Book vectors stay on the phone too.
-5. **Journal text never leaves for third parties.** Discover's agent sends only searches on public
+5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr.
 6. **One package.** `libsecp256k1` (pinned) is the only dependency; prefer Apple frameworks. The
@@ -45,7 +45,7 @@ Read `README.md` first.
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
-    `DiscoverViews.swift`. Written by the discovery agent (`docs/discovery-agent.md`); the app only
+    `DiscoverViews.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
     writes reactions. See `docs/discover.md`.
   - `Sync/` — `CloudSync.swift` (Supabase auth + PostgREST pull/push, dirty flags, server cursor),
     `LocalServer.swift` (Wi-Fi web server + JSON API for the local view), `QRScanner.swift`

@@ -1,7 +1,7 @@
 import Foundation
 
 // Discover: things from the outside world, chosen for the ideas in your atlas.
-// The discovery agent (docs/discovery-agent.md) writes the finds; this app only reads them.
+// The works agent (docs/discovery-agent.md) writes the finds; this app only reads them.
 // The owner's reactions (keep, not for me, a note, opened) are written here and read by the agent.
 // Keep in step with supabase/migrations/20261223160000_discover_finds.sql and web/app.js.
 
@@ -60,6 +60,8 @@ struct Find: Codable, Identifiable, Hashable {
     var gist: String
     var why: String
     var question: String
+    /// Place in Discover, 1 at the top; the agent ranks again on every run.
+    var rank: Int? = nil
     var createdAt: Date
     var updatedAt: Date
     var deleted: Bool
@@ -93,7 +95,7 @@ struct FindReaction: Codable, Identifiable, Hashable {
     var dirty: Bool
 }
 
-/// One run of the discovery agent, with every search it sent to the web.
+/// One look by the agent, with every search it sent to the web.
 struct DiscoverRun: Codable, Identifiable, Hashable {
     var id: String
     var startedAt: Date
@@ -176,9 +178,15 @@ final class DiscoverStore: ObservableObject {
         reactions.contains { $0.findID == findID && $0.kind == kind && !$0.deleted }
     }
 
-    /// Everything not turned down, newest first.
+    /// The agent's order, most important first; what it has not ranked follows, newest first.
+    nonisolated static func inOrder(_ a: Find, _ b: Find) -> Bool {
+        let x = a.rank ?? Int.max, y = b.rank ?? Int.max
+        return x == y ? a.createdAt > b.createdAt : x < y
+    }
+
+    /// Everything not turned down, most important first.
     var visible: [Find] {
-        finds.filter { !$0.deleted && $0.link != nil && !has(.down, $0.id) }.sorted { $0.createdAt > $1.createdAt }
+        finds.filter { !$0.deleted && $0.link != nil && !has(.down, $0.id) }.sorted(by: DiscoverStore.inOrder)
     }
 
     var kept: [Find] { visible.filter { has(.up, $0.id) } }
@@ -292,6 +300,7 @@ final class DiscoverStore: ObservableObject {
                     format: FindFormat(rawValue: r["format"] as? String ?? "") ?? .article,
                     minutes: (r["minutes"] as? NSNumber)?.intValue, publishedOn: r["published_on"] as? String,
                     gist: r["gist"] as? String ?? "", why: r["why"] as? String ?? "", question: r["question"] as? String ?? "",
+                    rank: (r["rank"] as? NSNumber)?.intValue,
                     createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false)
     }
 
@@ -330,6 +339,7 @@ final class DiscoverStore: ObservableObject {
         r["gist"] = f.gist
         r["why"] = f.why
         r["question"] = f.question
+        r["rank"] = f.rank.map { $0 as Any } ?? NSNull()
         r["created_at"] = CloudDates.format(f.createdAt)
         r["updated_at"] = CloudDates.format(f.updatedAt)
         r["deleted"] = f.deleted

@@ -1,8 +1,8 @@
 -- Discover: things from the outside world, chosen for the ideas in the atlas.
 --   finds           one article, essay, paper, talk or book, with why it matters to an idea
 --   find_reactions  the owner's response: up (keep), down (not for me), a note, or that it was opened
---   discover_runs   one row per run of the discovery agent, with every search it sent
--- The discovery agent (docs/discovery-agent.md) writes finds and runs; apps and the website only
+--   discover_runs   one row per look by the works agent, with every search it sent
+-- The works agent (docs/discovery-agent.md) writes finds and runs; apps and the website only
 -- read them. The owner writes reactions; the agent reads them on its next run.
 
 create table public.finds (
@@ -23,6 +23,8 @@ create table public.finds (
   gist text not null default '' check (length(gist) <= 1000),
   why text not null default '' check (length(why) <= 1000),
   question text not null default '' check (length(question) <= 300),
+  -- Place in Discover, 1 at the top. The agent ranks every unopened find again on each run.
+  rank integer check (rank is null or rank between 1 and 1000),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted boolean not null default false,

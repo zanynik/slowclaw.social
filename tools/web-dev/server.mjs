@@ -73,9 +73,9 @@ const data = {
   ],
   block_reactions: [],
   finds: [
-    row({ id: 'find_1', role: 'challenge', page_ids: ['idea_group'], title: 'Why most reading groups fall apart', url: 'https://example.com/groups', source: 'Example Review', author: 'user_a', format: 'essay', minutes: 9, published_on: '2024-03-02',
+    row({ id: 'find_1', rank: 2, role: 'challenge', page_ids: ['idea_group'], title: 'Why most reading groups fall apart', url: 'https://example.com/groups', source: 'Example Review', author: 'user_a', format: 'essay', minutes: 9, published_on: '2024-03-02',
       gist: 'Groups that never agree on one book lose their shared conversation within a few months.', why: 'Your format lets everyone bring a different page. This is the best case against that.', question: 'What would hold your group together without a shared book?' }, 0),
-    row({ id: 'find_2', role: 'gap', page_ids: ['idea_host', 'gone'], title: 'How a library starts fifty groups a year', url: 'https://example.com/library', source: 'Example Library', author: '', format: 'video', minutes: 14, published_on: null,
+    row({ id: 'find_2', rank: 1, role: 'gap', page_ids: ['idea_host', 'gone'], title: 'How a library starts fifty groups a year', url: 'https://example.com/library', source: 'Example Library', author: '', format: 'video', minutes: 14, published_on: null,
       gist: 'A librarian shows the first evening, minute by minute.', why: 'You have no plan for the first evening yet.', question: '' }, 1),
     row({ id: 'find_3', role: 'extend', page_ids: ['idea_group'], title: 'An unsafe link', url: 'javascript:alert(1)', source: '', author: '', format: 'article', minutes: null, published_on: null, gist: '', why: '', question: '' }, 1),
   ],
