@@ -14,6 +14,8 @@ final class Store: ObservableObject {
     /// rest of the session so the unreadable file is never replaced by an empty store.
     private var readOnly = false
 
+    var canSave: Bool { !readOnly }
+
     /// Called after any local change; CloudSync uses it to schedule a push.
     var onLocalChange: (@MainActor () -> Void)?
 
