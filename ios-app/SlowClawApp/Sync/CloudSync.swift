@@ -349,6 +349,21 @@ final class CloudSync: ObservableObject {
         }
     }
 
+    /// Downloads one of the owner's clips from the private bucket to a file.
+    func downloadClip(_ path: String, to file: URL) async throws {
+        let token = try await validSession().access
+        var r = URLRequest(url: URL(string: Self.projectURL + "/storage/v1/object/authenticated/slowclaw-works/" + path)!)
+        r.setValue(Self.publishableKey, forHTTPHeaderField: "apikey")
+        r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        let (temporary, response) = try await http.download(for: r)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            try? FileManager.default.removeItem(at: temporary)
+            throw CloudError(message: "Could not load the video.")
+        }
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.moveItem(at: temporary, to: file)
+    }
+
     private func pull(_ table: String, pageSize: Int = 500, apply: ([[String: Any]]) -> Void) async throws {
         var firstPage = true
         while true {

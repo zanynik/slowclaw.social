@@ -114,6 +114,7 @@ async function phone(method, path, body) {
 }
 
 function signOut() {
+  players.clear();
   if (MODE === 'local' && state.session) phone('POST', 'api/signout').catch(() => {});
   saveSession(null);
   Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, news: null, videos: null, reads: null, error: null, query: '' });
@@ -602,6 +603,7 @@ function journalView(id) {
 
   // Autosave quietly a moment after typing stops, and when leaving the page. Saves run one
   // after another, so a blur and a page change at the same moment cannot store the entry twice.
+  const opened = location.hash;
   let timer, closed = false, left = false, queue = Promise.resolve();
   const persist = () => queue = queue.then(async () => {
     clearTimeout(timer);
@@ -612,7 +614,8 @@ function journalView(id) {
     j = state.journals.find(x => x.id === next.id) || next;
     if (!stored) {
       stored = true;
-      if (!left) history.replaceState(null, '', '#/journal/' + encodeURIComponent(next.id));
+      // The address changes before hashchange is heard, so look at the address itself.
+      if (!left && location.hash === opened) history.replaceState(null, '', '#/journal/' + encodeURIComponent(next.id));
     }
     // Already on another page: redraw it with the text that was just saved.
     if (left) renderUnlessEditing();
@@ -626,7 +629,8 @@ function journalView(id) {
   window.addEventListener('hashchange', () => { left = true; persist(); }, { once: true });
 
   const fromThis = isNew ? [] : state.items.filter(i => i.journal_id === id);
-  if (isNew) setTimeout(() => body.focus(), 0);
+  // As soon as the page is drawn, so that no key pressed right away is lost.
+  if (isNew) queueMicrotask(() => body.focus());
   return h('div', { class: 'editor' },
     h('button', { class: 'link', onclick: () => history.back() }, '← Back'),
     title,
@@ -796,6 +800,8 @@ const safeSvg = s => typeof s === 'string' && s.length <= 60000 && /^\s*<svg[\s>
   && !/(<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=)/i
     .test(s.replace(/xmlns(:xlink)?\s*=\s*"http:\/\/www\.w3\.org\/[0-9]{4}\/(svg|xlink)"/gi, '')) ? s : null;
 const pictureOf = b => safeSvg(b.svg) ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(b.svg) : safeImage(b.image);
+// A short film of the block, in the owner's private bucket; same rule as the check on blocks.video.
+const safeClip = s => typeof s === 'string' && /^[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,120}\.mp4$/.test(s) ? s : null;
 const safeHttps = s => typeof s === 'string' && /^https:\/\//i.test(s) ? s : null;
 const lastLook = () => localStorage.getItem(LOOKED_KEY) || '';
 const newSinceLook = () => { const l = lastLook(); return feedBlocks().filter(b => !l || changedAt(b) > l).length; };
@@ -895,6 +901,34 @@ async function shareBlock(b) {
     await navigator.clipboard.writeText(text); flash('Copied');
   } catch (e) { if (e.name !== 'AbortError') flash('Could not share: ' + e.message); }
 }
+// The film's player, kept across renders so that a reaction does not restart it.
+const players = new Map();
+function clipView(b, poster) {
+  const path = b.video;
+  if (players.has(path)) return players.get(path);
+  if (MODE === 'local') return h('div', {}, poster, h('p', { class: 'muted small' }, 'This scene has a video: watch it on your iPhone, or on slowclaw.social.'));
+  return h('button', { class: 'clip', 'aria-label': 'Play video', onclick: async e => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      const url = await clipURL(path);
+      const v = h('video', { src: url, controls: true, playsinline: true, class: 'clip-player' });
+      players.set(path, v);
+      button.replaceWith(v);
+      v.play().catch(() => {});
+    } catch (err) { button.disabled = false; flash('Could not load the video: ' + err.message, { sticky: true }); }
+  } }, poster || h('span', { class: 'clip-blank' }), h('span', { class: 'clip-play', 'aria-hidden': 'true' }, '▶'));
+}
+// A link to a private clip that works for six hours.
+async function clipURL(path) {
+  const res = await fetch(SUPABASE_URL + '/storage/v1/object/sign/slowclaw-works/' + path, {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + (await token()), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expiresIn: 21600 }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || typeof data.signedURL !== 'string') throw new Error(data.message || 'request failed (' + res.status + ')');
+  return SUPABASE_URL + '/storage/v1' + data.signedURL;
+}
 function reactionBar(b) {
   const t = thumbOf(b.id), approved = reactionsFor(b.id).some(r => r.kind === 'approve');
   const done = safeHttps(b.done_url);
@@ -913,12 +947,13 @@ function reactionBar(b) {
 }
 function blockCard(b, inFeed) {
   const w = workByID(b.work_id), img = pictureOf(b);
+  const picture = img ? h('img', { src: img, alt: b.caption || b.title || '', loading: 'lazy' }) : null;
   const notes = reactionsFor(b.id).filter(r => r.kind === 'note');
   return h('article', { class: 'block' + (inFeed ? ' card' : ''), id: 'b-' + b.id },
     inFeed && w ? h('button', { class: 'link small muted', onclick: () => go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)) },
       w.title + ' · ' + ({ text: 'Text', image: 'Picture', '3d': '3D', video: 'Video' }[b.stage] || b.stage) + ' · ' + dayLabel(changedAt(b)) + ' →') : null,
     b.title ? h('h2', {}, b.title) : null,
-    img ? h('img', { src: img, alt: b.caption || b.title || '', loading: 'lazy' }) : null,
+    safeClip(b.video) ? clipView(b, picture) : picture,
     b.body ? blockText(b) : null,
     b.caption ? h('p', { class: 'muted small caption' }, b.caption) : null,
     !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,

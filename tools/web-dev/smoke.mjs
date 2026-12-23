@@ -95,6 +95,8 @@ try {
   check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 1
     && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 1);
   check('an unsafe published link is not shown', (await page.locator('.reactions a[href^="javascript"]').count()) === 0);
+  check('phone view: says where to watch a video, and drops an unsafe one', (await page.locator('.feed :text("This scene has a video")').count()) === 1
+    && (await page.locator('.feed video, .feed .clip').count()) === 0);
   await page.click('.feed .block.card >> nth=0 >> button.link.small.muted');
   await page.waitForSelector('.feed.work details');
   check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');
@@ -139,9 +141,39 @@ try {
   check('phone: tapping outside closes it', (await page.locator('.side.open').count()) === 0);
   check('phone: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
+  // The website itself (cloud mode), with Supabase answered from the sample data.
+  const clip = '00000000-0000-4000-8000-000000000001/block_1-0a1b2c.mp4';
+  const sample = await (await fetch(`http://localhost:${port}/api/data`, { headers: { Authorization: 'Bearer dev' } })).json();
+  const cloud = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  cloud.on('pageerror', e => errors.push(e.message));
+  await cloud.route('**/mode.js', r => r.fulfill({ contentType: 'text/javascript', body: '' }));
+  let signs = 0;
+  await cloud.route('https://*.supabase.co/**', r => {
+    const { pathname } = new URL(r.request().url());
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+    if (pathname.startsWith('/rest/v1/') && r.request().method() === 'POST') return r.fulfill({ json: r.request().postDataJSON(), headers });
+    if (pathname.startsWith('/rest/v1/')) return r.fulfill({ json: sample[pathname.slice(9)] || [], headers });
+    if (pathname === '/storage/v1/object/sign/slowclaw-works/' + clip) { if (r.request().method() === 'POST') signs++; return r.fulfill({ json: { signedURL: '/object/sign/slowclaw-works/' + clip + '?token=t' }, headers }); }
+    return r.fulfill({ status: 404, json: {}, headers });
+  });
+  await cloud.addInitScript(() => localStorage.setItem('slowclaw.session.v2', JSON.stringify({ access: 'a', refresh: 'r', expires: Date.now() / 1000 + 9999, email: 'user_a@example.com' })));
+  await cloud.goto(`http://localhost:${port}/#/feed`);
+  await cloud.waitForSelector('.feed .clip');
+  check('website: one block has a video, over its picture', (await cloud.locator('.feed .clip').count()) === 1 && (await cloud.locator('.feed .clip img').count()) === 1);
+  await cloud.click('.feed .clip');
+  await cloud.waitForSelector('.feed video');
+  check('website: the video plays from a signed link', (await cloud.locator('.feed video').getAttribute('src')).endsWith('/storage/v1/object/sign/slowclaw-works/' + clip + '?token=t'));
+  await cloud.locator('.feed .block.card >> nth=0 >> button[title=Good]').click();
+  await cloud.waitForSelector('.feed button.on[title=Good]');
+  check('website: a reaction keeps the player', (await cloud.locator('.feed video').count()) === 1 && signs === 1);
+
   check('no page errors' + (errors.length ? ': ' + errors.join('; ') : ''), errors.length === 0);
 } catch (e) {
   check('ran to the end: ' + e.message.split('\n')[0], false);
+  // What it was waiting for, and what the page showed instead.
+  console.log(e.stack);
+  for (const p of browser.contexts().flatMap(c => c.pages())) console.log('\n' + p.url() + '\n' + (await p.innerText('body').catch(() => '')).slice(0, 1500));
 } finally {
   await browser.close();
   server.kill();

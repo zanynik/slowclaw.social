@@ -601,6 +601,20 @@ final class WorksTests: XCTestCase {
         XCTAssertEqual(WorksStore.reaction(from: WorksStore.row(from: r, user: "user_a"))?.note, "Shorter")
     }
 
+    func testOnlyClipsInTheOwnersFolderArePlayed() {
+        let path = "00000000-0000-4000-8000-000000000001/scene-1-0a1b2c.mp4"
+        var row: [String: Any] = ["id": "b1", "work_id": "w1", "stage": "video", "video": path,
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        let b = WorksStore.block(from: row)
+        XCTAssertEqual(b?.stage, .video)
+        XCTAssertEqual(b?.video, path)
+        XCTAssertEqual(b.map { WorksStore.row(from: $0) }?["video"] as? String, path)
+        for bad in ["https://example.com/a.mp4", "../secrets.mp4", path + "/../other.mp4", path.replacingOccurrences(of: ".mp4", with: ".mov")] {
+            row["video"] = bad
+            XCTAssertNil(WorksStore.block(from: row)?.video, bad)
+        }
+    }
+
     func testSVGCheck() {
         let ok = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="10" height="10" fill="url(#g)"/></svg>"#
         XCTAssertTrue(SVGCheck.isSafe(ok))

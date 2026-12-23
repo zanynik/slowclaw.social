@@ -43,7 +43,8 @@ Read `README.md` first.
     Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`.
   - `Works/` — `Works.swift` (works, blocks, reactions; which words arrived when; sync rows),
     `WorksViews.swift` (Feed tab, work reader, reactions, share/send/publish), `SVGRaster.swift`
-    (draws the agent's checked SVG pictures, no scripts or network). Written by the works agent
+    (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
+    short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions.
   - `Discover/` — `Discover.swift` (theme searches, relevance), `News.swift` (Google News RSS,
     reading history), `Videos.swift` (channel feeds), `Reads.swift` (Nostr long-form essays from
@@ -57,7 +58,7 @@ Read `README.md` first.
   Cloud and local mode share `app.js`; keep `LocalServer.swift`'s `/api/data` rows in the same
   shape as the Supabase tables, and `tools/web-dev/server.mjs` (sample data) in the same shape as
   `LocalServer.swift`.
-- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`).
+- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`).
 - `supabase/migrations/` — never edit an applied migration; add a new one.
 
 ## Workflow
