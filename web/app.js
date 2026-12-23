@@ -629,7 +629,8 @@ function journalView(id) {
   window.addEventListener('hashchange', () => { left = true; persist(); }, { once: true });
 
   const fromThis = isNew ? [] : state.items.filter(i => i.journal_id === id);
-  if (isNew) setTimeout(() => body.focus(), 0);
+  // As soon as the page is drawn, so that no key pressed right away is lost.
+  if (isNew) queueMicrotask(() => body.focus());
   return h('div', { class: 'editor' },
     h('button', { class: 'link', onclick: () => history.back() }, '← Back'),
     title,
