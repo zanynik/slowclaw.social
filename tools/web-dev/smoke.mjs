@@ -171,6 +171,9 @@ try {
   check('no page errors' + (errors.length ? ': ' + errors.join('; ') : ''), errors.length === 0);
 } catch (e) {
   check('ran to the end: ' + e.message.split('\n')[0], false);
+  // What it was waiting for, and what the page showed instead.
+  console.log(e.stack);
+  for (const p of browser.contexts().flatMap(c => c.pages())) console.log('\n' + p.url() + '\n' + (await p.innerText('body').catch(() => '')).slice(0, 1500));
 } finally {
   await browser.close();
   server.kill();
