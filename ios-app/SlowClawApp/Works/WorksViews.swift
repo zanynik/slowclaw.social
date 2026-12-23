@@ -272,19 +272,10 @@ struct BlockCard: View {
                 }
             }
             if !block.title.isEmpty { Text(block.title).font(.headline) }
-            if works.hasPicture(block) {
-                Group {
-                    if let img = works.image(for: block) {
-                        Image(uiImage: img).resizable().scaledToFit()
-                    } else {
-                        RoundedRectangle(cornerRadius: 10).fill(.quaternary)
-                            .aspectRatio(block.svg.map { SVGCheck.aspect($0) } ?? 16 / 9, contentMode: .fit)
-                            .overlay { ProgressView() }
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .accessibilityLabel(block.caption.isEmpty ? block.title : block.caption)
-                .task(id: block.updatedAt) { await works.drawPicture(block) }
+            if let video = block.video {
+                ClipView(path: video) { picture }
+            } else if works.hasPicture(block) {
+                picture
             }
             if !block.body.isEmpty {
                 HighlightedText(block: block, since: since, lineLimit: inFeed ? 10 : nil)
@@ -299,9 +290,28 @@ struct BlockCard: View {
     }
 }
 
+extension BlockCard {
+    /// The block's picture, or a grey frame while it is drawn (or when a video has no picture).
+    fileprivate var picture: some View {
+        Group {
+            if let img = works.image(for: block) {
+                Image(uiImage: img).resizable().scaledToFit()
+            } else {
+                RoundedRectangle(cornerRadius: 10).fill(.quaternary)
+                    .aspectRatio(block.svg.map { SVGCheck.aspect($0) } ?? 16 / 9, contentMode: .fit)
+                    .overlay { if works.hasPicture(block) { ProgressView() } }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityLabel(block.caption.isEmpty ? block.title : block.caption)
+        .task(id: block.updatedAt) { await works.drawPicture(block) }
+    }
+}
+
 /// Thumbs, a note, and the one button that sends the block into the world.
 struct ReactionBar: View {
     @EnvironmentObject private var works: WorksStore
+    @ObservedObject private var clips = ClipStore.shared
     @Environment(\.openURL) private var openURL
     let block: Block
     @State private var writingNote = false
@@ -366,7 +376,12 @@ struct ReactionBar: View {
 
     @ViewBuilder private var share: some View {
         let text = [block.title, block.body].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        if let img = works.image(for: block) {
+        if let file = block.video.flatMap({ clips.files[$0] }) {
+            // Once the film has been played it is on the phone, so share the film itself.
+            ShareLink(item: file, subject: Text(block.title), message: Text(block.title)) {
+                Image(systemName: "square.and.arrow.up")
+            }
+        } else if let img = works.image(for: block) {
             let picture = Image(uiImage: img)
             ShareLink(item: picture, subject: Text(block.title), message: Text(block.caption.isEmpty ? block.title : block.caption),
                       preview: SharePreview(block.title.isEmpty ? "Picture" : block.title, image: picture)) {
