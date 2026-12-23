@@ -81,11 +81,17 @@ try {
   check('new entry survives a fast Done', (await page.locator('.journals .title:has-text("Quick entry")').count()) === 1
     && (await page.evaluate(() => location.hash)) === '#/');
 
-  for (const [name, selector] of [['Book', '.passage'], ['News', '.news-card'], ['Videos', '.video'], ['Reads', '.reads li']]) {
+  for (const [name, selector] of [['Book', '.passage'], ['Discover', '.find']]) {
     await nav(name);
     await page.waitForSelector(selector);
     check(name + ' page', true);
   }
+
+  check('discover shows safe finds only, in the agent\'s order', (await page.locator('.find .find-role').allInnerTexts()).join('|') === 'Fill a gap|Think again');
+  check('a find names the idea it is for', (await page.locator('.find >> nth=0 >> .find-why button').allInnerTexts()).join('|') === 'Find a host for the first evening');
+  check('discover lists the searches it sent', (await page.locator('.agent-run li').count()) === 2);
+  await page.click('.filters button:has-text("Fill a gap")');
+  check('discover filters by role', (await page.locator('.find').count()) === 1);
 
   await nav('Feed');
   await page.waitForSelector('.feed .block.card');
@@ -167,6 +173,23 @@ try {
   await cloud.locator('.feed .block.card >> nth=0 >> button[title=Good]').click();
   await cloud.waitForSelector('.feed button.on[title=Good]');
   check('website: a reaction keeps the player', (await cloud.locator('.feed video').count()) === 1 && signs === 1);
+
+  await cloud.goto(`http://localhost:${port}/#/discover`);
+  await cloud.waitForSelector('.find');
+  const [opened] = await Promise.all([cloud.waitForEvent('popup'), cloud.locator('.find >> nth=0 >> a.button').click()]);
+  await opened.close();
+  await cloud.waitForSelector('.find.opened');
+  check('website: an opened find moves under Opened', (await cloud.locator('.discover h3 + .find.opened').count()) === 1);
+  await cloud.locator('.find >> nth=1 >> button:has-text("Keep")').click();
+  await cloud.waitForSelector('.find button:has-text("Kept")');
+  await cloud.click('.filters button:has-text("Kept")');
+  check('website: a kept find is under Kept', (await cloud.locator('.find').count()) === 1);
+  await cloud.click('.filters button:has-text("All")');
+  await cloud.locator('.find >> nth=0 >> button:has-text("Not for me")').click();
+  await cloud.waitForFunction(() => document.querySelectorAll('.find').length === 1);
+  await cloud.click('#status button:has-text("Undo")');
+  await cloud.waitForFunction(() => document.querySelectorAll('.find').length === 2);
+  check('website: a find can be turned down and brought back', true);
 
   check('no page errors' + (errors.length ? ': ' + errors.join('; ') : ''), errors.length === 0);
 } catch (e) {

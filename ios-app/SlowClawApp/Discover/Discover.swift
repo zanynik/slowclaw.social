@@ -1,122 +1,352 @@
 import Foundation
-import NaturalLanguage
 
-// Shared by News, Videos and Reads (prototyped on real journals with the same MiniLM; see docs/discover.md).
-//
-// The book's chapters are the reader's themes. Each theme gets a few searches built from the
-// organisations, products and concepts it keeps naming (never people or places). Results from
-// all searches are pooled and scored against the theme's own passages; only results that are
-// clearly close are kept, and a theme with nothing close shows nothing rather than filler.
+// Discover: things from the outside world, chosen for the ideas in your atlas.
+// The works agent (docs/discovery-agent.md) writes the finds; this app only reads them.
+// The owner's reactions (keep, not for me, a note, opened) are written here and read by the agent.
+// Keep in step with supabase/migrations/20261223160000_discover_finds.sql and web/app.js.
 
-enum ThemeSearches {
-    private static let notNames: Set<String> = [
-        "i", "i'm", "i've", "i'll", "okay", "ok", "yeah", "so", "and", "but", "the", "a", "an", "this", "that", "it", "it's",
-        "we", "they", "he", "she", "you", "my", "our", "anyway", "now", "then", "maybe", "because", "when", "what", "why", "how",
-        "yes", "no", "hello", "well", "also", "just", "like", "right", "since", "are", "one", "god", "english", "monday",
-        "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march", "april", "may",
-        "june", "july", "august", "september", "october", "november", "december",
-    ]
-
-    /// Organisations (as tagged on the phone), products and acronyms, with counts. Never people or places.
-    static func namedThings(in texts: [String]) -> [String: Int] {
-        var counts: [String: Int] = [:]
-        let tagger = NLTagger(tagSchemes: [.nameType])
-        for text in texts {
-            tagger.string = text
-            var people = Set<String>(), places = Set<String>()
-            tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .nameType,
-                                 options: [.omitPunctuation, .omitWhitespace, .joinNames]) { tag, range in
-                let token = String(text[range])
-                switch tag {
-                case .personalName?: people.formUnion(token.lowercased().split(separator: " ").map(String.init))
-                case .placeName?: places.insert(token.lowercased())
-                case .organizationName?: counts[token, default: 0] += 1
-                default: break
-                }
-                return true
-            }
-            // Products and acronyms (DeepMind, OpenAI, GPU, MCP): mixed or full capitals, which first
-            // names never have. Plain capitalised words are never used, so no one's name slips in.
-            for sentence in BookOrganizer.sentences(text) {
-                for w in sentence.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "-" }).map(String.init) {
-                    let lower = w.lowercased()
-                    guard w.count >= 2, w.count <= 20, !notNames.contains(lower), !people.contains(lower), !places.contains(lower),
-                          w.first?.isUppercase == true else { continue }
-                    let uppers = w.filter(\.isUppercase).count
-                    let acronym = uppers == w.count && w.count <= 6
-                    let product = uppers >= 2 && w.dropFirst().contains(where: \.isLowercase)
-                    if acronym || product { counts[w, default: 0] += 1 }
-                }
-            }
+/// What a find is for. Every find has exactly one job.
+enum FindRole: String, Codable, CaseIterable, Identifiable {
+    case gap, extend, challenge
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .gap: return "Fill a gap"
+        case .extend: return "Go further"
+        case .challenge: return "Think again"
         }
-        return counts
     }
-
-    /// Up to five searches per theme: its most distinctive named things and concept phrases.
-    static func searches(for themes: [BookStore.Theme]) -> [[String]] {
-        let concepts = BookOrganizer.keyphrases(groups: themes.map(\.texts), perGroup: 6, minCount: 3)
-        let named = themes.map { namedThings(in: $0.texts) }
-        var spread: [String: Int] = [:]
-        for n in named { for k in n.keys { spread[k.lowercased(), default: 0] += 1 } }
-        return themes.indices.map { t in
-            // Named things this theme mentions at least twice and most other themes do not.
-            let names = named[t].filter { $0.value >= 2 && (spread[$0.key.lowercased()] ?? 0) <= max(1, themes.count / 2) }
-                .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(3).map(\.key)
-            let phrases = concepts[t].filter { $0.contains(" ") }.prefix(3)
-            var out: [String] = []
-            for q in names + phrases {
-                guard let clean = NewsTopics.sanitizeQuery(q) ?? NewsTopics.sanitize(q),
-                      !out.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) else { continue }
-                out.append(clean)
-            }
-            return Array(out.prefix(5))
+    var symbol: String {
+        switch self {
+        case .gap: return "puzzlepiece"
+        case .extend: return "arrow.up.right"
+        case .challenge: return "arrow.triangle.2.circlepath"
         }
     }
 }
 
-enum Relevance {
-    /// How close a result is to a theme: half its nearest passage, half the theme as a whole.
-    static func score(_ v: [Float], passages: [[Float]], centroid: [Float]) -> Float {
-        let nearest = passages.map { BookEngine.similarity(v, $0) }.max() ?? 0
-        return 0.5 * nearest + 0.5 * BookEngine.similarity(v, centroid)
-    }
-
-    static func centroid(_ vs: [[Float]]) -> [Float] {
-        guard let first = vs.first else { return [] }
-        var m = [Float](repeating: 0, count: first.count)
-        for v in vs { for i in m.indices { m[i] += v[i] } }
-        return BookEngine.normalized(m)
-    }
-
-    /// For each result, the theme it fits best and how well.
-    static func best(_ vectors: [[Float]], themes: [BookStore.Theme]) -> [(theme: Int, score: Float)] {
-        let centroids = themes.map { centroid($0.vectors) }
-        return vectors.map { v in
-            var top: (theme: Int, score: Float) = (0, -1)
-            for (t, theme) in themes.enumerated() {
-                let s = score(v, passages: theme.vectors, centroid: centroids[t])
-                if s > top.score { top = (t, s) }
-            }
-            return top
+enum FindFormat: String, Codable {
+    case article, essay, news, paper, video, podcast, book
+    var label: String { rawValue.capitalized }
+    /// The word on the button that opens it.
+    var verb: String {
+        switch self {
+        case .video: return "Watch"
+        case .podcast: return "Listen"
+        case .book: return "See the book"
+        default: return "Read"
         }
     }
-
-    /// Indices worth showing: above the bar, near the theme's best, at most `limit`.
-    static func keep(scores: [Float], minimum: Float, margin: Float = 0.12, limit: Int) -> [Int] {
-        guard let best = scores.max() else { return [] }
-        let bar = max(minimum, best - margin)
-        return scores.indices.filter { scores[$0] >= bar }.sorted { scores[$0] > scores[$1] }.prefix(limit).map { $0 }
+    var lengthWord: String {
+        switch self {
+        case .video, .podcast: return "min"
+        default: return "min read"
+        }
     }
 }
 
-enum DiscoverOrder {
-    /// Things not yet read or watched first; each half keeps its own order.
-    static func unreadFirst<T>(_ items: [T], done: (T) -> Bool) -> [T] {
-        items.filter { !done($0) } + items.filter(done)
+struct Find: Codable, Identifiable, Hashable {
+    var id: String
+    var role: FindRole
+    var pageIDs: [String]
+    var title: String
+    var url: String
+    var source: String
+    var author: String
+    var format: FindFormat
+    var minutes: Int?
+    /// "2026-12-23", as the database keeps it.
+    var publishedOn: String?
+    var gist: String
+    var why: String
+    var question: String
+    /// Place in Discover, 1 at the top; the agent ranks again on every run.
+    var rank: Int? = nil
+    var createdAt: Date
+    var updatedAt: Date
+    var deleted: Bool
+
+    var link: URL? { url.lowercased().hasPrefix("https://") ? URL(string: url) : nil }
+
+    /// "Example Review · user_a · Essay · 12 min read · Nov 2016"
+    var details: String {
+        var parts = [source, author == source ? "" : author, format.label]
+        if let minutes { parts.append("\(minutes) \(format.lengthWord)") }
+        if let day = publishedOn, let date = CloudDates.parse(day + "T12:00:00Z") {
+            parts.append(date.formatted(.dateTime.month(.abbreviated).year()))
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+enum FindReactionKind: String, Codable {
+    case up, down, note, opened
+}
+
+struct FindReaction: Codable, Identifiable, Hashable {
+    var id: String
+    var findID: String
+    var kind: FindReactionKind
+    var note: String
+    var seconds: Int
+    var createdAt: Date
+    var updatedAt: Date
+    var deleted: Bool
+    var dirty: Bool
+}
+
+/// One look by the agent, with every search it sent to the web.
+struct DiscoverRun: Codable, Identifiable, Hashable {
+    var id: String
+    var startedAt: Date
+    var summary: String
+    var searches: [String]
+}
+
+/// An article read in the News tab of earlier versions; still listed under History.
+struct ReadRecord: Codable, Identifiable, Hashable {
+    var id: String { url }
+    var url: String
+    var title: String
+    var source: String
+    var openedAt: Date
+    var seconds: Int
+}
+
+@MainActor
+final class DiscoverStore: ObservableObject {
+    static let shared = DiscoverStore()
+
+    @Published private(set) var finds: [Find] = []
+    @Published private(set) var reactions: [FindReaction] = []
+    @Published private(set) var runs: [DiscoverRun] = []
+    /// What was read in earlier versions of Discover (read once from their file, never changed).
+    let earlierReading: [ReadRecord]
+    var onLocalChange: (@MainActor () -> Void)?
+    private var saveTask: Task<Void, Never>?
+
+    private struct Snapshot: Codable {
+        var finds: [Find]
+        var reactions: [FindReaction]
+        var runs: [DiscoverRun]
     }
 
-    /// "4 min" or "40s": how long something stayed open.
-    static func spent(_ seconds: Int) -> String {
-        seconds < 60 ? "\(seconds)s" : "\(seconds / 60) min"
+    private static func file(_ name: String) -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return base.appendingPathComponent("SlowClaw", isDirectory: true).appendingPathComponent(name)
+    }
+
+    init() {
+        let news = try? Data(contentsOf: DiscoverStore.file("news.json"))
+        earlierReading = news.map { DiscoverStore.earlierReading(from: $0) } ?? []
+        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
+        if let data = try? Data(contentsOf: Self.file("discover.json")), let s = try? d.decode(Snapshot.self, from: data) {
+            finds = s.finds; reactions = s.reactions; runs = s.runs
+        }
+    }
+
+    nonisolated static func earlierReading(from data: Data) -> [ReadRecord] {
+        struct Old: Decodable { var history: [ReadRecord]? }
+        return (try? JSONDecoder().decode(Old.self, from: data))?.history ?? []
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    func saveNow() {
+        let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970
+        guard let data = try? e.encode(Snapshot(finds: finds, reactions: reactions, runs: runs)) else { return }
+        let url = Self.file("discover.json")
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    // MARK: - Queries
+
+    func reactions(for findID: String) -> [FindReaction] {
+        reactions.filter { $0.findID == findID && !$0.deleted }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    func has(_ kind: FindReactionKind, _ findID: String) -> Bool {
+        reactions.contains { $0.findID == findID && $0.kind == kind && !$0.deleted }
+    }
+
+    /// The agent's order, most important first; what it has not ranked follows, newest first.
+    nonisolated static func inOrder(_ a: Find, _ b: Find) -> Bool {
+        let x = a.rank ?? Int.max, y = b.rank ?? Int.max
+        return x == y ? a.createdAt > b.createdAt : x < y
+    }
+
+    /// Everything not turned down, most important first.
+    var visible: [Find] {
+        finds.filter { !$0.deleted && $0.link != nil && !has(.down, $0.id) }.sorted(by: DiscoverStore.inOrder)
+    }
+
+    var kept: [Find] { visible.filter { has(.up, $0.id) } }
+    var lastRun: DiscoverRun? { runs.max { $0.startedAt < $1.startedAt } }
+
+    /// Finds that were opened, with when and for how long; most recent first.
+    struct Opened: Identifiable {
+        var find: Find
+        var at: Date
+        var seconds: Int
+        var id: String { find.id }
+    }
+    var opened: [Opened] {
+        reactions.filter { $0.kind == .opened && !$0.deleted }.sorted { $0.updatedAt > $1.updatedAt }
+            .compactMap { r in
+                guard let f = finds.first(where: { $0.id == r.findID && !$0.deleted }) else { return nil }
+                return Opened(find: f, at: r.updatedAt, seconds: r.seconds)
+            }
+    }
+
+    // MARK: - Owner actions
+
+    /// Keep or not for me; tapping the same one again takes it back.
+    func toggle(_ kind: FindReactionKind, _ f: Find) {
+        let had = has(kind, f.id)
+        let now = Date()
+        for i in reactions.indices where reactions[i].findID == f.id && !reactions[i].deleted
+            && (reactions[i].kind == .up || reactions[i].kind == .down) {
+            reactions[i].deleted = true; reactions[i].updatedAt = now; reactions[i].dirty = true
+        }
+        if !had { add(kind, f) }
+        changed()
+    }
+
+    func addNote(_ text: String, _ f: Find) {
+        let clean = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
+        guard !clean.isEmpty else { return }
+        add(.note, f, note: clean)
+        changed()
+    }
+
+    /// Marks a find as opened; opening it again adds to its time.
+    func markOpened(_ f: Find, seconds: Int = 0) {
+        if let i = reactions.firstIndex(where: { $0.findID == f.id && $0.kind == .opened && !$0.deleted }) {
+            reactions[i].seconds = min(1_000_000, reactions[i].seconds + max(0, seconds))
+            reactions[i].updatedAt = Date(); reactions[i].dirty = true
+        } else {
+            add(.opened, f, seconds: max(0, seconds))
+        }
+        changed()
+    }
+
+    private func add(_ kind: FindReactionKind, _ f: Find, note: String = "", seconds: Int = 0) {
+        let now = Date()
+        reactions.append(FindReaction(id: newID("react"), findID: f.id, kind: kind, note: note, seconds: seconds,
+                                      createdAt: now, updatedAt: now, deleted: false, dirty: true))
+    }
+
+    private func changed() {
+        scheduleSave()
+        onLocalChange?()
+    }
+
+    // MARK: - Sync
+
+    var dirtyReactions: [FindReaction] { reactions.filter(\.dirty) }
+
+    func markPushed(_ pushed: [FindReaction]) {
+        for x in pushed {
+            if let i = reactions.firstIndex(where: { $0.id == x.id }), reactions[i].updatedAt == x.updatedAt { reactions[i].dirty = false }
+        }
+        scheduleSave()
+    }
+
+    func markAllDirty() {
+        for i in reactions.indices { reactions[i].dirty = true }
+        scheduleSave()
+    }
+
+    func applyRemote(find r: Find) {
+        if let i = finds.firstIndex(where: { $0.id == r.id }) {
+            guard r.updatedAt >= finds[i].updatedAt else { return }
+            finds[i] = r
+        } else { finds.append(r) }
+        scheduleSave()
+    }
+
+    func applyRemote(reaction r: FindReaction) {
+        if let i = reactions.firstIndex(where: { $0.id == r.id }) {
+            guard r.updatedAt > reactions[i].updatedAt else { return }
+            reactions[i] = r
+        } else { reactions.append(r) }
+        scheduleSave()
+    }
+
+    func applyRemote(runs rows: [DiscoverRun]) {
+        guard !rows.isEmpty else { return }
+        runs = rows
+        scheduleSave()
+    }
+
+    // MARK: - Row mapping
+
+    nonisolated static func find(from r: [String: Any]) -> Find? {
+        guard let id = r["id"] as? String, let role = FindRole(rawValue: r["role"] as? String ?? ""),
+              let title = r["title"] as? String, let url = r["url"] as? String,
+              let created = CloudDates.parse(r["created_at"] as? String),
+              let updated = CloudDates.parse(r["updated_at"] as? String) else { return nil }
+        return Find(id: id, role: role, pageIDs: r["page_ids"] as? [String] ?? [], title: title, url: url,
+                    source: r["source"] as? String ?? "", author: r["author"] as? String ?? "",
+                    format: FindFormat(rawValue: r["format"] as? String ?? "") ?? .article,
+                    minutes: (r["minutes"] as? NSNumber)?.intValue, publishedOn: r["published_on"] as? String,
+                    gist: r["gist"] as? String ?? "", why: r["why"] as? String ?? "", question: r["question"] as? String ?? "",
+                    rank: (r["rank"] as? NSNumber)?.intValue,
+                    createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false)
+    }
+
+    nonisolated static func reaction(from r: [String: Any]) -> FindReaction? {
+        guard let id = r["id"] as? String, let findID = r["find_id"] as? String,
+              let kind = FindReactionKind(rawValue: r["kind"] as? String ?? ""),
+              let created = CloudDates.parse(r["created_at"] as? String),
+              let updated = CloudDates.parse(r["updated_at"] as? String) else { return nil }
+        return FindReaction(id: id, findID: findID, kind: kind, note: r["note"] as? String ?? "",
+                            seconds: (r["seconds"] as? NSNumber)?.intValue ?? 0, createdAt: created, updatedAt: updated,
+                            deleted: r["deleted"] as? Bool ?? false, dirty: false)
+    }
+
+    nonisolated static func run(from r: [String: Any]) -> DiscoverRun? {
+        guard let id = r["id"] as? String, let started = CloudDates.parse(r["started_at"] as? String) else { return nil }
+        return DiscoverRun(id: id, startedAt: started, summary: r["summary"] as? String ?? "",
+                           searches: r["searches"] as? [String] ?? [])
+    }
+
+    nonisolated static func row(from x: FindReaction, user: String?) -> [String: Any] {
+        var r: [String: Any] = ["id": x.id, "find_id": x.findID, "kind": x.kind.rawValue, "note": x.note, "seconds": x.seconds,
+                                "created_at": CloudDates.format(x.createdAt), "updated_at": CloudDates.format(x.updatedAt),
+                                "deleted": x.deleted]
+        if let user { r["user_id"] = user }
+        return r
+    }
+
+    /// For the local view: finds as the website reads them.
+    nonisolated static func row(from f: Find) -> [String: Any] {
+        var r: [String: Any] = ["id": f.id, "role": f.role.rawValue, "page_ids": f.pageIDs, "title": f.title, "url": f.url]
+        r["source"] = f.source
+        r["author"] = f.author
+        r["format"] = f.format.rawValue
+        r["minutes"] = f.minutes.map { $0 as Any } ?? NSNull()
+        r["published_on"] = f.publishedOn.map { $0 as Any } ?? NSNull()
+        r["gist"] = f.gist
+        r["why"] = f.why
+        r["question"] = f.question
+        r["rank"] = f.rank.map { $0 as Any } ?? NSNull()
+        r["created_at"] = CloudDates.format(f.createdAt)
+        r["updated_at"] = CloudDates.format(f.updatedAt)
+        r["deleted"] = f.deleted
+        return r
+    }
+
+    nonisolated static func row(from r: DiscoverRun) -> [String: Any] {
+        ["id": r.id, "started_at": CloudDates.format(r.startedAt), "summary": r.summary, "searches": r.searches]
     }
 }

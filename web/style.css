@@ -145,35 +145,11 @@ canvas.qr { width: 240px; height: 240px; image-rendering: pixelated; border-radi
 .caps { text-transform: uppercase; letter-spacing: .06em; }
 .accent { color: var(--accent); font-weight: 600; }
 
-/* News */
-.news-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 14px; }
-.news-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
-.news-card img, .news-fallback { width: 100%; height: 150px; object-fit: cover; display: block; }
-.news-fallback { display: grid; place-items: center; color: #fff; font: 700 56px Georgia, serif; opacity: .85; }
-.news-body { padding: 12px 14px 14px; display: grid; gap: 6px; }
-.news-body h2 { font-size: 18px; margin: 0; line-height: 1.3; }
-.news-body p { margin: 0; font-size: 14px; }
-.sources { padding-left: 18px; margin: 6px 0 0; font-size: 14px; }
-.sources a { color: var(--text); }
-
 .book-line { font: italic 15px/1.6 Georgia, "Iowan Old Style", serif; color: var(--muted); border-left: 2px solid var(--line); padding-left: 12px; margin: 0 0 16px; }
 .book-line.intro { font-size: 17px; }
 .book-line.bridge { border-left: none; padding-left: 0; text-align: center; font-size: 14px; margin: 22px 0; }
 .book-line.bridge::before { content: "· · ·"; display: block; font-size: 20px; letter-spacing: .2em; opacity: .6; }
 .passage.run { margin-bottom: 10px; }
-
-.video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
-.video { display: grid; gap: 4px; color: var(--text); text-decoration: none; }
-.video img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
-.video .v-title { font-weight: 600; font-size: 14px; line-height: 1.35; }
-
-/* Reads */
-.reads { list-style: none; margin: 0; padding: 0; }
-.reads li { padding: 10px 0; border-top: 1px solid var(--line); display: grid; gap: 2px; }
-.reads li:first-child { border-top: none; padding-top: 0; }
-.reads p { margin: 0; font-size: 14px; }
-.read-title { font: 600 18px/1.35 Georgia, "Iowan Old Style", serif; color: var(--text); text-decoration: none; }
-a.read-title:hover { color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
@@ -237,3 +213,21 @@ mark.recent { background: rgba(255, 204, 0, .18); }
 .thumb-title { font-weight: 600; margin-top: 6px; }
 .agent-run { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
 .agent-run p { margin: 4px 0 0; }
+
+/* Discover: things from outside, each with one job */
+.find { --role: #0d9488; margin: 0 0 18px; }
+.find.extend { --role: #4f46e5; }
+.find.challenge { --role: #c2570c; }
+@media (prefers-color-scheme: dark) { .find { --role: #2dd4bf; } .find.extend { --role: #a5b4fc; } .find.challenge { --role: #fb923c; } }
+.find-role { color: var(--role); font-weight: 600; }
+.find h2 { display: block; margin: 4px 0; font: 600 20px/1.35 Georgia, "Iowan Old Style", serif; }
+.find h2 a { color: var(--text); text-decoration: none; }
+.find h2 a:hover { text-decoration: underline; }
+.find.opened h2 a { color: var(--muted); }
+.find p { margin: 6px 0; line-height: 1.5; }
+.find-why { margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--role) 10%, transparent); }
+.find-question { font-style: italic; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.filters button { border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 99px; cursor: pointer; }
+.filters button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.agent-run details { margin-top: 6px; }
