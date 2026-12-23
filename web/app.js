@@ -603,6 +603,7 @@ function journalView(id) {
 
   // Autosave quietly a moment after typing stops, and when leaving the page. Saves run one
   // after another, so a blur and a page change at the same moment cannot store the entry twice.
+  const opened = location.hash;
   let timer, closed = false, left = false, queue = Promise.resolve();
   const persist = () => queue = queue.then(async () => {
     clearTimeout(timer);
@@ -613,7 +614,8 @@ function journalView(id) {
     j = state.journals.find(x => x.id === next.id) || next;
     if (!stored) {
       stored = true;
-      if (!left) history.replaceState(null, '', '#/journal/' + encodeURIComponent(next.id));
+      // The address changes before hashchange is heard, so look at the address itself.
+      if (!left && location.hash === opened) history.replaceState(null, '', '#/journal/' + encodeURIComponent(next.id));
     }
     // Already on another page: redraw it with the text that was just saved.
     if (left) renderUnlessEditing();
