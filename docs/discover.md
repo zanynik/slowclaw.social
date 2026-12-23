@@ -1,34 +1,32 @@
-# Discover (v3)
+# Discover (v4)
 
-The book's chapters are the reader's themes; results are kept only if they are close to what was written.
+Discover brings in what the reader's own thinking cannot produce. Every item is a **find** with one
+job: **Fill a gap** in an idea, take it **further**, or give a good reason to **think again**. A
+scheduled agent chooses them from the idea atlas (`docs/discovery-agent.md`); the app and the website
+show them with what they say, why they matter to a named idea, and a question to journal about.
 
-**News.** Each theme gets up to five searches: organisations tagged on the phone, products and acronyms
-(DeepMind, GPU), and its most distinctive two-word phrases. Never people (plain capitalised words are
-never used) and never places. Results from all searches are pooled, scored with MiniLM as
-`0.5 · nearest passage + 0.5 · theme centre`, and kept if `≥ max(0.48, best − 0.12)`, at most four per
-theme. On real journals: single-keyword searches surfaced mostly unrelated news (e.g. a train crash for
-"recording"); the pooled, scored version kept 23 stories, about 18 clearly on-theme.
+```
+journal ──► atlas ──► what is known, assumed, asked, missing ──► search ──► read ──► finds ──► Discover
+   ▲                                                                                              │
+   └────────── a question to journal about; keep / not for me / a note / time spent ◄─────────────┘
+```
 
-**Videos.** Recent uploads from YouTube's public channel feeds (a curated list the reader can change; no
-scraping, no key), scored the same way against every theme, shown under the best one if `≥ 0.45`, at most
-three per theme. Matching "open questions" in the journals was tried and dropped: in voice transcripts
-"I don't know" is mostly filler, so the matches were weak.
+**What is sent out.** Search queries on public subjects, never journal text, and every query is listed
+at the bottom of Discover. Opening a find opens its own page.
 
-**Reads.** Long essays published on Nostr (NIP-23, kind 30023) by a list of writers the reader can
-change, fetched from three public relays and scored like videos: shown under the best chapter if
-`≥ 0.45`, at most three per chapter, from the last 180 days. Every event's id and signature are checked
-on the phone; the relays see only the list of writers' public keys. Essays open in an in-app reader
-(headings, paragraphs, quotes, lists, code; images and HTML are left out).
+## Why v3 was replaced
 
-What was tried (`tools/prototype/reads_v3.py`):
+v3 had News, Videos and Reads, all matched on the phone by similarity (MiniLM) to the chapters of the
+book: Google News searches built from repeated phrases, a list of YouTube channels, and essays from a
+list of Nostr writers. It was private and cheap, but similarity can only return *more of the same*:
 
-- *The open firehose* (all recent kind 30023 from two relays): of 574 posts in a few hours, most were
-  adult-content and SEO spam, machine-written news and non-English filler. Relevance scoring alone does
-  not make that safe to show, so it was dropped.
-- *Writers trusted by the network* (followed by at least two of seven long-standing accounts): 1,035
-  writers, 263 essays in 150 days. Scored against a real book's themes, 8 cleared `0.45` and 15 cleared
-  `0.40`; the ones kept were clearly on-theme. The 25 default writers are the ones from this set who publish real essays.
-- A feed of short notes (kind 1) was not built: it is a timeline to scroll, not something that follows
-  from what was written, and it would need follows the reader does not have.
+- It could not tell what a reader already knows, so close matches were often things they knew best.
+- A counter-argument, or the same idea in another field, uses other words and scored low by design.
+- Its reach was one news feed and two fixed lists.
+- It could not say why something was shown beyond the name of a chapter.
 
-Reads is slow by design: a handful of essays, refreshed at most twice a day.
+v4 was first tried by hand on the owner's real atlas: queries phrased in the vocabulary of the field,
+each page read before it was kept. That gave six finds from six searches, each tied to one assumption
+or open question, before anything was built.
+
+Reading history from v3 is still listed under History in the app.

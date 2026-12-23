@@ -14,7 +14,7 @@ const KINDS = [
   { id: 'note', label: 'Notes', one: 'note' },
 ];
 
-const state = { session: null, journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, news: null, videos: null, reads: null, loading: false, error: null, query: '' };
+const state = { session: null, journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, loading: false, error: null, query: '' };
 const app = document.getElementById('app');
 
 // ---------- tiny DOM helper (text is always set via textContent) ----------
@@ -117,7 +117,7 @@ function signOut() {
   players.clear();
   if (MODE === 'local' && state.session) phone('POST', 'api/signout').catch(() => {});
   saveSession(null);
-  Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, news: null, videos: null, reads: null, error: null, query: '' });
+  Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, error: null, query: '' });
   render();
 }
 
@@ -142,7 +142,7 @@ async function loadAll() {
       const d = await phone('GET', 'api/data');
       state.atlas = { domains: d.atlas_domains || [], pages: d.atlas_pages || [], snippets: d.atlas_snippets || [] };
       state.works = { works: d.works || [], blocks: d.blocks || [], reactions: d.block_reactions || [], runs: d.works_agent_runs || [] };
-      Object.assign(state, { journals: d.journals, spaces: d.spaces, items: d.space_items, book: d.book_nodes, news: d.news, videos: d.videos || null, reads: d.reads || null });
+      Object.assign(state, { journals: d.journals, spaces: d.spaces, items: d.space_items, book: d.book_nodes, discover: { finds: d.finds || [], reactions: d.find_reactions || [], runs: d.discover_runs || [] } });
     } else {
       if (!state.session.email) {
         const res = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + (await token()) } });
@@ -151,11 +151,13 @@ async function loadAll() {
       }
       // The atlas tables are newer: an account without them still loads everything else.
       const optional = table => fetchAll(table).catch(() => []);
-      const [journals, spaces, items, book, domains, pages, snippets, works, blocks, reactions, runs] = await Promise.all([fetchAll('journals'), fetchAll('spaces'),
+      const [journals, spaces, items, book, domains, pages, snippets, works, blocks, reactions, runs, finds, findReacts, findRuns] = await Promise.all([fetchAll('journals'), fetchAll('spaces'),
         fetchAll('space_items'), fetchAll('book_nodes'), optional('atlas_domains'), optional('atlas_pages'), optional('atlas_snippets'),
         optional('works'), optional('blocks'), optional('block_reactions'),
-        rest('GET', 'works_agent_runs?select=id,started_at,finished_at,summary,session_url&order=started_at.desc&limit=10').catch(() => [])]);
-      Object.assign(state, { journals, spaces, items, book, atlas: { domains, pages, snippets }, works: { works, blocks, reactions, runs } });
+        rest('GET', 'works_agent_runs?select=id,started_at,finished_at,summary,session_url&order=started_at.desc&limit=10').catch(() => []),
+        optional('finds'), optional('find_reactions'),
+        rest('GET', 'discover_runs?select=id,started_at,summary,searches&order=started_at.desc&limit=5').catch(() => [])]);
+      Object.assign(state, { journals, spaces, items, book, atlas: { domains, pages, snippets }, works: { works, blocks, reactions, runs }, discover: { finds, reactions: findReacts, runs: findRuns } });
     }
   } catch (e) {
     state.error = e.message;
@@ -227,7 +229,7 @@ function dayLabel(iso) {
 }
 
 // ---------- views ----------
-const TITLES = { feed: 'Feed', projects: 'Projects', journals: 'Journal', todos: 'To-dos', book: 'Book', atlas: 'Idea atlas', news: 'News', videos: 'Videos', reads: 'Reads', unsorted: 'Unsorted', new: 'New entry' };
+const TITLES = { feed: 'Feed', projects: 'Projects', journals: 'Journal', todos: 'To-dos', book: 'Book', atlas: 'Idea atlas', discover: 'Discover', unsorted: 'Unsorted', new: 'New entry' };
 function pageTitle() {
   const r = route();
   if (!state.session) return 'SlowClaw';
@@ -424,9 +426,7 @@ function shell() {
       navItem('To-dos', '#/todos', state.items.filter(i => i.kind === 'todo' && !i.done && spaceById(i.space_id)).length, r.view === 'todos'),
       navItem('Book', '#/book', state.book.filter(isPassage).length, r.view === 'book'),
       state.atlas.pages.length ? navItem('Idea atlas', '#/atlas', state.atlas.pages.length, r.view === 'atlas' || r.view === 'idea') : null,
-      state.news ? navItem('News', '#/news', state.news.length, r.view === 'news') : null,
-      state.videos ? navItem('Videos', '#/videos', state.videos.reduce((n, g) => n + g.videos.length, 0), r.view === 'videos') : null,
-      state.reads ? navItem('Reads', '#/reads', state.reads.reduce((n, g) => n + g.articles.length, 0), r.view === 'reads') : null,
+      state.discover.finds.length ? navItem('Discover', '#/discover', visibleFinds().filter(f => !findHas(f.id, 'opened')).length || '', r.view === 'discover') : null,
       navItem('Unsorted', '#/unsorted', unsorted.length, r.view === 'unsorted')),
     h('div', { class: 'nav-title' }, 'Spaces'),
     h('ul', { class: 'nav' },
@@ -451,9 +451,7 @@ function shell() {
   else if (r.view === 'work') content = workView(r.id);
   else if (r.view === 'projects') content = projectsView();
   else if (r.view === 'project') content = projectView(r.id);
-  else if (r.view === 'news' && state.news) content = newsView();
-  else if (r.view === 'videos' && state.videos) content = videosView();
-  else if (r.view === 'reads' && state.reads) content = readsView();
+  else if (r.view === 'discover') content = discoverView();
   else if (r.view === 'unsorted') content = journalsView('Unsorted', unsorted, 'Journals the phone has not filed yet. Open one to choose a space.');
   else content = journalsView('Journal', state.journals);
 
@@ -1046,54 +1044,80 @@ function projectView(key) {
       : h('p', { class: 'muted' }, 'Nothing here any more.'));
 }
 
-// ---------- news (local view only: the cards are made on the iPhone) ----------
-function newsView() {
-  const cards = state.news || [];
-  return h('div', {},
-    h('h1', {}, 'News'),
-    h('p', { class: 'muted small' }, 'Stories for the chapters of your book. Only topic searches were sent to Google News; the phone kept the ones close to what you wrote.'),
-    cards.length ? h('div', { class: 'news-grid' }, cards.map(c => h('article', { class: 'news-card' },
-      c.has_image ? h('img', { src: 'news-image/' + encodeURIComponent(c.id), alt: '', loading: 'lazy' })
-                  : h('div', { class: 'news-fallback', style: 'background:' + chapterColor(c.topic.length) }, c.topic.slice(0, 1).toUpperCase()),
-      h('div', { class: 'news-body' },
-        h('div', { class: 'caps small accent' }, c.topic),
-        h('h2', {}, c.headline),
-        c.summary ? h('p', { class: 'muted' }, c.summary) : null,
-        h('details', {}, h('summary', { class: 'small muted' }, c.sources || 'Sources'),
-          h('ul', { class: 'sources' }, c.articles.map(a => h('li', {},
-            h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.title), h('span', { class: 'muted small' }, ' · ' + a.source)))))))))
-      : h('p', { class: 'muted' }, 'No stories yet. Open the News tab on your iPhone to fetch some.'));
+// ---------- discover: things from outside, chosen for the ideas in the atlas (written by the discovery agent) ----------
+const ROLES = { gap: 'Fill a gap', extend: 'Go further', challenge: 'Think again' };
+let findFilter = 'all';
+const findReactions = id => state.discover.reactions.filter(r => r.find_id === id && !r.deleted);
+const findHas = (id, kind) => findReactions(id).some(r => r.kind === kind);
+const visibleFinds = () => state.discover.finds.filter(f => !f.deleted && ROLES[f.role] && safeHttps(f.url) && !findHas(f.id, 'down'))
+  .sort((a, b) => b.created_at.localeCompare(a.created_at));
+const formatName = f => (f.format || 'article').replace(/^./, c => c.toUpperCase());
+
+async function saveFindReaction(row) {
+  const list = state.discover.reactions;
+  const saved = (await rest('POST', 'find_reactions?on_conflict=user_id,id', [row]))[0] || row;
+  const i = list.findIndex(r => r.id === saved.id);
+  if (i >= 0) list[i] = saved; else list.push(saved);
+}
+async function reactToFind(f, kind, note = '') {
+  if (MODE === 'local') { if (kind !== 'opened') flash('React on your iPhone, or on slowclaw.social.'); return; }
+  const now = new Date().toISOString(), had = findHas(f.id, kind);
+  if (kind === 'opened' && had) return;
+  try {
+    if (kind === 'up' || kind === 'down') {
+      for (const r of findReactions(f.id).filter(r => r.kind === 'up' || r.kind === 'down')) await saveFindReaction({ ...r, deleted: true, updated_at: now });
+    }
+    if (!(had && (kind === 'up' || kind === 'down'))) {
+      await saveFindReaction({ id: uid('react'), find_id: f.id, kind, note, seconds: 0, created_at: now, updated_at: now, deleted: false });
+    }
+    if (kind === 'down' && !had) flash('Hidden. Your agent will bring less like this.', { undo: () => reactToFind(f, 'down') });
+    if (kind === 'note') flash('Saved. Your agent reads this before it looks again.');
+  } catch (e) { flash(e.message, { sticky: true }); }
+  render();
 }
 
-// ---------- videos and reads (local view only: matched on the iPhone) ----------
-function videosView() {
-  const groups = state.videos || [];
-  return h('div', {},
-    h('h1', {}, 'Videos'),
-    h('p', { class: 'muted small' }, 'Recent videos from your channels, matched on your iPhone to the chapters of your book. Nothing about you was sent.'),
-    groups.length ? groups.map(g => h('div', { class: 'card' },
-      h('h2', {}, g.label),
-      h('div', { class: 'video-grid' }, g.videos.map(v => h('a', { class: 'video', href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.id), target: '_blank', rel: 'noopener noreferrer' },
-        h('img', { src: 'https://i.ytimg.com/vi/' + encodeURIComponent(v.id) + '/hqdefault.jpg', alt: '', loading: 'lazy' }),
-        h('span', { class: 'v-title' }, v.title),
-        h('span', { class: 'muted small' }, v.channel))))))
-      : h('p', { class: 'muted empty' }, 'No videos yet. Open Discover → Videos on your iPhone.'));
+function findCard(f) {
+  const date = f.published_on ? new Date(f.published_on + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '';
+  const length = f.minutes ? f.minutes + (['video', 'podcast'].includes(f.format) ? ' min' : ' min read') : '';
+  const kept = findHas(f.id, 'up'), opened = findHas(f.id, 'opened');
+  const ideas = (f.page_ids || []).map(atlasPage).filter(Boolean);
+  const link = (cls, ...children) => h('a', { class: cls, href: f.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => { reactToFind(f, 'opened'); } }, ...children);
+  return h('article', { class: 'card find ' + f.role + (opened ? ' opened' : '') },
+    h('div', { class: 'find-role small' }, ROLES[f.role]),
+    h('h2', {}, link('', f.title)),
+    h('p', { class: 'muted small' }, [f.source, f.author === f.source ? '' : f.author, formatName(f), length, date].filter(Boolean).join(' · ')),
+    f.gist ? h('p', {}, f.gist) : null,
+    ideas.length || f.why ? h('div', { class: 'find-why' },
+      ideas.length ? h('div', { class: 'small' }, ideas.flatMap((p, i) => [i ? ' · ' : '', h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(p.id)) }, p.title)])) : null,
+      f.why ? h('p', {}, f.why) : null) : null,
+    f.question ? h('p', { class: 'find-question' }, f.question) : null,
+    h('div', { class: 'reactions' },
+      h('button', { class: 'link small', 'aria-pressed': String(kept), onclick: () => reactToFind(f, 'up') }, kept ? 'Kept ✓' : 'Keep'),
+      h('button', { class: 'link small', onclick: () => reactToFind(f, 'down') }, 'Not for me'),
+      h('button', { class: 'link small', onclick: () => { const n = prompt('What would you rather see?'); if (n && n.trim()) reactToFind(f, 'note', n.trim().slice(0, 4000)); } }, 'Steer'),
+      h('span', { class: 'grow' }),
+      link('button', f.format === 'video' ? 'Watch' : f.format === 'podcast' ? 'Listen' : f.format === 'book' ? 'See the book' : 'Read')));
 }
 
-function readsView() {
-  const groups = state.reads || [];
-  // Only http(s) links are followed; anything else stays plain text.
-  const safe = url => /^https?:\/\//.test(url || '') ? url : null;
-  return h('div', {},
-    h('h1', {}, 'Reads'),
-    h('p', { class: 'muted small' }, 'Long essays from writers you chose, published on Nostr and matched on your iPhone to the chapters of your book.'),
-    groups.length ? groups.map(g => h('div', { class: 'card' },
-      h('h2', {}, g.label),
-      h('ul', { class: 'reads' }, g.articles.map(a => h('li', {},
-        safe(a.url) ? h('a', { class: 'read-title', href: safe(a.url), target: '_blank', rel: 'noopener noreferrer' }, a.title) : h('span', { class: 'read-title' }, a.title),
-        a.summary ? h('p', { class: 'muted' }, a.summary) : null,
-        h('span', { class: 'muted small' }, [a.author, a.minutes ? a.minutes + ' min read' : '', a.published ? dayLabel(a.published) : ''].filter(Boolean).join(' · ')))))))
-      : h('p', { class: 'muted empty' }, 'No essays yet. Open Discover → Reads on your iPhone.'));
+function discoverView() {
+  const all = visibleFinds();
+  const list = findFilter === 'all' ? all : findFilter === 'kept' ? all.filter(f => findHas(f.id, 'up')) : all.filter(f => f.role === findFilter);
+  const isOld = f => findFilter !== 'kept' && findHas(f.id, 'opened');
+  const old = list.filter(isOld), fresh = list.filter(f => !isOld(f));
+  const run = [...state.discover.runs].sort((a, b) => (b.started_at || '').localeCompare(a.started_at || ''))[0];
+  return h('div', { class: 'feed discover' },
+    h('h1', {}, 'Discover'),
+    h('p', { class: 'muted small' }, 'From the outside world, for the ideas in your atlas.'),
+    all.length ? h('div', { class: 'filters' }, [['all', 'All'], ...Object.entries(ROLES), ['kept', 'Kept']].map(([key, label]) =>
+      h('button', { class: findFilter === key ? 'on' : '', 'aria-pressed': String(findFilter === key), onclick: () => { findFilter = key; render(); } }, label))) : null,
+    list.length ? null : h('p', { class: 'muted' }, findFilter === 'kept' ? 'Nothing kept yet.' : 'Nothing here right now.'),
+    fresh.map(findCard),
+    old.length ? [h('h3', { class: 'muted' }, 'Opened'), ...old.map(findCard)] : null,
+    run ? h('div', { class: 'agent-run small' },
+      h('strong', {}, 'Last looked ' + whenLabel(run.started_at)),
+      run.summary ? h('p', { class: 'muted' }, run.summary) : null,
+      (run.searches || []).length ? h('details', {}, h('summary', {}, `Searches sent to the web (${run.searches.length})`),
+        h('ul', {}, run.searches.map(q => h('li', {}, '“' + q + '”')))) : null) : null);
 }
 
 // ---------- actions ----------

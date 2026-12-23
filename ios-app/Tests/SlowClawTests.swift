@@ -246,80 +246,66 @@ final class BookOrganizerTests: XCTestCase {
     }
 }
 
-// MARK: - News
-
-final class NewsTests: XCTestCase {
-    func testTopicsStayGeneral() {
-        XCTAssertEqual(NewsTopics.sanitize(" Electric cars. "), "Electric cars")
-        XCTAssertNil(NewsTopics.sanitize("call 555 1234567"))
-        XCTAssertNil(NewsTopics.sanitize("user_a@example.com"))
-        XCTAssertNil(NewsTopics.sanitize("a"))
-        XCTAssertNil(NewsTopics.sanitize("one two three four five"))
-    }
-
-    func testRSSParsing() {
-        let xml = """
-        <?xml version="1.0"?><rss><channel><title>Feed</title>
-        <item><title>Rain returns to the valley - Example News</title><link>https://example.com/a</link>
-        <pubDate>Tue, 03 Nov 2026 14:00:00 GMT</pubDate><source url="https://example.com">Example News</source></item>
-        <item><title>No link here</title></item>
-        </channel></rss>
-        """
-        let items = RSSParser.parse(Data(xml.utf8))
-        XCTAssertEqual(items.count, 1)
-        XCTAssertEqual(items[0].title, "Rain returns to the valley")
-        XCTAssertEqual(items[0].source, "Example News")
-        XCTAssertNotNil(items[0].published)
-    }
-
-    func testOnlyTheTopicGoesInTheQuery() throws {
-        let url = try XCTUnwrap(NewsStore.searchURL("electric cars", locale: Locale(identifier: "en_US")))
-        XCTAssertEqual(url.host, "news.google.com")
-        XCTAssertTrue(url.absoluteString.contains("q=electric%20cars%20when:3d"))
-        XCTAssertTrue(NewsStore.searchURL("open source coding agents", days: 7)!.absoluteString.contains("when:7d"))
-    }
-}
-
 // MARK: - Discover
 
 final class DiscoverTests: XCTestCase {
-    func testQueriesAreSpecificButPrivate() {
-        XCTAssertEqual(NewsTopics.sanitizeQuery("cooperative supermarkets returning profits"), "cooperative supermarkets returning profits")
-        XCTAssertNil(NewsTopics.sanitizeQuery("food"))
-        XCTAssertNil(NewsTopics.sanitizeQuery("call me on 0151 2345678 about the hub"))
-        XCTAssertNil(NewsTopics.sanitizeQuery("mail user_a@example.com the zero profit plan"))
+    private func row(_ extra: [String: Any] = [:]) -> [String: Any] {
+        var r: [String: Any] = ["id": "find_1", "role": "challenge", "page_ids": ["idea_1"], "title": "The other side",
+                                "url": "https://example.com/a", "source": "Example Review", "author": "user_a", "format": "essay",
+                                "minutes": 12, "published_on": "2016-11-21",
+                                "created_at": "2026-12-23T10:00:00.123456+00:00", "updated_at": "2026-12-23T10:00:00Z"]
+        for (k, v) in extra { r[k] = v }
+        return r
     }
 
-    func testNamedThingsNeverIncludePeopleOrPlaces() {
-        let names = ThemeSearches.namedThings(in: ["Yesterday Anoop said DeepMind and OpenAI are hiring in Munich.",
-                                                   "Anoop thinks DeepMind will open an office. The GPU shortage is real."])
-        XCTAssertGreaterThanOrEqual(names["DeepMind"] ?? 0, 2)
-        XCTAssertNotNil(names["OpenAI"])
-        XCTAssertNotNil(names["GPU"])
-        XCTAssertNil(names["Anoop"])
-        XCTAssertNil(names["Munich"])
-        XCTAssertNil(names["Yesterday"])
+    func testFindFromRow() throws {
+        let f = try XCTUnwrap(DiscoverStore.find(from: row()))
+        XCTAssertEqual(f.role, .challenge)
+        XCTAssertEqual(f.pageIDs, ["idea_1"])
+        XCTAssertEqual(f.link?.host, "example.com")
+        XCTAssertTrue(f.details.hasPrefix("Example Review · user_a · Essay · 12 min read"))
+        XCTAssertTrue(f.details.contains("2016"))
+        XCTAssertNil(DiscoverStore.find(from: row(["role": "other"])))
     }
 
-    func testRelevanceKeepsOnlyCloseResults() {
-        XCTAssertEqual(Relevance.keep(scores: [0.62, 0.30, 0.55, 0.49, 0.47], minimum: 0.48, limit: 4), [0, 2])
-        XCTAssertEqual(Relevance.keep(scores: [0.40, 0.30], minimum: 0.48, limit: 4), [])
+    func testOnlyHttpsFindsCanBeOpened() {
+        XCTAssertNil(DiscoverStore.find(from: row(["url": "javascript:alert(1)"]))?.link)
+        XCTAssertNil(DiscoverStore.find(from: row(["url": "http://example.com"]))?.link)
     }
 
-    func testChannelFeedParsing() {
-        let xml = """
-        <?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
-        <title>Example Channel</title>
-        <entry><yt:videoId>abcdefghijk</yt:videoId><title>How GPUs work</title><published>2026-11-01T10:00:00+00:00</published>
-        <media:group><media:description>A clear explanation.</media:description></media:group></entry>
-        <entry><yt:videoId>zyxwvutsrqp</yt:videoId><title>Quick tip #shorts</title><published>2026-11-01T10:00:00+00:00</published></entry>
-        </feed>
-        """
-        let feed = ChannelFeedParser.parse(Data(xml.utf8))
-        XCTAssertEqual(feed.channel, "Example Channel")
-        XCTAssertEqual(feed.videos.map(\.id), ["abcdefghijk"])
-        XCTAssertEqual(feed.videos.first?.summary, "A clear explanation.")
-        XCTAssertNotNil(feed.videos.first?.published)
+    func testReactionRowsRoundTrip() throws {
+        let at = Date(timeIntervalSince1970: 1_790_000_000)
+        let x = FindReaction(id: "r1", findID: "find_1", kind: .opened, note: "", seconds: 95, createdAt: at, updatedAt: at,
+                             deleted: false, dirty: true)
+        let r = DiscoverStore.row(from: x, user: "u1")
+        XCTAssertEqual(r["user_id"] as? String, "u1")
+        let back = try XCTUnwrap(DiscoverStore.reaction(from: r))
+        XCTAssertEqual(back.seconds, 95)
+        XCTAssertEqual(back.kind, .opened)
+        XCTAssertFalse(back.dirty)
+    }
+
+    @MainActor
+    func testKeepingAndTurningDown() throws {
+        let store = DiscoverStore()
+        let f = try XCTUnwrap(DiscoverStore.find(from: row(["id": "find_" + UUID().uuidString])))
+        store.applyRemote(find: f)
+        store.toggle(.up, f)
+        XCTAssertTrue(store.kept.contains { $0.id == f.id })
+        store.toggle(.down, f)
+        XCTAssertFalse(store.visible.contains { $0.id == f.id })
+        XCTAssertFalse(store.has(.up, f.id), "one answer at a time")
+        store.toggle(.down, f)
+        XCTAssertTrue(store.visible.contains { $0.id == f.id })
+        store.markOpened(f)
+        store.markOpened(f, seconds: 60)
+        XCTAssertEqual(store.opened.filter { $0.id == f.id }.map(\.seconds), [60])
+    }
+
+    func testEarlierReadingIsKept() {
+        let old = Data(#"{"topics":[],"cards":[],"history":[{"url":"https://example.com/a","title":"T","source":"S","topic":"x","openedAt":0,"seconds":61}]}"#.utf8)
+        XCTAssertEqual(DiscoverStore.earlierReading(from: old).map(\.title), ["T"])
+        XCTAssertTrue(DiscoverStore.earlierReading(from: Data("nonsense".utf8)).isEmpty)
     }
 }
 
@@ -350,107 +336,6 @@ final class LocalServerTests: XCTestCase {
         XCTAssertTrue(String(decoding: LocalServer.shared.handle(mode).body, as: UTF8.self).contains("local"))
         let escape = HTTPRequest(method: "GET", path: "/../Info.plist", query: [:], headers: [:], body: Data())
         XCTAssertEqual(LocalServer.shared.handle(escape).status, 404)
-    }
-}
-
-// MARK: - Reads (Nostr long-form)
-
-final class ReadsTests: XCTestCase {
-    private let pubkey = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
-
-    /// The id relays and other clients compute for the same event (NIP-01 serialization).
-    func testEventIDMatchesOtherClients() {
-        let one = "0000000000000000000000000000000000000000000000000000000000000001"
-        let id = NostrIdentity.eventID(pubkey: one, createdAt: 1700000000, kind: 30023,
-                                       tags: [["d", "a/b"], ["title", "Ünï \"quoted\""]],
-                                       content: "Line one\nTab\there / slash \\ back — “curly” 日本")
-        XCTAssertEqual(Hex.string(id), "9396de54995037faa969ce45187466ee1dd2339ae1e763e120daa85cd6bd695b")
-    }
-
-    func testOnlyCorrectlySignedEventsAreValid() throws {
-        let secret: [UInt8] = Array(repeating: 0, count: 31) + [3]
-        let tags = [["d", "slow-essay"], ["title", "On going slowly"]]
-        let hash = NostrIdentity.eventID(pubkey: pubkey, createdAt: 1793800000, kind: 30023, tags: tags, content: "Body")
-        let sig = try NostrIdentity.sign(hash: hash, secret: secret)
-        let event = NostrEvent(id: Hex.string(hash), pubkey: pubkey, createdAt: 1793800000, kind: 30023, tags: tags, content: "Body", sig: sig)
-        XCTAssertTrue(event.isValid)
-        var edited = event
-        edited.content = "Other words"
-        XCTAssertFalse(edited.isValid)
-    }
-
-    func testParsesRelayEvent() {
-        let json: [String: Any] = ["id": "a", "pubkey": pubkey, "created_at": 1793800000, "kind": 30023,
-                                   "tags": [["d", "x"], ["title", "T"]], "content": "c", "sig": "s"]
-        let event = NostrEvent(json: json)
-        XCTAssertEqual(event?.tag("title"), "T")
-        XCTAssertNil(event?.tag("summary"))
-        XCTAssertNil(NostrEvent(json: ["id": "a"]))
-    }
-
-    func testLinksAndKeys() {
-        XCTAssertEqual(NostrLink.naddr(kind: 30023, pubkey: pubkey, identifier: "slow-essay"),
-                       "naddr1qq98xmr0wukk2umnv9usyg8exz9qryjccvgyjdz0shuf653fk5cus3vrd7vmppsp7yfmecpklypsgqqqw4rsyz883s")
-        let npub = "npub1lycg5qvjtrp3qjf5f7zl382j9x6nrjz9sdhenvyxq8c3808qxmus6gq266"
-        XCTAssertEqual(NostrLink.publicKey(from: " nostr:" + npub + " "), pubkey)
-        XCTAssertEqual(NostrLink.publicKey(from: pubkey.uppercased()), pubkey)
-        XCTAssertNil(NostrLink.publicKey(from: "npub1lycg5qvjtrp3qjf5f7zl382j9x6nrjz9sdhenvyxq8c3808qxmus6gq267"))
-        XCTAssertNil(NostrLink.publicKey(from: "example.com"))
-    }
-
-    func testEssayFromEvent() {
-        let body = "# Heading\n\n" + String(repeating: "A slow sentence about attention. ", count: 60)
-        func event(_ tags: [[String]], content: String = body, kind: Int = 30023) -> NostrEvent {
-            NostrEvent(id: "id", pubkey: pubkey, createdAt: 1793800000, kind: kind, tags: tags, content: content, sig: "sig")
-        }
-        let essay = ReadArticle(event: event([["d", "slow"], ["title", " On attention "], ["published_at", "1793000000"]]), author: "user_a")
-        XCTAssertEqual(essay?.title, "On attention")
-        XCTAssertEqual(essay?.id, pubkey + ":slow")
-        XCTAssertEqual(essay?.published, Date(timeIntervalSince1970: 1793000000))
-        XCTAssertEqual(essay?.summary.hasPrefix("A slow sentence about attention."), true)
-        XCTAssertEqual(essay?.link?.host, "njump.me")
-        XCTAssertNil(ReadArticle(event: event([["d", "slow"]]), author: "user_a"), "no title")
-        XCTAssertNil(ReadArticle(event: event([["d", "slow"], ["title", "T"]], content: "Too short."), author: "user_a"))
-        XCTAssertNil(ReadArticle(event: event([["d", "slow"], ["title", "T"]], kind: 1), author: "user_a"))
-    }
-
-    func testNewestProfileNameWins() {
-        func profile(_ content: String, at: Int) -> NostrEvent {
-            NostrEvent(id: "p\(at)", pubkey: pubkey, createdAt: at, kind: 0, tags: [], content: content, sig: "")
-        }
-        let name = ReadsStore.profileName([profile(#"{"name":"old"}"#, at: 1), profile(#"{"display_name":" New Name ","name":"n"}"#, at: 2)])
-        XCTAssertEqual(name, "New Name")
-        XCTAssertNil(ReadsStore.profileName([profile("not json", at: 3)]))
-    }
-
-    func testMarkdownBlocks() {
-        let md = """
-        # Title #
-        First line
-        continues here.
-
-        ![cover](https://example.com/a.png)
-        > quoted
-        > words
-        - one
-        2. two
-        ```
-        let x = 1
-        ```
-        ---
-        See nostr:npub1lycg5qvjtrp3qjf5f7zl382j9x6nrjz9sdhenvyxq8c3808qxmus6gq266 <br>today.
-        """
-        XCTAssertEqual(ArticleMarkdown.blocks(md), [
-            .heading(1, "Title"),
-            .paragraph("First line continues here."),
-            .quote("quoted words"),
-            .bullet("one"),
-            .numbered("2", "two"),
-            .code("let x = 1"),
-            .rule,
-            .paragraph("See npub1lycg5q… today."),
-        ])
-        XCTAssertEqual(ArticleMarkdown.plain("## H\n\nSome **bold** [link](https://example.com) text."), "Some bold link text.")
     }
 }
 
@@ -536,13 +421,6 @@ final class ImportAndDiscoverTests: XCTestCase {
         XCTAssertEqual(AudioImport.title(for: "New Recording 12"), "")
         XCTAssertEqual(AudioImport.title(for: "Recording 3"), "")
         XCTAssertEqual(AudioImport.title(for: "Walk by the river"), "Walk by the river")
-    }
-
-    func testUnreadComeFirstInOrder() {
-        let out = DiscoverOrder.unreadFirst([1, 2, 3, 4, 5]) { $0 % 2 == 0 }
-        XCTAssertEqual(out, [1, 3, 5, 2, 4])
-        XCTAssertEqual(DiscoverOrder.spent(42), "42s")
-        XCTAssertEqual(DiscoverOrder.spent(300), "5 min")
     }
 }
 
