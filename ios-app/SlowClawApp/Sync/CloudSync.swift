@@ -79,7 +79,6 @@ final class CloudSync: ObservableObject {
         BookStore.shared.markAllDirty()
         AtlasStore.shared.markAllDirty()
         WorksStore.shared.markAllDirty()
-        DiscoverStore.shared.markAllDirty()
         resetCursors()
         await linkIdentity()
         await sync()
@@ -94,7 +93,6 @@ final class CloudSync: ObservableObject {
             BookStore.shared.markAllDirty()
             AtlasStore.shared.markAllDirty()
             WorksStore.shared.markAllDirty()
-            DiscoverStore.shared.markAllDirty()
             resetCursors()
             await linkIdentity()
             await sync()
@@ -146,7 +144,6 @@ final class CloudSync: ObservableObject {
         BookStore.shared.markAllDirty()
         AtlasStore.shared.markAllDirty()
         WorksStore.shared.markAllDirty()
-        DiscoverStore.shared.markAllDirty()
         resetCursors()
         await sync()
     }
@@ -304,7 +301,7 @@ final class CloudSync: ObservableObject {
     private func cursorKey(_ table: String) -> String { "slowclaw.sync.cursor.\(table)" }
 
     private func resetCursors() {
-        for t in ["journals", "spaces", "space_items", "book_nodes", "atlas_domains", "atlas_pages", "atlas_snippets", "works", "blocks", "block_reactions", "finds", "find_reactions"] { UserDefaults.standard.removeObject(forKey: cursorKey(t)) }
+        for t in ["journals", "spaces", "space_items", "book_nodes", "atlas_domains", "atlas_pages", "atlas_snippets", "works", "blocks", "block_reactions"] { UserDefaults.standard.removeObject(forKey: cursorKey(t)) }
     }
 
     func schedulePush() {
@@ -342,14 +339,6 @@ final class CloudSync: ObservableObject {
             if let runs = try? await rest("GET", "works_agent_runs?select=id,started_at,finished_at,summary,session_url&order=started_at.desc&limit=10"),
                let rows = (try? JSONSerialization.jsonObject(with: runs)) as? [[String: Any]] {
                 for r in rows { if let x = WorksStore.run(from: r) { works.applyRemote(run: x) } }
-            }
-            // Discover never holds up the journals: an account without its tables still syncs.
-            let discover = DiscoverStore.shared
-            try? await pull("finds") { rows in for r in rows { if let f = DiscoverStore.find(from: r) { discover.applyRemote(find: f) } } }
-            try? await pull("find_reactions") { rows in for r in rows { if let x = DiscoverStore.reaction(from: r) { discover.applyRemote(reaction: x) } } }
-            if let runs = try? await rest("GET", "discover_runs?select=id,started_at,summary,searches&order=started_at.desc&limit=5"),
-               let rows = (try? JSONSerialization.jsonObject(with: runs)) as? [[String: Any]] {
-                discover.applyRemote(runs: rows.compactMap(DiscoverStore.run(from:)))
             }
             try await push()
             lastSynced = Date()
@@ -421,9 +410,6 @@ final class CloudSync: ObservableObject {
         let reactions = WorksStore.shared.dirtyReactions
         try await upsert("block_reactions", reactions.map { WorksStore.row(from: $0, user: s.userID) })
         WorksStore.shared.markPushed(reactions)
-        let found = DiscoverStore.shared.dirtyReactions
-        try await upsert("find_reactions", found.map { DiscoverStore.row(from: $0, user: s.userID) })
-        DiscoverStore.shared.markPushed(found)
     }
 
     private func upsert(_ table: String, _ rows: [[String: Any]]) async throws {

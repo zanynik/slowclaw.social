@@ -448,7 +448,7 @@ enum BookOrganizer {
         return Set(nearest.indices.filter { nearest[$0] < cut - 1e-4 })
     }
 
-    // MARK: - Keyphrases (chapter labels without AI)
+    // MARK: - Keyphrases (chapter labels without AI, and search terms for Discover)
 
     static func phrases(_ text: String) -> [String] {
         let w = text.lowercased().split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "-" })

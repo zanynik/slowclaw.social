@@ -13,12 +13,16 @@ Read `README.md` first.
 3. **On-device AI only.** Use Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based
    fallback. Do not add server-side model calls or API keys.
 4. **Audio stays on the phone.** Only text rows sync. Book vectors stay on the phone too.
-5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
-   subjects, and every one is listed in Discover. Anything sent to a service other than the user's
-   own Supabase rows must be shown to the user. Nothing is published to Nostr.
-6. **One package.** `libsecp256k1` (pinned) is the only dependency; prefer Apple frameworks. The
+5. **Journal text never leaves for third parties.** News sends only topic words; Videos and Reads
+   send nothing about the user (public feeds, and a list of writers' public keys). Anything sent
+   to a service other than the user's own Supabase rows must be shown to the user first.
+   Nothing is published to Nostr.
+   The works agent searches the web for Discover on public subjects only, and every search it sends is
+   listed in Discover.
+6. **One package.** `libsecp256k1` (pinned) is the only dependency; prefer Apple frameworks
+   (relays are read with `URLSessionWebSocketTask`). The
    bundled MiniLM (`Model/`, Apache-2.0) runs on Accelerate, not a package.
-7. **Prototype on real data first.** Book changes are tried with `tools/prototype`, and Discover changes by hand, on the
+7. **Prototype on real data first.** Book and Discover changes are tried with `tools/prototype` on the
    owner's journals (never committed) and ported only when the output reads better.
 
 ## Code map
@@ -44,12 +48,13 @@ Read `README.md` first.
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions.
-  - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
-    `DiscoverViews.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
-    writes reactions. See `docs/discover.md`.
+  - `Discover/` — `Discover.swift` (theme searches, relevance), `News.swift` (Google News RSS,
+    reading history), `Videos.swift` (channel feeds), `Reads.swift` (Nostr long-form essays from
+    chosen writers, Markdown blocks) and their views. See `docs/discover.md`.
   - `Sync/` — `CloudSync.swift` (Supabase auth + PostgREST pull/push, dirty flags, server cursor),
     `LocalServer.swift` (Wi-Fi web server + JSON API for the local view), `QRScanner.swift`
-    (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98).
+    (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98),
+    `NostrRelay.swift` (read-only relay client, event verification, `naddr` links).
 - `ios-app/Tests/` — unit tests; the PR check runs them on the simulator.
 - `web/` — static site, plain JS. Set text with `textContent` only (the `h()` helper does this).
   Cloud and local mode share `app.js`; keep `LocalServer.swift`'s `/api/data` rows in the same

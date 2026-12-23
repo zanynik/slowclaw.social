@@ -88,7 +88,7 @@ enum BookVectors {
     }
 }
 
-/// On-device text vectors: the bundled MiniLM (the same model the book was tuned with).
+/// On-device text vectors: the bundled MiniLM (the same model the book and Discover were tuned with).
 enum Embedder {
     static let tag = "minilm"
     static var isAvailable: Bool { MiniLM.shared != nil }
@@ -428,6 +428,22 @@ final class BookStore: ObservableObject {
         guard let t = r?.text.trimmingCharacters(in: .whitespacesAndNewlines), BookEngine.wordCount(t) >= 12,
               BookEngine.wordCount(t) <= 110 else { return nil }
         return t
+    }
+
+    // MARK: - Themes for Discover
+
+    struct Theme {
+        var title: String
+        var vectors: [[Float]]
+        var texts: [String]
+    }
+
+    /// The book's chapters as themes (passage vectors and the text they came from).
+    var themes: [Theme] {
+        chapters.filter { !$0.isLooseEnds }.map { c in
+            let ps = c.nodes.filter { $0.kind == .passage }
+            return Theme(title: c.title, vectors: ps.map(\.vector), texts: ps.map { $0.source ?? $0.text })
+        }.filter { !$0.vectors.isEmpty }
     }
 
     // MARK: - Sync

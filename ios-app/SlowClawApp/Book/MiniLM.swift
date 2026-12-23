@@ -3,7 +3,7 @@ import Accelerate
 
 /// all-MiniLM-L6-v2 sentence embeddings, on the phone (Apache-2.0 weights bundled in Model/).
 ///
-/// The same model, step for step, as the Python prototype the book was tuned
+/// The same model, step for step, as the Python prototype the book and Discover were tuned
 /// with (`minilm.py`), so what was measured there is what the phone computes. A unit test
 /// checks the vectors against golden values exported from that prototype.
 final class MiniLM: @unchecked Sendable {

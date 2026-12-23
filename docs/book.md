@@ -70,7 +70,7 @@ What this says about the other ideas:
   (0.75 vs 0.64) and finds the spoken-next passage more often on the journals (reciprocal rank 0.19 vs
   0.14). It costs ~6× the compute and 174 MB, and needs a runtime the app does not have (a second
   package, or a hand-written Gemma encoder like `MiniLM.swift`). gte-small and bge-small were no better
-  than MiniLM. The atlas's thresholds would need re-tuning with it.
+  than MiniLM. Discover's thresholds would need re-tuning with it (see below).
 - **Order from meaning alone has a ceiling**: even the better model puts under a third of true neighbours
   side by side. The order in which things were said is the strongest signal there is, which is why it is
   part of the objective.
