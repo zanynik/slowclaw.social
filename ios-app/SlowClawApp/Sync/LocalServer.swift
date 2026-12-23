@@ -203,11 +203,6 @@ final class LocalServer: ObservableObject {
                 return .error(401, "pair this browser first")
             }
             return api(r)
-        case ("GET", let p) where p.hasPrefix("/news-image/"):
-            let id = String(p.dropFirst("/news-image/".count))
-            guard id.hasPrefix("card_"), id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }),
-                  let data = try? Data(contentsOf: NewsStore.imageURL(for: id)) else { return .error(404, "not found") }
-            return HTTPResponse(status: 200, contentType: "image/jpeg", body: data)
         case ("GET", _):
             return file(r.path)
         default:
@@ -245,12 +240,6 @@ final class LocalServer: ObservableObject {
         switch (r.method, r.path) {
         case ("GET", "/api/data"):
             let book = BookStore.shared.path.map { BookStore.row(from: $0, user: nil) }
-            let news = NewsStore.shared.cards.map { c -> [String: Any] in
-                ["id": c.id, "topic": c.topic, "headline": c.headline, "summary": c.summary,
-                 "has_image": c.hasImage, "sources": c.sourcesLabel,
-                 "newest": c.newest.map { CloudDates.format($0) as Any } ?? NSNull(),
-                 "articles": c.articles.map { ["title": $0.title, "source": $0.source, "url": $0.url] }]
-            }
             return .json([
                 "journals": store.visibleJournals.filter { $0.status == .ready }.map { CloudSync.row(from: $0, user: nil) },
                 "spaces": store.visibleSpaces.map { CloudSync.row(from: $0, user: nil) },
@@ -263,16 +252,9 @@ final class LocalServer: ObservableObject {
                 "works_agent_runs": WorksStore.shared.runs.map { WorksStore.row(from: $0) },
                 "blocks": WorksStore.shared.feed.map { WorksStore.row(from: $0) },
                 "block_reactions": WorksStore.shared.reactions.filter { !$0.deleted }.map { WorksStore.row(from: $0, user: nil) },
-                "news": news,
-                "videos": Dictionary(grouping: VideoStore.shared.videos, by: \.theme).map { theme, vs -> [String: Any] in
-                    ["label": theme, "videos": vs.map { ["id": $0.id, "title": $0.title, "channel": $0.channel] }]
-                },
-                "reads": Dictionary(grouping: ReadsStore.shared.articles, by: \.theme).map { theme, list -> [String: Any] in
-                    ["label": theme,
-                     "articles": list.map { ["id": $0.id, "title": $0.title, "author": $0.author, "summary": $0.summary,
-                                             "minutes": $0.minutes, "published": CloudDates.format($0.published),
-                                             "url": $0.link?.absoluteString ?? ""] as [String: Any] }]
-                },
+                "finds": DiscoverStore.shared.visible.map { DiscoverStore.row(from: $0) },
+                "find_reactions": DiscoverStore.shared.reactions.filter { !$0.deleted }.map { DiscoverStore.row(from: $0, user: nil) },
+                "discover_runs": DiscoverStore.shared.runs.map { DiscoverStore.row(from: $0) },
                 "device": UIDeviceName.current,
             ])
         case ("POST", "/api/save"):

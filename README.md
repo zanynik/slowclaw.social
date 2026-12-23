@@ -3,9 +3,9 @@
 Open the app, tap the red button, talk. SlowClaw transcribes on the iPhone, cleans the
 transcript up, and files the entry into a **space** (Work, Health, Ideas…) together with the
 **to-dos, ideas, questions and notes** it contains. The passages worth keeping grow into a
-**living book**, and **Discover** brings news, videos and long essays for the themes you write
-about. Everything syncs as text
-to [slowclaw.social](https://slowclaw.social), or stays on your Wi-Fi with the local view.
+**living book**, and **Discover** brings a few things from outside that fill gaps in your
+ideas, take them further or make you think again. Everything syncs as text to
+[slowclaw.social](https://slowclaw.social), or stays on your Wi-Fi with the local view.
 
 ## How it fits together
 
@@ -31,8 +31,8 @@ audio stays on the phone                      owner-only RLS                  st
 | --- | --- |
 | Journal | All entries by day, your to-dos (checklist button: every open to-do from every space; check things off or add one), search (text, titles and space names), big record button, write button, and an **import** button for audio files (for example from Voice Memos: Share → SlowClaw, or Save to Files and import). Imported audio stays on the phone and is transcribed there. Tap an entry to edit it, move it to another space, replay its audio or see the original transcript. Long-press an entry to file, share or delete it. |
 | Feed | What your journaling has produced: finished blocks such as a scene of a script, a passage, a storyboard frame or a short film of a scene, newest first. Text added today is highlighted strongly and the last three days faintly; or highlight "new since I last looked". Open a work to read it whole, with every earlier version. React with 👍 / 👎 or say what to change; **Share** uses the share sheet, **Send** opens your own mail app, **Publish** goes out on the works agent's next run. See `docs/works-agent.md`. |
-| Discover | **News**, **Videos** and **Reads** for the chapters of your book: results are scored on the phone against what you wrote and only close ones are shown. News searches are shown in Topics; videos come from public channel feeds you choose; reads are long essays published on Nostr by writers you choose, opened in a quiet in-app reader. Things you have not read or watched come first; long-press to mark read or share. Reads keeps how long each essay was open. See `docs/discover.md`. |
-| Spaces | Your **projects** as thumbnails, most recently worked on first, then the **Idea atlas** and **Journal spaces**. The book is one of the projects (its chapters still shape Discover). Journal spaces are your areas of life: each has an on-device overview, to-dos (with checkboxes), ideas, questions, notes and its journal entries. "Organize unsorted" files older entries in one go. |
+| Discover | Articles, news and videos from the outside world, the most important on top, each chosen for one of your ideas: **Fill a gap**, **Go further** or **Think again**. Each says what it is, why it matters to that idea, and leaves you a question to record a journal about. Keep it, turn it down, or say what you would rather see; the agent reads that before it looks again. Every search it sent is listed. See `docs/discover.md`. |
+| Spaces | Your **projects** as thumbnails, most recently worked on first, then the **Idea atlas** and **Journal spaces**. The book is one of the projects. Journal spaces are your areas of life: each has an on-device overview, to-dos (with checkboxes), ideas, questions, notes and its journal entries. "Organize unsorted" files older entries in one go. |
 | Settings (gear on Journal) | Sync (with this iPhone's key or email), sign a browser in by QR, the local view, Nostr identity backup, capture options, export. |
 
 Say "Record a journal in SlowClaw" to Siri, or put the **Record journal** shortcut on the Action
@@ -106,9 +106,9 @@ the old database and recordings are left in place).
 | `ios-app/` | SwiftUI app. `project.yml` is the XcodeGen spec. Sources are grouped by area under `SlowClawApp/` (`App`, `Capture`, `Journal`, `Book`, `Discover`, `Sync`; see `AGENTS.md`). One package: `libsecp256k1` for Nostr signatures. `Tests/` runs on the simulator in the PR check. |
 | `web/` | Static website (`index.html`, `app.js`, `style.css`). No build step. `mode.js` picks cloud or local; the app bundles this folder and serves it for the local view. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
-| `tools/prototype/` | Where book and Discover rules are tried on real journals before they are ported. |
-| `docs/` | How the book and Discover work and what was measured; the nightly agent's instructions. |
-| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` and `20261104090000_book_and_nostr_links.sql` define the current tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`); `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films. |
+| `tools/prototype/` | Where book rules are tried on real journals before they are ported. |
+| `docs/` | How the book and Discover work and what was measured; the instructions of the nightly and works agents. |
+| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` and `20261104090000_book_and_nostr_links.sql` define the current tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`); `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log. |
 | `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions). |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 
