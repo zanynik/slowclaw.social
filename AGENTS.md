@@ -17,6 +17,8 @@ Read `README.md` first.
    send nothing about the user (public feeds, and a list of writers' public keys). Anything sent
    to a service other than the user's own Supabase rows must be shown to the user first.
    Nothing is published to Nostr.
+   The works agent searches the web for Discover on public subjects only, and every search it sends is
+   listed in Discover.
 6. **One package.** `libsecp256k1` (pinned) is the only dependency; prefer Apple frameworks
    (relays are read with `URLSessionWebSocketTask`). The
    bundled MiniLM (`Model/`, Apache-2.0) runs on Accelerate, not a package.

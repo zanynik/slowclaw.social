@@ -72,15 +72,16 @@ const data = {
       done_at: null, done_url: null, journal_ids: [] }, 6), revised_at: ago(6) },
   ],
   block_reactions: [],
-  news: [
-    { id: 'card_1', topic: 'Draft & Week', headline: 'Why short deadlines help writers finish', summary: '', has_image: false, sources: 'Example News', newest: ago(0),
-      articles: [{ title: 'Why short deadlines help writers finish', source: 'Example News', url: 'https://example.com/deadlines' }] },
+  finds: [
+    row({ id: 'find_1', rank: 2, role: 'challenge', page_ids: ['idea_group'], title: 'Why most reading groups fall apart', url: 'https://example.com/groups', source: 'Example Review', author: 'user_a', format: 'essay', minutes: 9, published_on: '2024-03-02',
+      gist: 'Groups that never agree on one book lose their shared conversation within a few months.', why: 'Your format lets everyone bring a different page. This is the best case against that.', question: 'What would hold your group together without a shared book?' }, 0),
+    row({ id: 'find_2', rank: 1, role: 'gap', page_ids: ['idea_host', 'gone'], title: 'How a library starts fifty groups a year', url: 'https://example.com/library', source: 'Example Library', author: '', format: 'video', minutes: 14, published_on: null,
+      gist: 'A librarian shows the first evening, minute by minute.', why: 'You have no plan for the first evening yet.', question: '' }, 1),
+    row({ id: 'find_3', role: 'extend', page_ids: ['idea_group'], title: 'An unsafe link', url: 'javascript:alert(1)', source: '', author: '', format: 'article', minutes: null, published_on: null, gist: '', why: '', question: '' }, 1),
   ],
-  videos: [
-    { label: 'Morning walk', videos: [{ id: 'aaaaaaaaaaa', title: 'What walking does to the brain', channel: 'Example Channel' }] },
-  ],
-  reads: [
-    { label: 'Morning walk', articles: [{ id: 'a:1', title: 'On going slowly', author: 'user_a', summary: 'An essay on attention, weather and the habit of walking the same road.', minutes: 9, published: ago(4), url: 'https://example.com/slowly' }] },
+  find_reactions: [],
+  discover_runs: [
+    { id: 'drun_1', started_at: ago(0), finished_at: ago(0), summary: 'Two finds for A reading group.', searches: ['why reading groups fail', 'how to host a first book club evening'] },
   ],
 };
 
