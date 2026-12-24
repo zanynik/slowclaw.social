@@ -104,6 +104,7 @@ final class TodoTests: XCTestCase {
         XCTAssertEqual(CloudSync.item(from: row)?.text, text)
     }
 
+    @MainActor
     func testEntriesSavedWithASpaceStillOpen() throws {
         let json = #"{"id":"j1","title":"t","body":"b","spaceID":"space_1","createdAt":0,"updatedAt":0,"status":"ready","organized":true,"deleted":false,"dirty":false}"#
         let j = try JSONDecoder().decode(Journal.self, from: Data(json.utf8))
