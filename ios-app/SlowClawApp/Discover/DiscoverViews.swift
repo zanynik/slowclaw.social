@@ -244,15 +244,13 @@ struct FindNoteSheet: View {
     @Environment(\.dismiss) private var dismiss
     let find: Find
     @State private var text = ""
-    @FocusState private var focused: Bool
+    @StateObject private var spoken = SpokenNote()
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("More like this, less of that, or what you already know", text: $text, axis: .vertical)
-                        .lineLimit(4...12)
-                        .focused($focused)
+                    SpokenNoteField(prompt: "More like this, less of that, or what you already know", text: $text, spoken: spoken)
                 } footer: {
                     Text("Your agent reads this before it looks again.")
                 }
@@ -267,11 +265,11 @@ struct FindNoteSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { discover.addNote(text, find); dismiss() }
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(spoken.phase != .idle || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .onAppear { focused = true }
         }
+        .spokenNote(spoken, text: $text)
         .presentationDetents([.medium, .large])
     }
 }

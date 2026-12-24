@@ -559,3 +559,12 @@ final class WorksTests: XCTestCase {
         XCTAssertNil(bad?.safeSessionURL)
     }
 }
+
+// MARK: - Spoken comments
+
+final class SpokenNoteTests: XCTestCase {
+    func testSpokenWordsGoAfterWhatWasTyped() {
+        XCTAssertEqual(SpokenNote.adding("Make it shorter.", to: "  "), "Make it shorter.")
+        XCTAssertEqual(SpokenNote.adding("Make it shorter.", to: "Good start. "), "Good start.\n\nMake it shorter.")
+    }
+}

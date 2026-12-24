@@ -407,15 +407,13 @@ struct NoteSheet: View {
     @Environment(\.dismiss) private var dismiss
     let block: Block
     @State private var text = ""
-    @FocusState private var focused: Bool
+    @StateObject private var spoken = SpokenNote()
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("What should change? Use the microphone on the keyboard to speak.", text: $text, axis: .vertical)
-                        .lineLimit(4...12)
-                        .focused($focused)
+                    SpokenNoteField(prompt: "What should change?", text: $text, spoken: spoken)
                 } footer: {
                     Text("Your works agent reads this on its next run and changes the block. You can also just say it in a journal entry.")
                 }
@@ -437,11 +435,11 @@ struct NoteSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { works.addNote(text, block: block); dismiss() }
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(spoken.phase != .idle || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .onAppear { focused = true }
         }
+        .spokenNote(spoken, text: $text)
         .presentationDetents([.medium, .large])
     }
 }
