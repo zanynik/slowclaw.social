@@ -239,12 +239,9 @@ final class LocalServer: ObservableObject {
         let store = Store.shared
         switch (r.method, r.path) {
         case ("GET", "/api/data"):
-            let book = BookStore.shared.path.map { BookStore.row(from: $0, user: nil) }
             return .json([
                 "journals": store.visibleJournals.filter { $0.status == .ready }.map { CloudSync.row(from: $0, user: nil) },
-                "spaces": store.visibleSpaces.map { CloudSync.row(from: $0, user: nil) },
-                "space_items": store.items.filter { !$0.deleted }.map { CloudSync.row(from: $0, user: nil) },
-                "book_nodes": book,
+                "space_items": store.items.filter { !$0.deleted && $0.kind == .todo }.map { CloudSync.row(from: $0, user: nil) },
                 "atlas_domains": AtlasStore.shared.visibleDomains.map { AtlasStore.row(from: $0, user: nil) },
                 "atlas_pages": AtlasStore.shared.visiblePages.map { AtlasStore.row(from: $0, user: nil) },
                 "atlas_snippets": AtlasStore.shared.snippets.filter { !$0.deleted }.map { AtlasStore.row(from: $0, user: nil) },
@@ -280,36 +277,23 @@ final class LocalServer: ObservableObject {
         case "journals":
             let title = String((r["title"] as? String ?? "").prefix(300))
             let body = r["body"] as? String ?? ""
-            let spaceID = r["space_id"] as? String
             if store.journal(id) != nil {
                 if deleted { store.deleteJournal(id) } else {
-                    store.updateJournal(id) { $0.title = title; $0.body = body; $0.spaceID = spaceID; if spaceID != nil { $0.organized = true } }
+                    store.updateJournal(id) { $0.title = title; $0.body = body }
                 }
             } else if !deleted {
                 store.addJournal(title: title, body: body, id: id)
-                if let spaceID { store.updateJournal(id) { $0.spaceID = spaceID; $0.organized = true } }
                 Processor.shared.kick()
             }
             return store.journal(id).map { CloudSync.row(from: $0, user: nil) }
-        case "spaces":
-            let name = String((r["name"] as? String ?? "").prefix(80))
-            if store.space(id) != nil {
-                if deleted { store.deleteSpace(id) } else { store.updateSpace(id) { $0.name = name } }
-                return store.spaces.first { $0.id == id }.map { CloudSync.row(from: $0, user: nil) }
-            } else if !deleted, !name.isEmpty {
-                let s = store.addSpace(name: name)
-                return CloudSync.row(from: s, user: nil)
-            }
-            return nil
         case "space_items":
             let text = r["text"] as? String ?? ""
             let done = r["done"] as? Bool ?? false
             if store.items.contains(where: { $0.id == id }) {
                 store.updateItem(id) { $0.text = String(text.prefix(500)); $0.done = done; $0.deleted = deleted }
                 return store.items.first { $0.id == id }.map { CloudSync.row(from: $0, user: nil) }
-            } else if !deleted, let spaceID = r["space_id"] as? String, store.space(spaceID) != nil,
-                      let kind = ItemKind(rawValue: r["kind"] as? String ?? "") {
-                return store.addItem(spaceID: spaceID, kind: kind, text: text).map { CloudSync.row(from: $0, user: nil) }
+            } else if !deleted {
+                return store.addTodo(text).map { CloudSync.row(from: $0, user: nil) }
             }
             return nil
         default:

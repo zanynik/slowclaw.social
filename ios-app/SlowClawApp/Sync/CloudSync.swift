@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import Security
 
-/// Text-only sync with Supabase (journals, spaces, items, book passages). Audio never
+/// Text-only sync with Supabase (journals, to-dos, ideas, reactions). Audio never
 /// leaves the phone. Last edit wins per record; the server rejects older writes.
 @MainActor
 final class CloudSync: ObservableObject {
@@ -76,7 +76,6 @@ final class CloudSync: ObservableObject {
         try adopt(v, fallbackEmail: email)
         // A new sign-in pushes everything once so the cloud has a full copy.
         store.markAllDirty()
-        BookStore.shared.markAllDirty()
         AtlasStore.shared.markAllDirty()
         WorksStore.shared.markAllDirty()
         DiscoverStore.shared.markAllDirty()
@@ -91,7 +90,6 @@ final class CloudSync: ObservableObject {
         if v["access_token"] != nil {
             try adopt(v, fallbackEmail: email)
             store.markAllDirty()
-            BookStore.shared.markAllDirty()
             AtlasStore.shared.markAllDirty()
             WorksStore.shared.markAllDirty()
             DiscoverStore.shared.markAllDirty()
@@ -143,7 +141,6 @@ final class CloudSync: ObservableObject {
         try adopt(v, fallbackEmail: "")
         UserDefaults.standard.set(session?.userID, forKey: linkedKey)
         store.markAllDirty()
-        BookStore.shared.markAllDirty()
         AtlasStore.shared.markAllDirty()
         WorksStore.shared.markAllDirty()
         DiscoverStore.shared.markAllDirty()
@@ -304,7 +301,7 @@ final class CloudSync: ObservableObject {
     private func cursorKey(_ table: String) -> String { "slowclaw.sync.cursor.\(table)" }
 
     private func resetCursors() {
-        for t in ["journals", "spaces", "space_items", "book_nodes", "atlas_domains", "atlas_pages", "atlas_snippets", "works", "blocks", "block_reactions", "finds", "find_reactions"] { UserDefaults.standard.removeObject(forKey: cursorKey(t)) }
+        for t in ["journals", "space_items", "atlas_domains", "atlas_pages", "atlas_snippets", "works", "blocks", "block_reactions", "finds", "find_reactions"] { UserDefaults.standard.removeObject(forKey: cursorKey(t)) }
     }
 
     func schedulePush() {
@@ -324,11 +321,8 @@ final class CloudSync: ObservableObject {
         // Accounts signed in before keys existed get linked once, quietly.
         await linkIdentity()
         do {
-            // Pull first so same-named default spaces merge before we push ours.
-            try await pull("spaces") { rows in for r in rows { if let s = Self.space(from: r) { self.store.applyRemote(space: s) } } }
             try await pull("journals") { rows in for r in rows { if let j = Self.journal(from: r) { self.store.applyRemote(journal: j) } } }
             try await pull("space_items") { rows in for r in rows { if let i = Self.item(from: r) { self.store.applyRemote(item: i) } } }
-            try await pull("book_nodes") { rows in BookStore.shared.applyRemote(rows: rows) }
             let atlas = AtlasStore.shared
             try await pull("atlas_domains") { rows in for r in rows { if let d = AtlasStore.domain(from: r) { atlas.applyRemote(domain: d) } } }
             try await pull("atlas_pages") { rows in for r in rows { if let p = AtlasStore.page(from: r) { atlas.applyRemote(page: p) } } }
@@ -339,7 +333,7 @@ final class CloudSync: ObservableObject {
             try await pull("blocks", pageSize: 40) { rows in for r in rows { if let b = WorksStore.block(from: r) { works.applyRemote(block: b) } } }
             try await pull("block_reactions") { rows in for r in rows { if let x = WorksStore.reaction(from: r) { works.applyRemote(reaction: x) } } }
             // The agent's last few runs: small, so read them whole each time.
-            if let runs = try? await rest("GET", "works_agent_runs?select=id,started_at,finished_at,summary,session_url&order=started_at.desc&limit=10"),
+            if let runs = try? await rest("GET", "works_agent_runs?select=id,started_at,finished_at&order=started_at.desc&limit=10"),
                let rows = (try? JSONSerialization.jsonObject(with: runs)) as? [[String: Any]] {
                 for r in rows { if let x = WorksStore.run(from: r) { works.applyRemote(run: x) } }
             }
@@ -402,16 +396,11 @@ final class CloudSync: ObservableObject {
 
     private func push() async throws {
         guard let s = session else { return }
-        let spaces = store.dirtySpaces
         let journals = store.dirtyJournals
-        let items = store.dirtyItems.filter { item in store.spaces.contains { $0.id == item.spaceID } }
-        try await upsert("spaces", spaces.map { Self.row(from: $0, user: s.userID) })
+        let items = store.dirtyItems
         try await upsert("journals", journals.map { Self.row(from: $0, user: s.userID) })
         try await upsert("space_items", items.map { Self.row(from: $0, user: s.userID) })
-        store.markPushed(journals: journals, spaces: spaces, items: items)
-        let nodes = BookStore.shared.dirtyNodes
-        try await upsert("book_nodes", nodes.map { BookStore.row(from: $0, user: s.userID) })
-        BookStore.shared.markPushed(nodes)
+        store.markPushed(journals: journals, items: items)
         let atlas = AtlasStore.shared
         let domains = atlas.dirtyDomains, pages = atlas.dirtyPages, snippets = atlas.dirtySnippets
         try await upsert("atlas_domains", domains.map { AtlasStore.row(from: $0, user: s.userID) })
@@ -446,16 +435,8 @@ final class CloudSync: ObservableObject {
 
     static func row(from j: Journal, user: String?) -> [String: Any] {
         var r: [String: Any] = ["id": j.id, "title": j.title, "body": j.body,
-         "space_id": orNull(j.spaceID), "created_at": CloudDates.format(j.createdAt),
+         "created_at": CloudDates.format(j.createdAt),
          "updated_at": CloudDates.format(j.updatedAt), "deleted": j.deleted]
-        if let user { r["user_id"] = user }
-        return r
-    }
-
-    static func row(from s: Space, user: String?) -> [String: Any] {
-        var r: [String: Any] = ["id": s.id, "name": s.name, "icon": s.icon, "summary": s.summary,
-         "sort_order": s.sortOrder, "created_at": CloudDates.format(s.createdAt),
-         "updated_at": CloudDates.format(s.updatedAt), "deleted": s.deleted]
         if let user { r["user_id"] = user }
         return r
     }
@@ -473,27 +454,17 @@ final class CloudSync: ObservableObject {
         guard let id = r["id"] as? String,
               let created = CloudDates.parse(r["created_at"] as? String),
               let updated = CloudDates.parse(r["updated_at"] as? String) else { return nil }
-        let spaceID = r["space_id"] as? String
         return Journal(id: id, title: r["title"] as? String ?? "", body: r["body"] as? String ?? "",
-                       transcript: nil, audioPath: nil, moreAudio: nil, spaceID: spaceID, createdAt: created, updatedAt: updated,
-                       status: .ready, organized: spaceID != nil, deleted: r["deleted"] as? Bool ?? false, dirty: false)
-    }
-
-    static func space(from r: [String: Any]) -> Space? {
-        guard let id = r["id"] as? String, let name = r["name"] as? String,
-              let created = CloudDates.parse(r["created_at"] as? String),
-              let updated = CloudDates.parse(r["updated_at"] as? String) else { return nil }
-        return Space(id: id, name: name, icon: r["icon"] as? String ?? "tray", summary: r["summary"] as? String ?? "",
-                     sortOrder: r["sort_order"] as? Int ?? 0, createdAt: created, updatedAt: updated,
-                     deleted: r["deleted"] as? Bool ?? false, dirty: false)
+                       transcript: nil, audioPath: nil, moreAudio: nil, createdAt: created, updatedAt: updated,
+                       status: .ready, organized: false, deleted: r["deleted"] as? Bool ?? false, dirty: false)
     }
 
     static func item(from r: [String: Any]) -> SpaceItem? {
-        guard let id = r["id"] as? String, let spaceID = r["space_id"] as? String,
+        guard let id = r["id"] as? String,
               let kind = ItemKind(rawValue: r["kind"] as? String ?? ""),
               let created = CloudDates.parse(r["created_at"] as? String),
               let updated = CloudDates.parse(r["updated_at"] as? String) else { return nil }
-        return SpaceItem(id: id, spaceID: spaceID, journalID: r["journal_id"] as? String, kind: kind,
+        return SpaceItem(id: id, spaceID: r["space_id"] as? String ?? "", journalID: r["journal_id"] as? String, kind: kind,
                          text: r["text"] as? String ?? "", done: r["done"] as? Bool ?? false,
                          createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false, dirty: false)
     }

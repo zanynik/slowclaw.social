@@ -53,7 +53,7 @@ final class NostrTests: XCTestCase {
 // MARK: - Embeddings
 
 final class MiniLMTests: XCTestCase {
-    /// Same tokens and vectors as the Python prototype the book and Discover were tuned with.
+    /// Same tokens and vectors as the Python prototype.
     func testMatchesPrototypeGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "minilm-golden", withExtension: "json"))
         let gold = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -74,175 +74,42 @@ final class MiniLMTests: XCTestCase {
         let a = m.embed("I meditate to watch my cravings without reacting.")
         let b = m.embed("Vipassana teaches observing sensations with equanimity.")
         let c = m.embed("GPU shortages and the AI investment bubble.")
-        XCTAssertGreaterThan(BookEngine.similarity(a, b), BookEngine.similarity(a, c) + 0.2)
+        XCTAssertGreaterThan(AtlasStore.dot(a, b), AtlasStore.dot(a, c) + 0.2)
     }
 }
 
-// MARK: - Book
+// MARK: - To-dos
 
-final class BookOrganizerTests: XCTestCase {
-    private func v(_ angleDegrees: Double, plane: Int = 0) -> [Float] {
-        var out = [Float](repeating: 0, count: 8)
-        let a = angleDegrees * .pi / 180
-        out[plane * 2] = Float(cos(a)); out[plane * 2 + 1] = Float(sin(a))
-        return out
+final class TodoTests: XCTestCase {
+    func testOnlyPlainStatementsBecomeTodos() {
+        XCTAssertEqual(BasicCleanup.todoSentences(in: "So I need to call user_a. Remember to buy bread! Yeah, and I still have to book the train."),
+                       ["Call user_a", "Buy bread", "Book the train"])
+        XCTAssertEqual(BasicCleanup.todoSentences(in: "They were lucky, I should say. Just a note if I want to use it someday. That is a thing that I have to record."), [])
     }
 
-    func testRepeatJournalsAreRecognised() {
-        let a = String(repeating: "We talked about the food hub and how profit could be returned to every shopper each month. ", count: 6)
-        let b = "Intro. " + a.replacingOccurrences(of: "each month", with: "every month")
-        XCTAssertTrue(BookOrganizer.isRepeatJournal(b, of: a))
-        XCTAssertFalse(BookOrganizer.isRepeatJournal("A walk by the harbour this morning before work, slow and quiet.", of: a))
+    /// Used to need a space: without one, to-dos were dropped.
+    @MainActor
+    func testATodoNeedsNoSpaceAndIsAddedOnce() throws {
+        let store = Store.shared
+        let text = "Call user_a " + UUID().uuidString, journal = "journal_" + UUID().uuidString
+        let item = try XCTUnwrap(store.addTodo(text, journalID: journal))
+        defer { store.updateItem(item.id) { $0.deleted = true } }
+        XCTAssertTrue(store.openTodos.contains { $0.id == item.id })
+        XCTAssertNil(store.addTodo(text))
+        store.updateItem(item.id) { $0.done = true }
+        XCTAssertFalse(store.openTodos.contains { $0.id == item.id })
+        XCTAssertNil(store.addTodo(text, journalID: journal), "reading the entry again must not bring it back")
+        let row = CloudSync.row(from: item, user: nil)
+        XCTAssertEqual(row["space_id"] as? String, "")
+        XCTAssertEqual(CloudSync.item(from: row)?.text, text)
     }
 
-    func testLightCleanKeepsWords() {
-        XCTAssertEqual(BookOrganizer.lightClean("so I I think, um, yeah the food hub matters"), "So I think, the food hub matters.")
-    }
-
-    func testVoiceCheck() {
-        let source = "I clicked the chess app and the urge was so strong, but I paused and watched it."
-        XCTAssertGreaterThanOrEqual(BookOrganizer.voiceKept(edited: "I clicked the chess app; the urge was strong, but I paused and watched it.", source: source), 0.85)
-        XCTAssertLessThan(BookOrganizer.voiceKept(edited: "Mindful curiosity dissolves cravings.", source: source), 0.6)
-    }
-
-    func testSegmentsCutWhereMeaningTurns() {
-        let vectors = (0..<6).map { _ in v(0) } + (0..<6).map { _ in v(0, plane: 2) }
-        let segs = BookOrganizer.segments(vectors)
-        XCTAssertEqual(segs.first, 0..<6)
-        XCTAssertEqual(segs.last?.upperBound, 12)
-    }
-
-    func testCentralPassageStartsWhereAThoughtStarts() {
-        let sentences = ["And then it went on and on for a while.",
-                         "I think the food hub should return its profits to the people who shop there every month.",
-                         "That would make people curious about why a shop gives money back.",
-                         "Curiosity is how the idea of zero profit could spread from person to person.",
-                         "It is a small change with a large meaning for how we trade."]
-        let vectors = sentences.indices.map { v(Double($0)) }
-        let p = BookOrganizer.centralPassage(sentences, vectors, in: 0..<5)
-        XCTAssertNotNil(p)
-        XCTAssertFalse(p!.text.hasPrefix("And"))
-    }
-
-    // MARK: Arrangement (expected values come from tools/prototype/arrange.py on the same inputs)
-
-    private func costs(_ vectors: [[Float]]) -> BookOrganizer.Matrix {
-        let sim = BookOrganizer.similarityMatrix(vectors)
-        var cost = BookOrganizer.Matrix(n: vectors.count)
-        for a in vectors.indices {
-            for b in vectors.indices where a != b {
-                let s: Float = sim[a, b]
-                cost[a, b] = 1 - s
-            }
-        }
-        return cost
-    }
-
-    func testShortestPathPutsALineBackInOrder() {
-        let angles: [Double] = [0, 50, 10, 40, 20, 30, 60]
-        let line: [[Float]] = angles.map { v($0) }
-        let path: [Int] = BookOrganizer.shortestPath(costs(line))
-        XCTAssertTrue(path == [0, 2, 4, 5, 3, 1, 6] || path == [6, 1, 3, 5, 4, 2, 0], "\(path)")
-    }
-
-    func testShortestPathMatchesBruteForceAndRespectsTheBound() {
-        var points: [[Float]] = []
-        for i in 0..<7 {
-            var point: [Float] = []
-            for d in 0..<4 {
-                let angle: Double = Double(i) * Double(d + 2) * 1.3 + Double(d)
-                point.append(Float(sin(angle)))
-            }
-            points.append(BookEngine.normalized(point))
-        }
-        let cost = costs(points)
-        var best = Float.infinity
-        func permute(_ chosen: [Int], _ left: [Int]) {
-            if left.isEmpty { best = min(best, BookOrganizer.pathCost(chosen, cost)); return }
-            for (k, x) in left.enumerated() {
-                var rest = left
-                rest.remove(at: k)
-                permute(chosen + [x], rest)
-            }
-        }
-        permute([], Array(0..<7))
-        let path = BookOrganizer.shortestPath(cost)
-        XCTAssertEqual(Set(path), Set(0..<7))
-        XCTAssertEqual(BookOrganizer.pathCost(path, cost), best, accuracy: 1e-4)   // 3.6176; the next best path is 3.84
-        XCTAssertEqual(best, 3.6176, accuracy: 1e-3)
-        XCTAssertLessThanOrEqual(BookOrganizer.lowerBound(cost), best + 1e-4)     // 3.5351
-    }
-
-    func testChapterCutsAreTheBestAllowedOnes() {
-        var vectors: [[Float]] = []
-        for i in 0..<6 { vectors.append(v(Double(i) * 3)) }
-        for i in 0..<6 { vectors.append(v(Double(i) * 3, plane: 1)) }
-        let sim = BookOrganizer.similarityMatrix(vectors)
-        let order: [Int] = Array(0..<12)
-        let everywhere: Set<Int> = Set(1..<12)
-        let firstHalf: [Int] = Array(0..<6), secondHalf: [Int] = Array(6..<12)
-        XCTAssertEqual(BookOrganizer.cutChapters(order, sim, k: 2, allowed: everywhere, lo: 4, hi: 12), [firstHalf, secondHalf])
-        // The natural cut is not allowed: the best remaining one is used.
-        let fewCuts: Set<Int> = [5, 9]
-        let shortStart: [Int] = Array(0..<5), longEnd: [Int] = Array(5..<12)
-        XCTAssertEqual(BookOrganizer.cutChapters(order, sim, k: 2, allowed: fewCuts, lo: 4, hi: 12), [shortStart, longEnd])
-        // Three chapters are impossible with one allowed cut: as many as fit.
-        let oneCut: Set<Int> = [6]
-        XCTAssertEqual(BookOrganizer.cutChapters(order, sim, k: 3, allowed: oneCut, lo: 4, hi: 12), [firstHalf, secondHalf])
-    }
-
-    func testBookKeepsThemesApartAndSpokenThoughtsTogether() {
-        var ps: [OrgPassage] = []
-        for i in 0..<4 { ps.append(OrgPassage(vector: v(Double(3 - i) * 3), day: 20260901 + i, journal: "j\(i)", seq: 0)) }
-        for i in 0..<4 { ps.append(OrgPassage(vector: v(Double(i) * 3, plane: 2), day: 20260902 + i, journal: "k\(i)", seq: 0)) }
-        // Passage 3 was said right after passage 0, in the same sitting.
-        ps[0].journal = "a"; ps[3].journal = "a"; ps[3].seq = 1
-        let chapters = BookOrganizer.organize(ps)
-        let found: Set<Set<Int>> = Set(chapters.map { Set($0) })
-        let expected: Set<Set<Int>> = [Set(0..<4), Set(4..<8)]
-        XCTAssertEqual(found, expected)
-        let order: [Int] = chapters.flatMap { $0 }
-        let first: Int = order.firstIndex(of: 0) ?? -1
-        let second: Int = order.firstIndex(of: 3) ?? -1
-        XCTAssertEqual(second, first + 1)
-        XCTAssertEqual(BookOrganizer.organize(ps), chapters)   // same passages, same book
-    }
-
-    func testGapsAreJumpsThatWereNotSpokenThrough() {
-        let angles: [Double] = [0, 2, 4, 6, 8, 88, 90, 92, 94, 96]
-        var ps: [OrgPassage] = []
-        for (i, angle) in angles.enumerated() { ps.append(OrgPassage(vector: v(angle), day: 20260901, journal: "j\(i)", seq: 0)) }
-        let all: [Int] = Array(0..<10)
-        let found = BookOrganizer.gaps([all], ps)
-        XCTAssertEqual(found.count, 1)
-        XCTAssertEqual(found.first?.before, 4)
-        XCTAssertEqual(found.first?.after, 5)
-        // The same jump inside one sitting is how the thought was spoken: not a gap.
-        ps[4].journal = "a"; ps[5].journal = "a"; ps[5].seq = 1
-        XCTAssertTrue(BookOrganizer.gaps([all], ps).isEmpty)
-    }
-
-    func testLonersWait() {
-        var vs = (0..<20).map { v(Double($0)) }
-        vs.append(v(0, plane: 3))
-        XCTAssertEqual(BookOrganizer.loners(vs), [20])
-    }
-
-    func testKeyphrasesAreDistinctive() {
-        let food = ["The food hub returns profits to shoppers.", "A zero profit food hub builds trust.", "Members volunteer on Saturdays."]
-        let mind = ["Meditation shows sensations change.", "In meditation I watch cravings.", "Breathing slowly at dawn."]
-        let travel = ["Trains across the mountains.", "A ferry to the island.", "Packing light for trips."]
-        let k = BookOrganizer.keyphrases(groups: [food, mind, travel])
-        XCTAssertEqual(k[0].first, "food hub")
-        XCTAssertEqual(k[1].first, "meditation")
-    }
-
-    func testOldBookNodesStillDecode() throws {
-        let json = #"{"id":"n1","journalID":null,"text":"t","vectorData":"","language":"en","position":1,"chapter":0,"chapterTitle":"","x":0.5,"y":0.5,"createdAt":0,"updatedAt":0,"deleted":false,"dirty":false}"#
-        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
-        let node = try d.decode(BookNode.self, from: Data(json.utf8))
-        XCTAssertEqual(node.kind, .passage)
-        XCTAssertFalse(node.polished)
+    @MainActor
+    func testEntriesSavedWithASpaceStillOpen() throws {
+        let json = #"{"id":"j1","title":"t","body":"b","spaceID":"space_1","createdAt":0,"updatedAt":0,"status":"ready","organized":true,"deleted":false,"dirty":false}"#
+        let j = try JSONDecoder().decode(Journal.self, from: Data(json.utf8))
+        XCTAssertEqual(j.body, "b")
+        XCTAssertNil(CloudSync.row(from: j, user: nil)["space_id"], "an older entry's space is left alone in the cloud")
     }
 }
 
@@ -461,41 +328,6 @@ final class ImportAndDiscoverTests: XCTestCase {
 
 final class WorksTests: XCTestCase {
     private let d0 = Date(timeIntervalSince1970: 1_000_000)
-    private var d1: Date { d0.addingTimeInterval(86_400) }
-    private var d2: Date { d0.addingTimeInterval(2 * 86_400) }
-
-    func testTokensJoinBackExactly() {
-        let s = "INT. SUPERMARKET – DAY\n\nA child  looks up. "
-        XCTAssertEqual(BlockDiff.tokens(s).joined(), s)
-    }
-
-    func testWordsKeepTheVersionThatAddedThem() {
-        let pieces = BlockDiff.attribute([
-            BlockVersion(at: d0, body: "The child looks up."),
-            BlockVersion(at: d1, body: "The small child looks up."),
-            BlockVersion(at: d2, body: "The small child looks up. No prices anywhere."),
-        ])
-        XCTAssertEqual(pieces.map(\.text).joined(), "The small child looks up. No prices anywhere.")
-        XCTAssertEqual(pieces.map(\.at), [d0, d1, d0, d2])
-        XCTAssertEqual(pieces[1].text, "small ")
-        XCTAssertEqual(pieces[3].text, "No prices anywhere.")
-    }
-
-    func testRemovedWordsDisappearAndRestStays() {
-        let pieces = BlockDiff.attribute([
-            BlockVersion(at: d0, body: "one two three four"),
-            BlockVersion(at: d1, body: "one three four five"),
-        ])
-        XCTAssertEqual(pieces, [BlockDiff.Piece(text: "one three four ", at: d0), BlockDiff.Piece(text: "five", at: d1)])
-    }
-
-    func testFreshness() {
-        let now = d0.addingTimeInterval(10 * 86_400)
-        XCTAssertEqual(Freshness.of(now.addingTimeInterval(-3600), now: now), .today)
-        XCTAssertEqual(Freshness.of(now.addingTimeInterval(-2 * 86_400), now: now), .recent)
-        XCTAssertEqual(Freshness.of(now.addingTimeInterval(-5 * 86_400), now: now), .older)
-        XCTAssertEqual(Freshness.of(now.addingTimeInterval(-5 * 86_400), now: now, since: now.addingTimeInterval(-6 * 86_400)), .today)
-    }
 
     func testBlockRowsAndUnsafeImagesAreDropped() {
         let row: [String: Any] = ["id": "b1", "work_id": "w1", "title": "Scene 1", "stage": "image", "body": "Text",
@@ -550,13 +382,8 @@ final class WorksTests: XCTestCase {
         row["cover"] = #"<svg><image href="https://example.com/a.png"/></svg>"#
         XCTAssertNil(WorksStore.work(from: row)?.cover)
 
-        let good = WorksStore.run(from: ["id": "r1", "started_at": "2026-12-20T10:00:00Z", "summary": "Made 2 blocks",
-                                         "session_url": "https://claude.ai/code/session_abc12345"])
-        XCTAssertEqual(good?.summary, "Made 2 blocks")
-        XCTAssertNotNil(good?.safeSessionURL)
-        let bad = WorksStore.run(from: ["id": "r2", "started_at": "2026-12-20T10:00:00Z",
-                                        "session_url": "https://example.com/session_abc12345"])
-        XCTAssertNil(bad?.safeSessionURL)
+        let run = WorksStore.run(from: ["id": "r1", "started_at": "2026-12-20T10:00:00Z", "finished_at": "2026-12-20T10:20:00Z"])
+        XCTAssertEqual(run?.finishedAt, CloudDates.parse("2026-12-20T10:20:00Z"))
     }
 }
 

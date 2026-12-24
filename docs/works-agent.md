@@ -160,7 +160,7 @@ A film stays private until the owner taps Publish on its block. Step 8 then puts
      scene, a chapter, an essay or an email to someone. Use a lowercase id with dashes, link it to
      the atlas idea in `page_id`, and set `kind`. Give it a `cover`: an SVG like the pictures below,
      but `viewBox="0 0 400 300"`, no words, a simple image of what the work is about. The app shows
-     it as the work's thumbnail under Projects in Spaces, grouped by the top idea of the atlas.
+     it as the work's thumbnail in the Projects tab, grouped by the top idea of the atlas.
    - **Plain thoughts:** leave them alone. Most entries need nothing.
    - **Nothing new at all** (no new entries and no reactions): take the work whose last change is
      oldest among those with no 👎 waiting, and move it one step: the next block it clearly needs
@@ -213,8 +213,7 @@ A film stays private until the owner taps Publish on its block. Step 8 then puts
    - `journals_until` and `reactions_until`: the newest `updated_at` you read;
    - `journal_ids`: the entries you considered;
    - `session_url`: this session's link, `https://claude.ai/code/<session id>` (the `get_session`
-     tool, called with no arguments, gives the id). The app shows it in the Feed so the owner can
-     open the run;
+     tool, called with no arguments, gives the id), for looking into a run later;
    - `finished_at` and a short `summary` in product terms. Example: "Movie script: 2 new scenes, 1
      storyboard frame; published scene 3."
 10. **Report** the same summary as your final message. If nothing qualified, say so and stop.

@@ -3,14 +3,16 @@ import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var store: Store
-    @EnvironmentObject private var processor: Processor
     @EnvironmentObject private var cloud: CloudSync
     @EnvironmentObject private var local: LocalServer
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("slowclaw.open-into-recording") private var openIntoRecording = false
     @State private var email = ""
     @State private var password = ""
     @State private var useEmail = false
+    @State private var useBackupKey = false
+    @State private var backupKey = ""
+    @State private var revealedKey: String?
+    @State private var confirmReveal = false
     @State private var busy = false
     @State private var message: String?
     @State private var scanning = false
@@ -22,32 +24,11 @@ struct SettingsView: View {
             Form {
                 syncSection
                 browserSection
-                Section {
-                    NavigationLink {
-                        IdentityView()
-                    } label: {
-                        LabeledContent("Nostr identity", value: NostrIdentity.npub.map { String($0.prefix(14)) + "…" } ?? "Not set up")
-                    }
-                } footer: {
-                    Text("Created on this iPhone and kept in your iCloud Keychain. It signs you in to browsers by QR code.")
+                keySection
+                if let reason = OnDeviceAI.unavailableReason {
+                    Section("Apple Intelligence") { Text(reason).font(.footnote).foregroundStyle(.orange) }
                 }
-
                 Section {
-                    Toggle("Open straight into recording", isOn: $openIntoRecording)
-                    Toggle("Organize new entries automatically", isOn: Binding(
-                        get: { processor.autoOrganize },
-                        set: { processor.autoOrganize = $0 }))
-                } header: {
-                    Text("Capture")
-                } footer: {
-                    Text(OnDeviceAI.unavailableReason ?? "Cleanup, organizing and space overviews run on this iPhone with Apple Intelligence.")
-                }
-
-                Section("On this iPhone") {
-                    LabeledContent("Journal entries", value: "\(store.visibleJournals.count)")
-                    LabeledContent("Spaces", value: "\(store.visibleSpaces.count)")
-                    LabeledContent("Book passages", value: "\(BookStore.shared.passages.count)")
-                    LabeledContent("Open to-dos", value: "\(store.items.filter { !$0.deleted && $0.kind == .todo && !$0.done }.count)")
                     ShareLink(item: exportText()) {
                         Label("Export all journals as text", systemImage: "square.and.arrow.up")
                     }
@@ -128,6 +109,19 @@ struct SettingsView: View {
                     .font(.footnote)
                     .disabled(busy || email.isEmpty)
                 }
+                DisclosureGroup("Use a backed-up key instead", isExpanded: $useBackupKey) {
+                    TextField("nsec1…", text: $backupKey)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .font(.callout.monospaced())
+                    Button("Sign in with this key") {
+                        run {
+                            try NostrIdentity.restore(backupKey)
+                            backupKey = ""; revealedKey = nil
+                            try await cloud.signInWithKey()
+                        }
+                    }
+                    .disabled(busy || backupKey.isEmpty)
+                }
                 if busy { ProgressView() }
             }
             if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
@@ -135,7 +129,7 @@ struct SettingsView: View {
             Text("Cloud sync")
         } footer: {
             Text(cloud.session == nil
-                 ? "Syncs journals, spaces, lists and your book as text, so you can use slowclaw.social. Recordings stay on this iPhone. Already have an email account? Sign in with it to keep your data."
+                 ? "Syncs your journals and to-dos as text, so you can use slowclaw.social. Recordings stay on this iPhone. Already have an email account? Sign in with it to keep your data."
                  : "Only text is synced. Recordings stay on this iPhone.")
         }
     }
@@ -189,6 +183,26 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Key
+
+    private var keySection: some View {
+        Section {
+            if let revealedKey {
+                Text(revealedKey).font(.callout.monospaced()).textSelection(.enabled)
+                Button { UIPasteboard.general.string = revealedKey } label: { Label("Copy key", systemImage: "doc.on.doc") }
+            } else {
+                Button { confirmReveal = true } label: { Label("Back up my key", systemImage: "key") }
+                    .confirmationDialog("Show your secret key?", isPresented: $confirmReveal, titleVisibility: .visible) {
+                        Button("Show") { run { revealedKey = try NostrIdentity.nsec() } }
+                    } message: {
+                        Text("Make sure nobody can see your screen.")
+                    }
+            }
+        } footer: {
+            Text("This key signs you in. It is already saved in your iCloud Keychain. For an extra copy, keep it in a password manager: anyone who has it can sign in as you.")
+        }
+    }
+
     private func run(_ action: @escaping () async throws -> Void) {
         busy = true
         message = nil
@@ -200,73 +214,7 @@ struct SettingsView: View {
 
     private func exportText() -> String {
         store.visibleJournals.filter { $0.status == .ready }.map { j in
-            let space = store.space(j.spaceID)?.name ?? "Unsorted"
-            return "# \(j.displayTitle)\n\(j.createdAt.formatted(date: .long, time: .shortened)) · \(space)\n\n\(j.body)"
+            return "# \(j.displayTitle)\n\(j.createdAt.formatted(date: .long, time: .shortened))\n\n\(j.body)"
         }.joined(separator: "\n\n---\n\n")
-    }
-}
-
-struct IdentityView: View {
-    @State private var revealed: String?
-    @State private var confirmReveal = false
-    @State private var restoring = false
-    @State private var restoreText = ""
-    @State private var message: String?
-    @State private var npub = NostrIdentity.npub
-
-    var body: some View {
-        Form {
-            Section {
-                if let npub {
-                    Text(npub).font(.callout.monospaced()).textSelection(.enabled)
-                    Button { UIPasteboard.general.string = npub } label: { Label("Copy public key", systemImage: "doc.on.doc") }
-                } else {
-                    Text("Could not read the key from the Keychain.").foregroundStyle(.orange)
-                }
-            } header: {
-                Text("Public key (npub)")
-            } footer: {
-                Text("Safe to share. It identifies you on Nostr.")
-            }
-
-            Section {
-                if let revealed {
-                    Text(revealed).font(.callout.monospaced()).textSelection(.enabled)
-                    Button { UIPasteboard.general.string = revealed } label: { Label("Copy secret key", systemImage: "doc.on.doc") }
-                } else {
-                    Button("Show secret key…") { confirmReveal = true }
-                }
-            } header: {
-                Text("Backup")
-            } footer: {
-                Text("The key is saved in your iCloud Keychain, so a new iPhone signed in to the same Apple Account gets it back. For an extra copy, keep the secret key (nsec) in a password manager. Anyone with it can act as you.")
-            }
-
-            Section {
-                if restoring {
-                    TextField("nsec1…", text: $restoreText)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .font(.callout.monospaced())
-                    Button("Use this key", role: .destructive) {
-                        do {
-                            try NostrIdentity.restore(restoreText)
-                            npub = NostrIdentity.npub
-                            UserDefaults.standard.removeObject(forKey: "slowclaw.nostr.linked-account")
-                            message = "Key restored. It will be linked to your account on the next sync."
-                            restoring = false; restoreText = ""; revealed = nil
-                        } catch { message = error.localizedDescription }
-                    }
-                } else {
-                    Button("Restore from a backup key…") { restoring = true }
-                }
-                if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            }
-        }
-        .navigationTitle("Nostr identity")
-        .confirmationDialog("Show the secret key?", isPresented: $confirmReveal, titleVisibility: .visible) {
-            Button("Show") { revealed = try? NostrIdentity.nsec() }
-        } message: {
-            Text("Make sure nobody can see your screen.")
-        }
     }
 }

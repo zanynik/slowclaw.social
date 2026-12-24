@@ -1,73 +1,43 @@
 import SwiftUI
+import UIKit
 
-/// Every open to-do across all spaces in one list — the daily "what's next" view.
+/// Every open to-do in one list: the daily "what's next" view.
 struct TodosView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var cloud: CloudSync
-    @AppStorage("slowclaw.todos.last-space") private var targetSpaceID = ""
     @State private var newText = ""
     @FocusState private var addFocused: Bool
     @State private var showDone = false
 
-    private var openBySpace: [(Space, [SpaceItem])] {
-        store.visibleSpaces.compactMap { space in
-            let open = store.items(in: space.id).filter { $0.kind == .todo && !$0.done }
-            return open.isEmpty ? nil : (space, open)
-        }
-    }
-
-    /// The space a new to-do goes into: the last one used, else the first space.
-    private var target: Space? {
-        store.space(targetSpaceID) ?? store.visibleSpaces.first
-    }
-
     var body: some View {
         NavigationStack {
             List {
-                if let target {
-                    Section {
-                        HStack {
-                            TextField("Add a to-do", text: $newText)
-                                .focused($addFocused)
-                                .submitLabel(.done)
-                                .onSubmit(add)
-                            Menu {
-                                ForEach(store.visibleSpaces) { s in
-                                    Button { targetSpaceID = s.id } label: { Label(s.name, systemImage: s.icon) }
-                                }
-                            } label: {
-                                Label(target.name, systemImage: target.icon)
-                                    .font(.caption)
-                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background(Capsule().fill(Color.accentColor.opacity(0.12)))
-                            }
-                            .accessibilityLabel("Space for new to-do: \(target.name)")
-                        }
-                    }
+                Section {
+                    TextField("Add a to-do", text: $newText)
+                        .focused($addFocused)
+                        .submitLabel(.done)
+                        .onSubmit(add)
                 }
 
-                let groups = openBySpace
+                let open = store.openTodos
                 let doneToday = store.todosDoneToday
-                if groups.isEmpty {
+                if open.isEmpty {
                     ContentUnavailableView(doneToday.isEmpty ? "Nothing to do" : "All done",
                                            systemImage: "checkmark.circle",
-                                           description: Text("To-dos you mention in a recording show up here, sorted by space."))
-                }
-                ForEach(groups, id: \.0.id) { space, todos in
+                                           description: Text("To-dos you mention in a recording show up here."))
+                } else {
                     Section {
-                        ForEach(todos) { item in ItemRow(item: item) }
+                        ForEach(open) { item in TodoRow(item: item) }
                             .onDelete { offsets in
-                                for i in offsets { store.updateItem(todos[i].id) { $0.deleted = true } }
+                                for i in offsets { store.updateItem(open[i].id) { $0.deleted = true } }
                             }
-                    } header: {
-                        Label(space.name, systemImage: space.icon)
                     }
                 }
                 if !doneToday.isEmpty {
                     // Checked something by mistake? It stays here for the day.
                     Section {
                         DisclosureGroup("Done today (\(doneToday.count))", isExpanded: $showDone) {
-                            ForEach(doneToday) { item in ItemRow(item: item) }
+                            ForEach(doneToday) { item in TodoRow(item: item) }
                         }
                     }
                 }
@@ -80,10 +50,70 @@ struct TodosView: View {
     }
 
     private func add() {
-        guard let target else { return }
-        store.addItem(spaceID: target.id, kind: .todo, text: newText)
-        targetSpaceID = target.id
+        store.addTodo(newText)
         newText = ""
         addFocused = true
+    }
+}
+
+/// One to-do: check it off, tap the text to edit it.
+struct TodoRow: View {
+    @EnvironmentObject private var store: Store
+    let item: SpaceItem
+    @State private var editing = false
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                store.updateItem(item.id) { $0.done.toggle() }
+            } label: {
+                Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(item.done ? Color.green : Color.secondary)
+                    .font(.title3)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.done ? "Mark as not done" : "Mark as done")
+            if editing {
+                TextField("", text: $text, axis: .vertical)
+                    .focused($focused)
+                    .onAppear { focused = true }
+                    .onSubmit { commit() }
+                    .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+                Button("Done") { commit() }.font(.caption)
+            } else {
+                // A single tap on the text edits it in place.
+                Text(item.text)
+                    .strikethrough(item.done)
+                    .foregroundStyle(item.done ? .secondary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { startEditing() }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Edit")
+            }
+        }
+        .contextMenu {
+            Button { startEditing() } label: { Label("Edit", systemImage: "pencil") }
+            if let jid = item.journalID, store.journal(jid) != nil {
+                Text("From: \(store.journal(jid)?.displayTitle ?? "")")
+            }
+            Button(role: .destructive) { store.updateItem(item.id) { $0.deleted = true } } label: { Label("Delete", systemImage: "trash") }
+        }
+    }
+
+    private func startEditing() {
+        text = item.text
+        editing = true
+    }
+
+    private func commit() {
+        guard editing else { return }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { store.updateItem(item.id) { $0.text = t } }
+        editing = false
     }
 }

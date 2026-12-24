@@ -4,9 +4,6 @@ import SwiftUI
 struct FeedView: View {
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var cloud: CloudSync
-    @AppStorage("slowclaw.feed.since-last-look") private var sinceLastLook = false
-    /// Captured when the feed opens, so highlights stay put while reading.
-    @State private var since: Date?
 
     var body: some View {
         NavigationStack {
@@ -21,9 +18,8 @@ struct FeedView: View {
                     ScrollView {
                         LazyVStack(spacing: 14) {
                             AgentStatus()
-                            HighlightLegend(sinceLastLook: sinceLastLook)
                             ForEach(works.feed) { b in
-                                BlockCard(block: b, since: sinceLastLook ? since : nil, inFeed: true)
+                                BlockCard(block: b, inFeed: true)
                             }
                         }
                         .padding()
@@ -31,49 +27,26 @@ struct FeedView: View {
                 }
             }
             .navigationTitle("Feed")
-            .toolbar {
-                Menu {
-                    Picker("Highlight", selection: $sinceLastLook) {
-                        Text("By age: today, last 3 days").tag(false)
-                        Text("New since I last looked").tag(true)
-                    }
-                } label: { Image(systemName: "highlighter") }
-            }
             .refreshable { await cloud.sync() }
         }
-        .onAppear { since = works.lastLooked ?? .distantPast }
         .onDisappear { works.markLooked() }
     }
 }
 
-/// When the works agent last ran, what it did, and a link to its Claude session.
+/// One line: when the works agent last ran.
 struct AgentStatus: View {
     @EnvironmentObject private var works: WorksStore
 
     var body: some View {
         if let run = works.lastRun {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Label("Agent ran \(run.startedAt.formatted(.relative(presentation: .named)))", systemImage: "gearshape.2")
-                        .font(.footnote.weight(.semibold))
-                    Spacer()
-                    if let url = run.safeSessionURL {
-                        Link(destination: url) { Label("Session", systemImage: "arrow.up.forward.app") }
-                            .font(.footnote)
-                    }
-                }
-                if !run.summary.isEmpty {
-                    Text(run.summary).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
-                }
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            Text("Updated \((run.finishedAt ?? run.startedAt).formatted(.relative(presentation: .named)))")
+                .font(.footnote).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-// MARK: - Projects (shown in Spaces)
+// MARK: - Projects (shown in the Projects tab)
 
 /// A project's or a work's thumbnail: a picture with its title under it.
 struct Thumbnail: View {
@@ -119,7 +92,7 @@ extension Work {
     }
 }
 
-/// The grid of projects at the top of Spaces. Each opens a folder of its works.
+/// The grid of projects. Each opens a folder of its works.
 struct ProjectsGrid: View {
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var atlas: AtlasStore
@@ -189,72 +162,10 @@ struct ProjectView: View {
     }
 }
 
-struct HighlightLegend: View {
-    var sinceLastLook: Bool
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if sinceLastLook {
-                swatch(.today, "New since you last looked")
-            } else {
-                swatch(.today, "Today")
-                swatch(.recent, "Last 3 days")
-            }
-            Spacer()
-        }
-        .font(.caption).foregroundStyle(.secondary)
-    }
-
-    private func swatch(_ f: Freshness, _ label: String) -> some View {
-        HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: 3).fill(f.highlight).frame(width: 14, height: 10)
-            Text(label)
-        }
-    }
-}
-
-extension Freshness {
-    var highlight: Color {
-        switch self {
-        case .today: return Color.yellow.opacity(0.45)
-        case .recent: return Color.yellow.opacity(0.18)
-        case .older: return .clear
-        }
-    }
-}
-
-/// A block's text with what arrived recently highlighted.
-struct HighlightedText: View {
-    @EnvironmentObject private var works: WorksStore
-    let block: Block
-    var since: Date?
-    var lineLimit: Int?
-
-    var body: some View {
-        Text(attributed)
-            .font(works.work(block.workID)?.kind == "script" ? .system(.callout, design: .monospaced) : .body)
-            .lineLimit(lineLimit)
-            .textSelection(.enabled)
-    }
-
-    private var attributed: AttributedString {
-        var out = AttributedString()
-        let now = Date()
-        for p in works.pieces(for: block) {
-            var part = AttributedString(p.text)
-            let f = Freshness.of(p.at, now: now, since: since)
-            if f != .older { part.backgroundColor = f.highlight }
-            out += part
-        }
-        return out
-    }
-}
-
 /// One block: its work, stage, picture, text, and what the owner can do with it.
 struct BlockCard: View {
     @EnvironmentObject private var works: WorksStore
     let block: Block
-    var since: Date?
     var inFeed = false
 
     var body: some View {
@@ -278,7 +189,10 @@ struct BlockCard: View {
                 picture
             }
             if !block.body.isEmpty {
-                HighlightedText(block: block, since: since, lineLimit: inFeed ? 10 : nil)
+                Text(block.body)
+                    .font(works.work(block.workID)?.kind == "script" ? .system(.callout, design: .monospaced) : .body)
+                    .lineLimit(inFeed ? 10 : nil)
+                    .textSelection(.enabled)
             }
             if !block.caption.isEmpty {
                 Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
@@ -444,15 +358,13 @@ struct NoteSheet: View {
     }
 }
 
-/// A whole work, block by block, with what is new highlighted.
+/// A whole work, block by block.
 struct WorkView: View {
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var atlas: AtlasStore
     @EnvironmentObject private var store: Store
     let workID: String
     var focus: String?
-    @AppStorage("slowclaw.feed.since-last-look") private var sinceLastLook = false
-    @State private var since: Date?
     @State private var versionsOf: Block?
 
     var body: some View {
@@ -472,11 +384,10 @@ struct WorkView: View {
                                 Link(destination: url) { Label("Published version", systemImage: "globe").font(.caption) }
                             }
                         }
-                        HighlightLegend(sinceLastLook: sinceLastLook)
                     }
                     ForEach(works.blocks(in: workID)) { b in
                         VStack(alignment: .leading, spacing: 6) {
-                            BlockCard(block: b, since: sinceLastLook ? since : nil)
+                            BlockCard(block: b)
                             HStack(spacing: 14) {
                                 if !b.history.isEmpty {
                                     Button { versionsOf = b } label: {
@@ -498,7 +409,6 @@ struct WorkView: View {
                 .padding()
             }
             .onAppear {
-                since = works.lastLooked ?? .distantPast
                 if let focus { DispatchQueue.main.async { proxy.scrollTo(focus, anchor: .top) } }
             }
         }

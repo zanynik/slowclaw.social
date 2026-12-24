@@ -36,7 +36,7 @@ struct Work: Codable, Identifiable, Hashable {
     var createdAt: Date
     var updatedAt: Date
     var deleted: Bool
-    /// A cover drawing (SVG) made by the agent; the work's thumbnail in Spaces.
+    /// A cover drawing (SVG) made by the agent; the work's thumbnail in Projects.
     var cover: String? = nil
 }
 
@@ -45,14 +45,6 @@ struct AgentRun: Codable, Identifiable, Hashable {
     var id: String
     var startedAt: Date
     var finishedAt: Date?
-    var summary: String
-    var sessionURL: String?
-
-    /// Only links into Claude's own sessions are opened.
-    var safeSessionURL: URL? {
-        guard let s = sessionURL, s.hasPrefix("https://claude.ai/code/session_") else { return nil }
-        return URL(string: s)
-    }
 }
 
 struct BlockVersion: Codable, Hashable {
@@ -107,88 +99,6 @@ struct BlockReaction: Codable, Identifiable, Hashable {
     var dirty: Bool
 }
 
-/// Which words of a block arrived when: walks the versions oldest first and stamps each word
-/// with the version that added it. Words that stay keep their first stamp.
-enum BlockDiff {
-    struct Piece: Equatable {
-        var text: String
-        var at: Date
-    }
-
-    nonisolated static func tokens(_ s: String) -> [String] {
-        // A word with the spaces after it, so pieces join back into the exact text.
-        var out: [String] = []
-        var current = ""
-        var inSpace = false
-        for ch in s {
-            let space = ch.isWhitespace
-            if !space && inSpace { out.append(current); current = ""; inSpace = false }
-            if space { inSpace = true }
-            current.append(ch)
-        }
-        if !current.isEmpty { out.append(current) }
-        return out
-    }
-
-    nonisolated static func attribute(_ versions: [BlockVersion]) -> [Piece] {
-        guard let first = versions.first else { return [] }
-        var words: [(String, Date)] = tokens(first.body).map { ($0, first.at) }
-        for v in versions.dropFirst() {
-            let next = tokens(v.body)
-            let old = words.map { $0.0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            let new = next.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            // Trim what is the same at both ends; edits are usually local.
-            var start = 0
-            while start < old.count, start < new.count, old[start] == new[start] { start += 1 }
-            var endOld = old.count, endNew = new.count
-            while endOld > start, endNew > start, old[endOld - 1] == new[endNew - 1] { endOld -= 1; endNew -= 1 }
-            var stamps = [Date](repeating: v.at, count: next.count)
-            for k in 0..<start { stamps[k] = words[k].1 }
-            for k in 0..<(new.count - endNew) { stamps[endNew + k] = words[endOld + k].1 }
-            let a = Array(old[start..<endOld]), b = Array(new[start..<endNew])
-            if !a.isEmpty, !b.isEmpty, a.count * b.count <= 1_000_000 {
-                for (i, j) in lcsPairs(a, b) { stamps[start + j] = words[start + i].1 }
-            }
-            words = zip(next, stamps).map { ($0, $1) }
-        }
-        var pieces: [Piece] = []
-        for (w, at) in words {
-            if let last = pieces.last, last.at == at { pieces[pieces.count - 1].text += w } else { pieces.append(Piece(text: w, at: at)) }
-        }
-        return pieces
-    }
-
-    /// Index pairs (in a, in b) of a longest common subsequence.
-    nonisolated static func lcsPairs(_ a: [String], _ b: [String]) -> [(Int, Int)] {
-        let n = a.count, m = b.count
-        var t = [[Int]](repeating: [Int](repeating: 0, count: m + 1), count: n + 1)
-        for i in stride(from: n - 1, through: 0, by: -1) {
-            for j in stride(from: m - 1, through: 0, by: -1) {
-                t[i][j] = a[i] == b[j] ? t[i + 1][j + 1] + 1 : max(t[i + 1][j], t[i][j + 1])
-            }
-        }
-        var pairs: [(Int, Int)] = []
-        var i = 0, j = 0
-        while i < n, j < m {
-            if a[i] == b[j] { pairs.append((i, j)); i += 1; j += 1 } else if t[i + 1][j] >= t[i][j + 1] { i += 1 } else { j += 1 }
-        }
-        return pairs
-    }
-}
-
-/// How fresh a piece of text is, for highlighting.
-enum Freshness: Int {
-    case today, recent, older
-
-    nonisolated static func of(_ at: Date, now: Date = Date(), since: Date? = nil) -> Freshness {
-        if let since { return at > since ? .today : .older }
-        let age = now.timeIntervalSince(at)
-        if age < 86_400 { return .today }
-        if age < 3 * 86_400 { return .recent }
-        return .older
-    }
-}
-
 @MainActor
 final class WorksStore: ObservableObject {
     static let shared = WorksStore()
@@ -197,12 +107,11 @@ final class WorksStore: ObservableObject {
     @Published private(set) var blocks: [Block] = []
     @Published private(set) var reactions: [BlockReaction] = []
     @Published private(set) var runs: [AgentRun] = []
-    /// When the owner last opened the feed: "new since I last looked".
+    /// When the owner last opened the feed, for the tab's badge.
     @Published private(set) var lastLooked: Date?
     var onLocalChange: (@MainActor () -> Void)?
     private var saveTask: Task<Void, Never>?
     private var imageCache: [String: UIImage] = [:]
-    private var pieceCache: [String: [BlockDiff.Piece]] = [:]
     @Published private var drawn: [String: UIImage] = [:]
     private var drawing: Set<String> = []
 
@@ -352,15 +261,6 @@ final class WorksStore: ObservableObject {
         if let img = await SVGRaster.render(svg) { drawn[key] = img }
     }
 
-    /// The block's words, each stamped with when it arrived.
-    func pieces(for b: Block) -> [BlockDiff.Piece] {
-        let key = b.id + "@" + CloudDates.format(b.updatedAt) + "@" + CloudDates.format(b.revisedAt)
-        if let cached = pieceCache[key] { return cached }
-        let p = BlockDiff.attribute(b.versions)
-        pieceCache[key] = p
-        return p
-    }
-
     // MARK: - Owner actions
 
     func markLooked() {
@@ -467,8 +367,7 @@ final class WorksStore: ObservableObject {
 
     nonisolated static func run(from r: [String: Any]) -> AgentRun? {
         guard let id = r["id"] as? String, let started = CloudDates.parse(r["started_at"] as? String) else { return nil }
-        return AgentRun(id: id, startedAt: started, finishedAt: CloudDates.parse(r["finished_at"] as? String),
-                        summary: r["summary"] as? String ?? "", sessionURL: r["session_url"] as? String)
+        return AgentRun(id: id, startedAt: started, finishedAt: CloudDates.parse(r["finished_at"] as? String))
     }
 
     nonisolated static func block(from r: [String: Any]) -> Block? {
@@ -531,8 +430,7 @@ final class WorksStore: ObservableObject {
 
     nonisolated static func row(from r: AgentRun) -> [String: Any] {
         ["id": r.id, "started_at": CloudDates.format(r.startedAt),
-         "finished_at": r.finishedAt.map { CloudDates.format($0) as Any } ?? NSNull(),
-         "summary": r.summary, "session_url": r.sessionURL.map { $0 as Any } ?? NSNull()]
+         "finished_at": r.finishedAt.map { CloudDates.format($0) as Any } ?? NSNull()]
     }
 }
 

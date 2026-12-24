@@ -1,4 +1,4 @@
-// SlowClaw web: read and tend your journals, spaces, lists and book.
+// SlowClaw web: read and tend your journals, to-dos and projects.
 // Plain JavaScript, no build step. Two modes, set by mode.js:
 //   cloud  (slowclaw.social): Supabase Auth + PostgREST; row-level security keeps rows private.
 //   local  (served by the iPhone over Wi-Fi): talks only to the phone; nothing goes online.
@@ -7,14 +7,7 @@ const MODE = window.SLOWCLAW_MODE === 'local' ? 'local' : 'cloud';
 const SUPABASE_URL = 'https://docmtelcjyvfyjlujibb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_w9ZdQLfwKjo56BDs24ziag_tt2_X_Z3';
 const SESSION_KEY = MODE === 'local' ? 'slowclaw.local.v1' : 'slowclaw.session.v2';
-const KINDS = [
-  { id: 'todo', label: 'To-dos', one: 'to-do' },
-  { id: 'idea', label: 'Ideas', one: 'idea' },
-  { id: 'question', label: 'Questions', one: 'question' },
-  { id: 'note', label: 'Notes', one: 'note' },
-];
-
-const state = { session: null, journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, loading: false, error: null, query: '' };
+const state = { session: null, journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, loading: false, error: null, query: '' };
 const app = document.getElementById('app');
 
 // ---------- tiny DOM helper (text is always set via textContent) ----------
@@ -117,7 +110,7 @@ function signOut() {
   players.clear();
   if (MODE === 'local' && state.session) phone('POST', 'api/signout').catch(() => {});
   saveSession(null);
-  Object.assign(state, { journals: [], spaces: [], items: [], book: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, error: null, query: '' });
+  Object.assign(state, { journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, error: null, query: '' });
   render();
 }
 
@@ -142,7 +135,7 @@ async function loadAll() {
       const d = await phone('GET', 'api/data');
       state.atlas = { domains: d.atlas_domains || [], pages: d.atlas_pages || [], snippets: d.atlas_snippets || [] };
       state.works = { works: d.works || [], blocks: d.blocks || [], reactions: d.block_reactions || [], runs: d.works_agent_runs || [] };
-      Object.assign(state, { journals: d.journals, spaces: d.spaces, items: d.space_items, book: d.book_nodes, discover: { finds: d.finds || [], reactions: d.find_reactions || [], runs: d.discover_runs || [] } });
+      Object.assign(state, { journals: d.journals, items: d.space_items, discover: { finds: d.finds || [], reactions: d.find_reactions || [], runs: d.discover_runs || [] } });
     } else {
       if (!state.session.email) {
         const res = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + (await token()) } });
@@ -151,13 +144,13 @@ async function loadAll() {
       }
       // The atlas tables are newer: an account without them still loads everything else.
       const optional = table => fetchAll(table).catch(() => []);
-      const [journals, spaces, items, book, domains, pages, snippets, works, blocks, reactions, runs, finds, findReacts, findRuns] = await Promise.all([fetchAll('journals'), fetchAll('spaces'),
-        fetchAll('space_items'), fetchAll('book_nodes'), optional('atlas_domains'), optional('atlas_pages'), optional('atlas_snippets'),
+      const [journals, items, domains, pages, snippets, works, blocks, reactions, runs, finds, findReacts, findRuns] = await Promise.all([fetchAll('journals'),
+        fetchAll('space_items'), optional('atlas_domains'), optional('atlas_pages'), optional('atlas_snippets'),
         optional('works'), optional('blocks'), optional('block_reactions'),
-        rest('GET', 'works_agent_runs?select=id,started_at,finished_at,summary,session_url&order=started_at.desc&limit=10').catch(() => []),
+        rest('GET', 'works_agent_runs?select=id,started_at,finished_at&order=started_at.desc&limit=10').catch(() => []),
         optional('finds'), optional('find_reactions'),
         rest('GET', 'discover_runs?select=id,started_at,summary,searches&order=started_at.desc&limit=5').catch(() => [])]);
-      Object.assign(state, { journals, spaces, items, book, atlas: { domains, pages, snippets }, works: { works, blocks, reactions, runs }, discover: { finds, reactions: findReacts, runs: findRuns } });
+      Object.assign(state, { journals, items, atlas: { domains, pages, snippets }, works: { works, blocks, reactions, runs }, discover: { finds, reactions: findReacts, runs: findRuns } });
     }
   } catch (e) {
     state.error = e.message;
@@ -210,13 +203,13 @@ function route() {
 const go = hash => { location.hash = hash; };
 window.addEventListener('hashchange', () => {
   document.querySelector('.side')?.classList.remove('open');
-  if (!['feed', 'work'].includes(route().view)) feedSince = null;
   render();
 });
 
 // ---------- helpers ----------
-const spaceById = id => state.spaces.find(s => s.id === id);
-const sortedSpaces = () => [...state.spaces].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+// Only to-dos are shown; the table also holds lines of other kinds from earlier versions.
+const todos = () => state.items.filter(i => i.kind === 'todo');
+const openTodos = () => todos().filter(i => !i.done).sort((a, b) => b.created_at.localeCompare(a.created_at));
 const words = text => (text.trim().match(/\S+/g) || []).length;
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
 const journalTitle = j => (j.title || '').trim() || (j.body || '').split('\n')[0].slice(0, 60) || 'Untitled';
@@ -229,12 +222,11 @@ function dayLabel(iso) {
 }
 
 // ---------- views ----------
-const TITLES = { feed: 'Feed', projects: 'Projects', journals: 'Journal', todos: 'To-dos', book: 'Book', atlas: 'Idea atlas', discover: 'Discover', unsorted: 'Unsorted', new: 'New entry' };
+const TITLES = { feed: 'Feed', projects: 'Projects', journals: 'Journal', todos: 'To-dos', atlas: 'Idea atlas', discover: 'Discover', new: 'New entry' };
 function pageTitle() {
   const r = route();
   if (!state.session) return 'SlowClaw';
-  const name = r.view === 'space' ? spaceById(r.id)?.name
-    : r.view === 'journal' ? (j => j && journalTitle(j))(state.journals.find(j => j.id === r.id))
+  const name = r.view === 'journal' ? (j => j && journalTitle(j))(state.journals.find(j => j.id === r.id))
     : r.view === 'idea' ? atlasPage(r.id)?.title
     : r.view === 'work' ? workByID(r.id)?.title
     : r.view === 'project' ? (atlasPage(r.id)?.title || 'Other works')
@@ -378,7 +370,7 @@ function authView(mode = 'signin', message = '') {
   setTimeout(() => cloudQR(box, note), 0);
   return h('div', { class: 'auth' },
     h('h1', {}, 'SlowClaw'),
-    h('p', { class: 'muted' }, 'Your journals, sorted into spaces with to-dos, ideas, questions and a living book.'),
+    h('p', { class: 'muted' }, 'Your journals, the to-dos in them, and what they grow into.'),
     h('div', { class: 'card' },
       h('h2', {}, 'Sign in with your iPhone'),
       h('p', { class: 'small muted' }, 'In SlowClaw on your iPhone: Settings → Scan a browser\'s sign-in code. No password needed.'),
@@ -414,37 +406,27 @@ function shell() {
   const r = route();
   if (r.view === 'set-password') return setPasswordView();
   const side = h('aside', { class: 'side' });
-  const openTodos = id => state.items.filter(i => i.space_id === id && i.kind === 'todo' && !i.done).length;
   const navItem = (label, hash, count, active) =>
     h('li', {}, h('button', { class: active ? 'active' : '', onclick: () => go(hash) }, h('span', {}, label), count ? h('span', { class: 'count' }, count) : null));
-  const unsorted = state.journals.filter(j => !spaceById(j.space_id));
   side.append(
     h('div', { class: 'brand' }, 'SlowClaw', h('button', { class: 'icon', title: 'Refresh', 'aria-label': 'Refresh', onclick: loadAll }, '↻')),
     h('ul', { class: 'nav' },
       feedBlocks().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
-      navItem('All journals', '#/journals', state.journals.length, r.view === 'journals'),
-      navItem('To-dos', '#/todos', state.items.filter(i => i.kind === 'todo' && !i.done && spaceById(i.space_id)).length, r.view === 'todos'),
-      navItem('Book', '#/book', state.book.filter(isPassage).length, r.view === 'book'),
-      state.atlas.pages.length ? navItem('Idea atlas', '#/atlas', state.atlas.pages.length, r.view === 'atlas' || r.view === 'idea') : null,
-      state.discover.finds.length ? navItem('Discover', '#/discover', visibleFinds().filter(f => !findHas(f.id, 'opened')).length || '', r.view === 'discover') : null,
-      navItem('Unsorted', '#/unsorted', unsorted.length, r.view === 'unsorted')),
-    h('div', { class: 'nav-title' }, 'Spaces'),
-    h('ul', { class: 'nav' },
+      navItem('Journal', '#/journals', state.journals.length, r.view === 'journals'),
+      navItem('To-dos', '#/todos', openTodos().length, r.view === 'todos'),
       state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', r.view === 'projects' || r.view === 'project') : null,
-      sortedSpaces().map(s => navItem(s.name, '#/space/' + encodeURIComponent(s.id), openTodos(s.id) || '', r.view === 'space' && r.id === s.id)),
-      h('li', {}, h('button', { class: 'muted', onclick: addSpace }, '+ New space'))),
+      state.atlas.pages.length ? navItem('Idea atlas', '#/atlas', state.atlas.pages.length, r.view === 'atlas' || r.view === 'idea') : null,
+      state.discover.finds.length ? navItem('Discover', '#/discover', visibleFinds().filter(f => !findHas(f.id, 'opened')).length || '', r.view === 'discover') : null),
     h('div', { class: 'side-foot' },
       MODE === 'local' ? h('span', {}, 'Local view · nothing goes online') : null,
       h('span', {}, /@phone\.slowclaw\.invalid$/.test(state.session.email || '') ? 'Signed in with your iPhone' : state.session.email),
       h('button', { class: 'link', onclick: signOut }, 'Sign out')));
 
   let content;
-  if (state.loading && !state.journals.length && !state.spaces.length) content = h('p', { class: 'muted' }, 'Loading…');
-  else if (r.view === 'space') content = spaceView(r.id);
+  if (state.loading && !state.journals.length) content = h('p', { class: 'muted' }, 'Loading…');
   else if (r.view === 'journal') content = journalView(r.id);
   else if (r.view === 'new') content = journalView(null);
   else if (r.view === 'todos') content = todosView();
-  else if (r.view === 'book') content = bookView(r.id);
   else if (r.view === 'atlas') content = atlasView();
   else if (r.view === 'idea') content = ideaView(r.id);
   else if (r.view === 'feed') content = feedView();
@@ -452,8 +434,7 @@ function shell() {
   else if (r.view === 'projects') content = projectsView();
   else if (r.view === 'project') content = projectView(r.id);
   else if (r.view === 'discover') content = discoverView();
-  else if (r.view === 'unsorted') content = journalsView('Unsorted', unsorted, 'Journals the phone has not filed yet. Open one to choose a space.');
-  else content = journalsView('Journal', state.journals);
+  else content = journalsView();
 
   const backdrop = h('div', { class: 'backdrop', onclick: () => side.classList.remove('open') });
   const main = h('main', {},
@@ -463,13 +444,13 @@ function shell() {
   return h('div', { class: 'shell' }, side, backdrop, main);
 }
 
-function journalsView(title, journals, hint) {
+function journalsView() {
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Search  ( / )', 'aria-label': 'Search journals', value: state.query || '' });
   const list = h('div');
   const draw = () => {
     const q = (state.query || '').toLowerCase();
-    const shown = [...journals]
-      .filter(j => !q || (j.title + ' ' + j.body + ' ' + (spaceById(j.space_id)?.name || '')).toLowerCase().includes(q))
+    const shown = [...state.journals]
+      .filter(j => !q || (j.title + ' ' + j.body).toLowerCase().includes(q))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
     let lastDay = '';
     const nodes = [];
@@ -484,25 +465,20 @@ function journalsView(title, journals, hint) {
   search.addEventListener('input', () => { state.query = search.value; draw(); });
   draw();
   return h('div', {},
-    h('h1', {}, title),
-    hint ? h('p', { class: 'muted' }, hint) : null,
+    h('h1', {}, 'Journal'),
     h('div', { class: 'toolbar' }, search, h('button', { onclick: newJournal }, '+ New entry')),
     list);
 }
 
-// `withDay` is for lists that are not grouped under day headings.
-function journalRow(j, withDay = false) {
-  const space = spaceById(j.space_id);
+function journalRow(j) {
   return h('li', {}, h('button', { onclick: () => go('#/journal/' + encodeURIComponent(j.id)) },
     h('span', { class: 'title' }, journalTitle(j)),
     j.body ? h('span', { class: 'snippet' }, j.body) : null,
     h('span', { class: 'small muted' },
-      withDay ? dayLabel(j.created_at) + ', ' : '',
-      new Date(j.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), ' ',
-      space && !withDay ? h('span', { class: 'chip' }, space.name) : null)));
+      new Date(j.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))));
 }
 
-// One line of a list: tick it (to-dos), click the text to edit it, or remove it.
+// One to-do: tick it, click the text to edit it, or remove it.
 function itemRow(item) {
   const text = h('span', { class: 'text', tabindex: '0', role: 'button', title: 'Click to edit' }, item.text);
   const edit = () => {
@@ -526,7 +502,7 @@ function itemRow(item) {
     ? { done: 'Done', undo: () => save('space_items', { ...state.items.find(i => i.id === item.id) || item, done: false }) } : {});
   const remove = () => save('space_items', { ...item, deleted: true }, { done: 'Removed', undo: () => save('space_items', { ...item, deleted: false }) });
   return h('li', { class: item.done ? 'done' : '' },
-    item.kind === 'todo' ? h('input', { type: 'checkbox', checked: item.done, 'aria-label': 'Done: ' + item.text, onchange: e => toggle(e.target.checked) }) : null,
+    h('input', { type: 'checkbox', checked: item.done, 'aria-label': 'Done: ' + item.text, onchange: e => toggle(e.target.checked) }),
     text,
     item.journal_id && state.journals.some(j => j.id === item.journal_id)
       ? h('button', { class: 'icon', title: 'Open the entry this came from', 'aria-label': 'Open the entry this came from', onclick: () => go('#/journal/' + encodeURIComponent(item.journal_id)) }, '↗')
@@ -534,53 +510,12 @@ function itemRow(item) {
     h('button', { class: 'icon', title: 'Remove', 'aria-label': 'Remove: ' + item.text, onclick: remove }, '×'));
 }
 
-// The text box that adds to a list. `key` lets render() give it the cursor back.
-function addBox(key, placeholder, make) {
-  const input = h('input', { type: 'text', placeholder, 'data-add': key, 'aria-label': placeholder });
-  const add = () => {
-    const text = input.value.trim();
-    if (!text) return input.focus();
-    input.value = '';
-    save('space_items', { id: uid('item'), journal_id: null, text, done: false, created_at: new Date().toISOString(), deleted: false, ...make() });
-  };
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
-  return { input, button: h('button', { onclick: add }, 'Add') };
-}
-
-function spaceView(id) {
-  const space = spaceById(id);
-  if (!space) return h('p', { class: 'muted' }, 'This space no longer exists.');
-  const items = state.items.filter(i => i.space_id === id);
-  const journals = state.journals.filter(j => j.space_id === id);
-  return h('div', {},
-    h('h1', {}, space.name),
-    h('div', { class: 'toolbar small' },
-      h('button', { onclick: () => renameSpace(space) }, 'Rename'),
-      h('button', { onclick: () => deleteSpace(space) }, 'Delete space')),
-    space.summary ? h('div', { class: 'card' }, h('h2', {}, 'Overview'), h('div', { class: 'summary' }, space.summary)) : null,
-    KINDS.map(k => itemsCard(space, k, items.filter(i => i.kind === k.id))),
-    h('div', { class: 'card' },
-      h('h2', {}, `Journal entries (${journals.length})`),
-      journals.length ? h('ul', { class: 'journals' }, journals.map(j => journalRow(j, true))) : h('p', { class: 'muted small' }, 'No entries yet.')));
-}
-
-function itemsCard(space, kind, items) {
-  const open = items.filter(i => !i.done).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const done = items.filter(i => i.done);
-  const add = addBox(kind.id + ':' + space.id, `Add ${kind.one}…`, () => ({ space_id: space.id, kind: kind.id }));
-  return h('div', { class: 'card' },
-    h('h2', {}, kind.label, done.length && kind.id === 'todo' ? h('span', { class: 'small muted' }, `${done.length} done`) : null),
-    open.length ? h('ul', { class: 'items' }, open.map(itemRow)) : h('p', { class: 'muted small' }, `No ${kind.label.toLowerCase()} yet.`),
-    kind.id === 'todo' && done.length ? h('details', {}, h('summary', { class: 'small muted' }, 'Show done'), h('ul', { class: 'items' }, done.map(itemRow))) : null,
-    h('div', { class: 'add-row' }, add.input, add.button));
-}
-
 function journalView(id) {
   // id === null is a new entry that is only stored once it has some text.
   let j = id === null ? null : state.journals.find(x => x.id === id);
   if (id !== null && !j) return h('p', { class: 'muted' }, 'This entry was not found.');
   const isNew = !j;
-  if (isNew) j = { id: uid('journal'), title: '', body: '', space_id: null, created_at: new Date().toISOString(), deleted: false };
+  if (isNew) j = { id: uid('journal'), title: '', body: '', created_at: new Date().toISOString(), deleted: false };
   let stored = !isNew;
   const title = h('input', { class: 'title-input', type: 'text', value: j.title, placeholder: 'Title', 'aria-label': 'Title' });
   const body = h('textarea', { value: j.body, placeholder: isNew ? 'Write…' : null, 'aria-label': 'Entry text' });
@@ -592,12 +527,8 @@ function journalView(id) {
     count.textContent = n ? ` · ${n} ${n === 1 ? 'word' : 'words'}` : '';
   };
   setTimeout(fit, 0);
-  const select = h('select', {},
-    h('option', { value: '' }, 'Unsorted'),
-    sortedSpaces().map(s => h('option', { value: s.id }, s.name)));
-  select.value = j.space_id || '';
-  const current = () => ({ ...j, title: title.value.trim(), body: body.value, space_id: select.value || null });
-  const dirty = () => { const c = current(); return c.title !== j.title || c.body !== j.body || c.space_id !== (j.space_id || null); };
+  const current = () => ({ ...j, title: title.value.trim(), body: body.value });
+  const dirty = () => { const c = current(); return c.title !== j.title || c.body !== j.body; };
 
   // Autosave quietly a moment after typing stops, and when leaving the page. Saves run one
   // after another, so a blur and a page change at the same moment cannot store the entry twice.
@@ -621,25 +552,23 @@ function journalView(id) {
   const later = () => { clearTimeout(timer); timer = setTimeout(persist, 1200); };
   title.addEventListener('input', later);
   body.addEventListener('input', () => { later(); fit(); });
-  select.addEventListener('change', () => persist());
   title.addEventListener('blur', () => persist());
   body.addEventListener('blur', () => persist());
   window.addEventListener('hashchange', () => { left = true; persist(); }, { once: true });
 
-  const fromThis = isNew ? [] : state.items.filter(i => i.journal_id === id);
+  const fromThis = isNew ? [] : todos().filter(i => i.journal_id === id);
   // As soon as the page is drawn, so that no key pressed right away is lost.
   if (isNew) queueMicrotask(() => body.focus());
   return h('div', { class: 'editor' },
     h('button', { class: 'link', onclick: () => history.back() }, '← Back'),
     title,
     h('div', { class: 'small muted' }, new Date(j.created_at).toLocaleString([], { dateStyle: 'full', timeStyle: 'short' }), count, ' · saves automatically'),
-    h('label', { class: 'small muted' }, 'Space', select),
     body,
     h('div', { class: 'toolbar' },
       h('button', { class: 'primary', onclick: () => go('#/') }, 'Done'),
       isNew ? null : h('button', { onclick: () => { if (confirm('Delete this entry?')) { closed = true; clearTimeout(timer); save('journals', { ...j, deleted: true, title: '', body: '' }); go('#/'); } } }, 'Delete')),
-    fromThis.length ? h('div', { class: 'card' }, h('h2', {}, 'From this entry'),
-      h('ul', { class: 'items' }, fromThis.map(i => h('li', {}, h('span', { class: 'chip' }, KINDS.find(k => k.id === i.kind)?.one || i.kind), h('span', { class: 'text' }, i.text))))) : null,
+    fromThis.length ? h('div', { class: 'card' }, h('h2', {}, 'To-dos'),
+      h('ul', { class: 'items' }, fromThis.map(i => h('li', {}, h('span', { class: 'text' }, i.text))))) : null,
     ideasFor(isNew ? null : id));
 }
 
@@ -653,73 +582,23 @@ function ideasFor(journalID) {
 }
 
 function todosView() {
-  const spaces = sortedSpaces();
-  if (!spaces.length) return h('div', {}, h('h1', {}, 'To-dos'), h('p', { class: 'muted' }, 'Create a space first.'));
-  let last = '';
-  try { last = localStorage.getItem('slowclaw.todos.space') || ''; } catch {}
-  const select = h('select', { 'aria-label': 'Space for the new to-do' }, spaces.map(s => h('option', { value: s.id }, s.name)));
-  select.value = spaceById(last) ? last : spaces[0].id;
-  select.addEventListener('change', () => { try { localStorage.setItem('slowclaw.todos.space', select.value); } catch {} });
-  const add = addBox('todo', 'Add a to-do…', () => ({ space_id: select.value, kind: 'todo' }));
-  const groups = spaces.map(s => [s, state.items.filter(i => i.space_id === s.id && i.kind === 'todo' && !i.done)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))]).filter(([, list]) => list.length);
+  const input = h('input', { type: 'text', placeholder: 'Add a to-do…', 'data-add': 'todo', 'aria-label': 'Add a to-do' });
+  const add = () => {
+    const text = input.value.trim();
+    if (!text) return input.focus();
+    input.value = '';
+    // space_id is a leftover of the journal spaces; the column still has to be filled.
+    save('space_items', { id: uid('item'), space_id: '', journal_id: null, kind: 'todo', text, done: false, created_at: new Date().toISOString(), deleted: false });
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+  const open = openTodos();
+  const done = todos().filter(i => i.done).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   return h('div', {},
     h('h1', {}, 'To-dos'),
-    h('div', { class: 'add-row' }, add.input, select, add.button),
-    groups.length
-      ? groups.map(([s, list]) => h('div', { class: 'card' },
-          h('h2', {}, h('button', { class: 'link', onclick: () => go('#/space/' + encodeURIComponent(s.id)) }, s.name)),
-          h('ul', { class: 'items' }, list.map(itemRow))))
-      : h('p', { class: 'muted empty' }, 'Nothing to do. To-dos from your recordings show up here.'));
-}
-
-// ---------- book ----------
-const PALETTE = ['#2563eb', '#ea580c', '#16a34a', '#db2777', '#9333ea', '#0d9488', '#dc2626', '#4f46e5', '#a16207', '#059669'];
-const chapterColor = n => PALETTE[Math.abs(n) % PALETTE.length];
-
-const isPassage = n => (n.kind || 'passage') === 'passage';
-
-function bookChapters() {
-  const all = [...state.book].filter(n => !n.deleted).sort((a, b) => a.position - b.position);
-  const path = all.filter(isPassage);
-  const chapters = [];
-  for (const n of all) {
-    const last = chapters[chapters.length - 1];
-    if (last && last.id === n.chapter) last.nodes.push(n);
-    else chapters.push({ id: n.chapter, title: n.chapter_title, nodes: [n] });
-  }
-  return { path, chapters };
-}
-
-function bookView() {
-  const { path, chapters } = bookChapters();
-  if (!path.length) return h('div', {}, h('h1', {}, 'Book'),
-    h('p', { class: 'muted empty' }, 'Your book grows on your iPhone as you journal: the passages worth keeping, arranged so that each one leads to the next.'));
-  const jump = id => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  const journal = id => state.journals.find(j => j.id === id);
-  return h('div', { class: 'book' },
-    h('h1', {}, 'Book'),
-    h('p', { class: 'muted small' }, `${path.length} passages in ${chapters.length} chapters, arranged on your iPhone so that each passage leads to the next.`),
-    h('div', { class: 'card' }, h('h2', {}, 'Contents'),
-      h('ol', { class: 'toc' }, chapters.map(c => h('li', {},
-        h('button', { class: 'link', onclick: () => jump('c-' + c.id) },
-          h('span', { class: 'dot', style: 'background:' + chapterColor(c.id) }), c.title || 'Chapter ' + (c.id + 1)),
-        h('span', { class: 'muted small' }, ' · ' + c.nodes.filter(isPassage).length))))),
-    chapters.map(c => h('section', { class: 'chapter', id: 'c-' + c.id },
-      h('div', { class: 'muted small caps' }, 'Chapter ' + (c.id + 1)),
-      h('h2', {}, c.title || 'Untitled'),
-      c.nodes.map((n, i) => {
-        // A gap marker from the iPhone: the book jumps here. Never shown as the author's words.
-        if (!isPassage(n)) return h('p', { class: 'book-line ' + n.kind }, n.text);
-        // Passages said in one sitting read as one stretch: the source is named once, after the last.
-        const next = c.nodes[i + 1];
-        const endsRun = !next || !isPassage(next) || next.journal_id !== n.journal_id;
-        const j = endsRun && n.journal_id && journal(n.journal_id);
-        return h('div', { class: 'passage' + (endsRun ? '' : ' run'), id: 'p-' + n.id },
-          h('p', {}, n.text),
-          j ? h('button', { class: 'link small', onclick: () => go('#/journal/' + encodeURIComponent(j.id)) },
-            'From “' + journalTitle(j) + '”, ' + dayLabel(j.created_at)) : null);
-      }))));
+    h('div', { class: 'add-row' }, input, h('button', { onclick: add }, 'Add')),
+    open.length ? h('div', { class: 'card' }, h('ul', { class: 'items' }, open.map(itemRow)))
+      : h('p', { class: 'muted empty' }, 'Nothing to do. To-dos from your recordings show up here.'),
+    done.length ? h('details', {}, h('summary', { class: 'small muted' }, `Done (${done.length})`), h('ul', { class: 'items' }, done.map(itemRow))) : null);
 }
 
 // ---------- idea atlas: ideas, and the journal moments that moved them (made on the iPhone) ----------
@@ -783,7 +662,6 @@ function ideaView(id) {
 
 // ---------- feed: the finished blocks your journaling produced (written by the works agent) ----------
 const LOOKED_KEY = 'slowclaw.feed.looked';
-const SINCE_KEY = 'slowclaw.feed.since-last-look';
 const workByID = id => state.works.works.find(w => w.id === id && !w.deleted);
 const changedAt = b => (b.revised_at > b.updated_at ? b.revised_at : b.updated_at) || b.updated_at;
 const feedBlocks = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id)).sort((a, b) => changedAt(b).localeCompare(changedAt(a)));
@@ -803,55 +681,10 @@ const safeClip = s => typeof s === 'string' && /^[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,
 const safeHttps = s => typeof s === 'string' && /^https:\/\//i.test(s) ? s : null;
 const lastLook = () => localStorage.getItem(LOOKED_KEY) || '';
 const newSinceLook = () => { const l = lastLook(); return feedBlocks().filter(b => !l || changedAt(b) > l).length; };
-let feedSince = null; // captured when the feed opens, so highlights stay put while reading
 
-// Which words of a block arrived when; mirrors BlockDiff in ios-app/SlowClawApp/Works/Works.swift.
-const tokensOf = s => s.match(/\S+\s*|^\s+/g) || [];
-function lcsPairs(a, b) {
-  const n = a.length, m = b.length, t = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
-  const pairs = []; let i = 0, j = 0;
-  while (i < n && j < m) { if (a[i] === b[j]) { pairs.push([i, j]); i++; j++; } else if (t[i + 1][j] >= t[i][j + 1]) i++; else j++; }
-  return pairs;
-}
-function attribute(versions) {
-  if (!versions.length) return [];
-  let words = tokensOf(versions[0].body).map(w => [w, versions[0].at]);
-  for (const v of versions.slice(1)) {
-    const next = tokensOf(v.body), old = words.map(w => w[0].trim()), neu = next.map(w => w.trim());
-    let start = 0; while (start < old.length && start < neu.length && old[start] === neu[start]) start++;
-    let eo = old.length, en = neu.length; while (eo > start && en > start && old[eo - 1] === neu[en - 1]) { eo--; en--; }
-    const stamps = next.map(() => v.at);
-    for (let k = 0; k < start; k++) stamps[k] = words[k][1];
-    for (let k = 0; k < neu.length - en; k++) stamps[en + k] = words[eo + k][1];
-    const a = old.slice(start, eo), b = neu.slice(start, en);
-    if (a.length && b.length && a.length * b.length <= 1e6) for (const [i, j] of lcsPairs(a, b)) stamps[start + j] = words[start + i][1];
-    words = next.map((w, k) => [w, stamps[k]]);
-  }
-  const pieces = [];
-  for (const [w, at] of words) { const last = pieces[pieces.length - 1]; if (last && last.at === at) last.text += w; else pieces.push({ text: w, at }); }
-  return pieces;
-}
 const versionsOf = b => [...(Array.isArray(b.history) ? b.history : []).filter(v => v && typeof v.body === 'string' && v.at), { at: b.revised_at || b.created_at, body: b.body || '' }];
-function freshness(at, since) {
-  if (since != null) return at > since ? 'today' : '';
-  const age = Date.now() - new Date(at).getTime();
-  return age < 864e5 ? 'today' : age < 3 * 864e5 ? 'recent' : '';
-}
-const sinceMode = () => localStorage.getItem(SINCE_KEY) === '1';
 function blockText(b) {
-  const since = sinceMode() ? (feedSince ?? lastLook()) : null;
-  const script = workByID(b.work_id)?.kind === 'script';
-  return h('div', { class: 'block-text' + (script ? ' script' : '') }, attribute(versionsOf(b)).map(p => {
-    const f = freshness(p.at, since);
-    return f ? h('mark', { class: f, title: 'Added ' + dayLabel(p.at) }, p.text) : p.text;
-  }));
-}
-function legend() {
-  return h('p', { class: 'legend small muted' },
-    sinceMode() ? [h('mark', { class: 'today' }, 'new since you last looked')] : [h('mark', { class: 'today' }, 'today'), ' ', h('mark', { class: 'recent' }, 'last 3 days')],
-    ' · ', h('button', { class: 'link', onclick: () => { localStorage.setItem(SINCE_KEY, sinceMode() ? '0' : '1'); render(); } },
-      sinceMode() ? 'Highlight by age' : 'Highlight what is new since I last looked'));
+  return h('div', { class: 'block-text' + (workByID(b.work_id)?.kind === 'script' ? ' script' : '') }, b.body);
 }
 async function react(b, kind, note = '') {
   if (MODE === 'local') { flash('React on your iPhone, or on slowclaw.social.'); return; }
@@ -960,12 +793,12 @@ function blockCard(b, inFeed) {
     reactionBar(b));
 }
 function feedView() {
-  if (feedSince == null) { feedSince = lastLook(); localStorage.setItem(LOOKED_KEY, new Date().toISOString()); }
+  localStorage.setItem(LOOKED_KEY, new Date().toISOString());
   const list = feedBlocks();
   return h('div', { class: 'feed' },
     h('h1', {}, 'Feed'),
     agentStatus(),
-    list.length ? [legend(), ...list.map(b => blockCard(b, true))]
+    list.length ? list.map(b => blockCard(b, true))
       : h('p', { class: 'muted' }, 'Nothing made yet. Keep journaling: when an entry turns into something real, like a scene, a passage or a picture, it appears here.'));
 }
 function workView(id) {
@@ -980,19 +813,15 @@ function workView(id) {
     w.summary ? h('p', { class: 'muted' }, w.summary) : null,
     h('p', { class: 'small' }, idea ? h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, idea.title) : null,
       pub ? [' · ', h('a', { href: pub, target: '_blank', rel: 'noopener noreferrer' }, 'Published version')] : null),
-    legend(),
     workBlocks(id).map(b => blockCard(b, false)));
 }
 
-// When the works agent last ran, what it did, and a link to its Claude session.
+// One line: when the works agent last ran.
 function agentStatus() {
   const run = [...(state.works.runs || [])].sort((a, b) => (b.started_at || '').localeCompare(a.started_at || ''))[0];
   if (!run) return null;
-  const url = typeof run.session_url === 'string' && /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9]+$/.test(run.session_url) ? run.session_url : null;
-  return h('div', { class: 'agent-run small' },
-    h('strong', {}, 'Agent ran ' + dayLabel(run.started_at).toLowerCase() + ' at ' + new Date(run.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
-    url ? [' · ', h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open session')] : null,
-    run.summary ? h('p', { class: 'muted' }, run.summary) : null);
+  const at = run.finished_at || run.started_at;
+  return h('p', { class: 'updated small muted' }, 'Updated ' + dayLabel(at).replace(/^(Today|Yesterday)$/, m => m.toLowerCase()) + ' at ' + new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 }
 
 // ---------- projects: every work as a thumbnail, grouped by the top idea it belongs to ----------
@@ -1123,27 +952,6 @@ function discoverView() {
 // ---------- actions ----------
 function newJournal() {
   go('#/new');
-}
-
-async function addSpace() {
-  const name = prompt('Name of the new space');
-  if (!name || !name.trim()) return;
-  const now = new Date().toISOString();
-  const order = Math.max(0, ...state.spaces.map(s => s.sort_order)) + 1;
-  await save('spaces', { id: uid('space'), name: name.trim(), icon: 'tray', summary: '', sort_order: order, created_at: now, deleted: false });
-}
-
-async function renameSpace(space) {
-  const name = prompt('Rename space', space.name);
-  if (name && name.trim()) await save('spaces', { ...space, name: name.trim() });
-}
-
-async function deleteSpace(space) {
-  if (!confirm(`Delete “${space.name}”? Its journals become unsorted and its lists are removed.`)) return;
-  await save('spaces', { ...space, deleted: true });
-  for (const j of state.journals.filter(j => j.space_id === space.id)) await save('journals', { ...j, space_id: null });
-  for (const i of state.items.filter(i => i.space_id === space.id)) await save('space_items', { ...i, deleted: true });
-  go('#/');
 }
 
 // ---------- keyboard ----------

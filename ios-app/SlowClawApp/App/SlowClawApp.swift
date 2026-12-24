@@ -7,7 +7,6 @@ struct SlowClawApp: App {
     @StateObject private var processor = Processor.shared
     @StateObject private var cloud = CloudSync.shared
     @StateObject private var recorder = AudioRecorder()
-    @StateObject private var book = BookStore.shared
     @StateObject private var atlas = AtlasStore.shared
     @StateObject private var works = WorksStore.shared
     @StateObject private var discover = DiscoverStore.shared
@@ -21,14 +20,13 @@ struct SlowClawApp: App {
                 .environmentObject(processor)
                 .environmentObject(cloud)
                 .environmentObject(recorder)
-                .environmentObject(book)
                 .environmentObject(atlas)
                 .environmentObject(works)
                 .environmentObject(discover)
                 .environmentObject(local)
                 .task {
                     LegacyImport.runIfNeeded(store: store)
-                    book.onLocalChange = { CloudSync.shared.schedulePush() }
+                    Store.removeOldBook()
                     atlas.onLocalChange = { CloudSync.shared.schedulePush() }
                     works.onLocalChange = { CloudSync.shared.schedulePush() }
                     discover.onLocalChange = { CloudSync.shared.schedulePush() }
@@ -47,7 +45,6 @@ struct SlowClawApp: App {
                 Task { await cloud.sync() }
             case .background:
                 store.saveNow()
-                book.saveNow()
                 atlas.saveNow()
                 works.saveNow()
                 discover.saveNow()
@@ -60,7 +57,7 @@ struct SlowClawApp: App {
     }
 }
 
-enum AppTab: Hashable { case journal, feed, spaces, discover }
+enum AppTab: Hashable { case journal, feed, projects, discover }
 
 struct RootView: View {
     @EnvironmentObject private var store: Store
@@ -68,7 +65,6 @@ struct RootView: View {
     @EnvironmentObject private var works: WorksStore
     @State private var tab: AppTab = .journal
     @State private var showRecorder = false
-    @AppStorage("slowclaw.open-into-recording") private var openIntoRecording = false
     @State private var didAutoOpen = false
     @ObservedObject private var recordRequest = RecordRequest.shared
 
@@ -81,9 +77,9 @@ struct RootView: View {
                 .tabItem { Label("Feed", systemImage: "sparkles.rectangle.stack") }
                 .badge(tab == .feed ? 0 : works.newSinceLastLook)
                 .tag(AppTab.feed)
-            SpacesView()
-                .tabItem { Label("Spaces", systemImage: "square.grid.2x2") }
-                .tag(AppTab.spaces)
+            ProjectsView()
+                .tabItem { Label("Projects", systemImage: "square.grid.2x2") }
+                .tag(AppTab.projects)
             DiscoverView()
                 .tabItem { Label("Discover", systemImage: "sparkle.magnifyingglass") }
                 .tag(AppTab.discover)
@@ -98,7 +94,7 @@ struct RootView: View {
             if AudioImport.importFiles([url]) + AudioImport.importInbox() > 0 { tab = .journal }
         }
         .onAppear {
-            if (openIntoRecording || recordRequest.pending) && !didAutoOpen {
+            if recordRequest.pending && !didAutoOpen {
                 didAutoOpen = true
                 recordRequest.pending = false
                 showRecorder = true

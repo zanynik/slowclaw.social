@@ -3,7 +3,7 @@ import Accelerate
 
 /// all-MiniLM-L6-v2 sentence embeddings, on the phone (Apache-2.0 weights bundled in Model/).
 ///
-/// The same model, step for step, as the Python prototype the book was tuned
+/// The same model, step for step, as the Python prototype the atlas was tuned
 /// with (`minilm.py`), so what was measured there is what the phone computes. A unit test
 /// checks the vectors against golden values exported from that prototype.
 final class MiniLM: @unchecked Sendable {
@@ -242,4 +242,16 @@ final class MiniLM: @unchecked Sendable {
 
 private extension Double {
     var f: Float { Float(self) }
+}
+
+/// On-device text vectors, computed off the main thread.
+enum Embedder {
+    static var isAvailable: Bool { MiniLM.shared != nil }
+
+    static func vectors(for texts: [String]) async -> [[Float]]? {
+        await Task.detached(priority: .utility) { () -> [[Float]]? in
+            guard let m = MiniLM.shared else { return nil }
+            return texts.map { m.embed($0) }
+        }.value
+    }
 }
