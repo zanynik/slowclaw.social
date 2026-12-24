@@ -178,15 +178,18 @@ Videos are not published to zanynik.com yet: publishing a block still means its 
    and `reactions_until` where it was, so the next run tries again, and say so in the summary.
    1. Read `data/works/<work id>.json`, or start one:
       `{"id", "title", "kind", "summary", "blocks": []}`.
-   2. Add or replace the block there: `id`, `position`, `title`, `body`, `caption` and `image`
-      (a file name such as `<block id>.png`). Render the block's `svg` to that PNG with the
-      preinstalled Playwright and Chromium: a 960×540 page, then a screenshot. Save it as
-      `works/<work id>/<block id>.png`.
-   3. Run `python3 build.py`, then commit on `main` with a plain message ("Publish: <work title>,
+   2. Add or replace the block there: `id`, `position`, `title`, `body`, `caption`, `published`
+      (today's date, `YYYY-MM-DD`; keep the old one when replacing) and `image` (a file name such as
+      `<block id>.png`). The home and Writing pages sort by that date. For a new work, also set
+      `topic` on the work to one of the topics the Writing page already uses, if one fits. Render
+      the block's `svg` to that PNG with the preinstalled Playwright and Chromium: a 960×540 page,
+      then a screenshot. Save it as `works/<work id>/<block id>.png`.
+   3. Run `python3 build.py`, which also makes the piece's own page and puts it on the home page. Add
+      every changed and new file, then commit on `main` with a plain message ("Publish: <work title>,
       <block title>") and push.
    4. Then set the block's `done_at = now()` and `done_url` to
-      `https://zanynik.com/works/<work id>.html#<block id>`, and the work's `published_url` to that
-      page.
+      `https://zanynik.com/works/<work id>/<block id>.html`, and the work's `published_url` to
+      `https://zanynik.com/works/<work id>.html`.
 9. **Record the run.** Insert a row into `works_agent_runs`:
    - `id`: `run_<UTC timestamp>`;
    - `journals_until` and `reactions_until`: the newest `updated_at` you read;
