@@ -129,8 +129,12 @@ Videos are not published to zanynik.com yet: publishing a block still means its 
 
 ## Steps
 
-1. **Find the owner.** The owner's account is the user id that owns the most rows in
-   `public.journals`. Use it in every query.
+1. **Find the owner.** The owner's account is the one this agent has always worked for:
+   `select distinct user_id from public.works_agent_runs;`
+   Only this agent writes that table; app users cannot. The query must return exactly one id. Use it
+   in every query. If it returns none or more than one, stop: read no journals, write nothing, and say
+   so in the report. Never choose an account by how much it has written, because other people can have
+   accounts too.
 2. **Where the last run stopped.** Take `max(journals_until)` and `max(reactions_until)` from
    `works_agent_runs`. If there is no earlier run, look back 7 days.
 3. **Read what is new.**
