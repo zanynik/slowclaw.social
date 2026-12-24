@@ -168,8 +168,10 @@ Videos are not published to zanynik.com yet: publishing a block still means its 
 7. **Bring something to Discover:** follow `docs/discovery-agent.md`. It has its own limits, separate
    from the blocks. Do it even when there is nothing new for the Feed, and before the video, so a
    long film never crowds it out. Then make at most one video, as described under Videos.
-8. **Publish what the owner approved**, in `zanynik/zanynik.com` (attach it with the `add_repo`
-   tool, push access, if this session does not have it):
+8. **Publish what the owner approved**, in `zanynik/zanynik.com`. The scheduled task lists that
+   repository, so it is already cloned: use that clone. If it is missing, attach it with the
+   `add_repo` tool, push access, when that tool exists. If the push is refused, leave `done_at` null
+   and `reactions_until` where it was, so the next run tries again, and say so in the summary.
    1. Read `data/works/<work id>.json`, or start one:
       `{"id", "title", "kind", "summary", "blocks": []}`.
    2. Add or replace the block there: `id`, `position`, `title`, `body`, `caption` and `image`
