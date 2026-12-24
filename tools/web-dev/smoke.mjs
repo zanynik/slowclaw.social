@@ -19,9 +19,10 @@ const check = (name, ok) => { console.log(ok ? 'ok  ' : 'FAIL', name); if (!ok) 
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  const items = () => page.locator('.items li');
+  const items = () => page.locator('.card .items li');
   const nav = name => page.click(`.nav button:has-text("${name}")`);
 
   await page.goto(`http://localhost:${port}/`);
@@ -30,8 +31,8 @@ try {
   check('page title follows the view', (await page.title()) === 'Journal · SlowClaw');
 
   await page.keyboard.press('/');
-  await page.keyboard.type('health');
-  check('"/" searches, space names match', (await page.locator('.journals .title').count()) === 1);
+  await page.keyboard.type('morning walk');
+  check('"/" searches', (await page.locator('.journals .title').count()) === 1);
   await page.fill('input.search', '');
 
   await nav('To-dos');
@@ -42,9 +43,9 @@ try {
 
   const before = await items().count();
   await items().filter({ hasText: 'Finish the draft' }).locator('input[type=checkbox]').check();
-  await page.waitForFunction(n => document.querySelectorAll('.items li').length === n - 1, before);
+  await page.waitForFunction(n => document.querySelectorAll('.card .items li').length === n - 1, before);
   await page.click('#status button:has-text("Undo")');
-  await page.waitForFunction(n => document.querySelectorAll('.items li').length === n, before);
+  await page.waitForFunction(n => document.querySelectorAll('.card .items li').length === n, before);
   check('checking a to-do can be undone', true);
 
   await page.locator('.items li span.text', { hasText: 'Buy a rain jacket' }).click();
@@ -60,11 +61,11 @@ try {
   await page.waitForSelector('text=First new');
   check('removing a line can be undone', true);
 
-  await nav('Work');
-  await page.waitForSelector('h1:has-text("Work")');
-  check('entries in a space show their day', /Today,/.test(await page.locator('.card .journals li').first().innerText()));
+  check('to-dos are one list; older ideas and questions are not shown', (await page.locator('.card .items li').filter({ hasText: /loved page|host the first/ }).count()) === 0);
+  check('the menu has no book or spaces', (await page.locator('.nav button').allInnerTexts()).map(t => t.replace(/\s*\d*$/, '')).join('|') === 'Feed|Journal|To-dos|Projects|Idea atlas|Discover');
 
-  await page.click('.card .journals li button');
+  await nav('Journal');
+  await page.click('.journals button:has-text("Planning the week")');
   await page.locator('.editor textarea').press('End');
   await page.keyboard.type(' More.');
   await page.waitForSelector('#status:has-text("Saved")');
@@ -81,7 +82,7 @@ try {
   check('new entry survives a fast Done', (await page.locator('.journals .title:has-text("Quick entry")').count()) === 1
     && (await page.evaluate(() => location.hash)) === '#/');
 
-  for (const [name, selector] of [['Book', '.passage'], ['Discover', '.find']]) {
+  for (const [name, selector] of [['Discover', '.find']]) {
     await nav(name);
     await page.waitForSelector(selector);
     check(name + ' page', true);
@@ -96,8 +97,8 @@ try {
   await nav('Feed');
   await page.waitForSelector('.feed .block.card');
   check('feed shows the latest block first', /first evening/.test(await page.locator('.feed .block.card h2').first().innerText()));
-  check('what was added today is highlighted', (await page.locator('.feed mark.today:has-text("Nobody wants to read first")').count()) === 1
-    && (await page.locator('.feed mark:has-text("Four chairs")').count()) === 0);
+  check('a block shows its whole text, plain', /Four chairs.*Nobody wants to read first/s.test(await page.locator('.feed .block-text').first().innerText())
+    && (await page.locator('.feed mark').count()) === 0);
   check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 1
     && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 1);
   check('an unsafe published link is not shown', (await page.locator('.reactions a[href^="javascript"]').count()) === 0);
@@ -108,9 +109,9 @@ try {
   check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');
 
   await nav('Feed');
-  await page.waitForSelector('.agent-run');
-  check('the feed shows the agent\'s last run with a link to its session', /scene 1 from the newest journal/.test(await page.locator('.agent-run').innerText())
-    && (await page.locator('.agent-run a[href="https://claude.ai/code/session_example123"]').count()) === 1);
+  await page.waitForSelector('.updated');
+  check('the feed says when it was last updated, in one line', /^Updated today at /.test(await page.locator('.updated').innerText())
+    && (await page.locator('.agent-run').count()) === 0);
 
   await nav('Projects');
   await page.waitForSelector('.thumbs .thumb');
@@ -135,10 +136,6 @@ try {
   await page.waitForSelector('.editor textarea');
   check('a step opens its entry, which shows its ideas', (await page.locator('.card h2:has-text("Ideas · Progress")').count()) === 1);
   await page.click('text=Done');
-
-  await nav('Book');
-  await page.waitForSelector('.chapter .passage');
-  check('book marks a gap, between passages', (await page.locator('.chapter .book-line.bridge + .passage').count()) === 1);
 
   await page.setViewportSize({ width: 390, height: 780 });
   await page.click('.menu-btn');

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where a journal is in the capture pipeline. Only `.ready` journals are
-/// organized or synced.
+/// read for to-dos or synced.
 enum JournalStatus: String, Codable {
     case transcribing   // audio saved, transcript still being produced
     case cleaning       // transcript ready, cleanup in progress
@@ -18,10 +18,10 @@ struct Journal: Codable, Identifiable, Hashable {
     var audioPath: String?
     /// Later recordings that continued this entry (also phone-only).
     var moreAudio: [String]?
-    var spaceID: String?
     var createdAt: Date
     var updatedAt: Date
     var status: JournalStatus
+    /// Read once for a title and to-dos.
     var organized: Bool
     var deleted: Bool
     /// True when this record has local changes the cloud has not seen yet.
@@ -40,51 +40,15 @@ struct Journal: Codable, Identifiable, Hashable {
     }
 }
 
-struct Space: Codable, Identifiable, Hashable {
-    var id: String
-    var name: String
-    /// SF Symbol name.
-    var icon: String
-    /// On-device generated overview of what is going on in this space.
-    var summary: String
-    var sortOrder: Int
-    var createdAt: Date
-    var updatedAt: Date
-    var deleted: Bool
-    var dirty: Bool
-}
-
-enum ItemKind: String, Codable, CaseIterable, Identifiable {
+enum ItemKind: String, Codable {
     case todo, idea, question, note
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .todo: return "To-dos"
-        case .idea: return "Ideas"
-        case .question: return "Questions"
-        case .note: return "Notes"
-        }
-    }
-    var singular: String {
-        switch self {
-        case .todo: return "To-do"
-        case .idea: return "Idea"
-        case .question: return "Question"
-        case .note: return "Note"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .todo: return "checkmark.circle"
-        case .idea: return "lightbulb"
-        case .question: return "questionmark.bubble"
-        case .note: return "note.text"
-        }
-    }
 }
 
+/// A line in the `space_items` table. Only to-dos are shown; the ideas, questions and notes that
+/// earlier versions collected keep syncing, so that deleting an entry still removes them.
 struct SpaceItem: Codable, Identifiable, Hashable {
     var id: String
+    /// The journal space it was filed in before 0.11; empty for newer ones.
     var spaceID: String
     var journalID: String?
     var kind: ItemKind
@@ -94,41 +58,6 @@ struct SpaceItem: Codable, Identifiable, Hashable {
     var updatedAt: Date
     var deleted: Bool
     var dirty: Bool
-}
-
-enum SpaceIcons {
-    static let all = ["briefcase", "house", "heart", "lightbulb", "book", "person.2",
-                      "figure.run", "leaf", "airplane", "dollarsign.circle", "music.note",
-                      "hammer", "graduationcap", "sparkles", "tray"]
-
-    /// A reasonable symbol for a space name the organizer invented.
-    static func guess(for name: String) -> String {
-        let n = name.lowercased()
-        let table: [(String, String)] = [
-            ("work", "briefcase"), ("job", "briefcase"), ("career", "briefcase"),
-            ("family", "person.2"), ("friend", "person.2"), ("relation", "person.2"), ("kid", "person.2"),
-            ("home", "house"), ("house", "house"),
-            ("health", "heart"), ("fitness", "figure.run"), ("sport", "figure.run"),
-            ("idea", "lightbulb"), ("project", "hammer"), ("build", "hammer"),
-            ("learn", "graduationcap"), ("study", "graduationcap"), ("read", "book"),
-            ("money", "dollarsign.circle"), ("finance", "dollarsign.circle"),
-            ("travel", "airplane"), ("music", "music.note"), ("nature", "leaf"),
-            ("reflect", "sparkles"), ("self", "sparkles"), ("mind", "sparkles"),
-        ]
-        return table.first { n.contains($0.0) }?.1 ?? "tray"
-    }
-}
-
-/// Starter spaces created on first launch. The user can rename or delete them.
-enum DefaultSpaces {
-    static let all: [(String, String)] = [
-        ("Work", "briefcase"),
-        ("Family & Home", "house"),
-        ("Health", "heart"),
-        ("Ideas & Projects", "lightbulb"),
-        ("Learning", "graduationcap"),
-        ("Reflections", "sparkles"),
-    ]
 }
 
 extension Date {

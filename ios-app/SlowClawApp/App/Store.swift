@@ -1,13 +1,12 @@
 import Foundation
 
-/// The phone's source of truth: journals, spaces, and space items in one small
+/// The phone's source of truth: journals and to-dos in one small
 /// JSON file. Every mutation marks the record dirty so CloudSync can push it.
 @MainActor
 final class Store: ObservableObject {
     static let shared = Store()
 
     @Published private(set) var journals: [Journal] = []
-    @Published private(set) var spaces: [Space] = []
     @Published private(set) var items: [SpaceItem] = []
     @Published var loadError: String?
     /// Set when store.json exists but could not be decoded. Saving stays off for the
@@ -22,7 +21,6 @@ final class Store: ObservableObject {
     private struct Snapshot: Codable {
         var version: Int
         var journals: [Journal]
-        var spaces: [Space]
         var items: [SpaceItem]
     }
 
@@ -50,13 +48,11 @@ final class Store: ObservableObject {
     private func load() {
         let url = Self.fileURL
         guard FileManager.default.fileExists(atPath: url.path) else {
-            seedDefaultSpaces()
             return
         }
         do {
             let snap = try Self.decoder.decode(Snapshot.self, from: Data(contentsOf: url))
             journals = snap.journals
-            spaces = snap.spaces
             items = snap.items
         } catch {
             // Never overwrite a file we could not read.
@@ -68,13 +64,9 @@ final class Store: ObservableObject {
         }
     }
 
-    private func seedDefaultSpaces() {
-        let now = Date()
-        spaces = DefaultSpaces.all.enumerated().map { index, pair in
-            Space(id: newID("space"), name: pair.0, icon: pair.1, summary: "", sortOrder: index,
-                  createdAt: now, updatedAt: now, deleted: false, dirty: true)
-        }
-        scheduleSave()
+    /// The automatic book was removed in 0.11; its file on this phone goes too.
+    static func removeOldBook() {
+        try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent().appendingPathComponent("book.json"))
     }
 
     func scheduleSave() {
@@ -88,7 +80,7 @@ final class Store: ObservableObject {
 
     func saveNow() {
         guard !readOnly else { return }
-        let snap = Snapshot(version: 1, journals: journals, spaces: spaces, items: items)
+        let snap = Snapshot(version: 1, journals: journals, items: items)
         do {
             let url = Self.fileURL
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -110,44 +102,20 @@ final class Store: ObservableObject {
         journals.filter { !$0.deleted }.sorted { $0.createdAt > $1.createdAt }
     }
 
-    var visibleSpaces: [Space] {
-        spaces.filter { !$0.deleted }.sorted {
-            $0.sortOrder == $1.sortOrder ? $0.name < $1.name : $0.sortOrder < $1.sortOrder
-        }
-    }
-
     func journal(_ id: String) -> Journal? { journals.first { $0.id == id } }
-    func space(_ id: String?) -> Space? {
-        guard let id else { return nil }
-        return spaces.first { $0.id == id && !$0.deleted }
-    }
 
-    func journals(in spaceID: String) -> [Journal] {
-        visibleJournals.filter { $0.spaceID == spaceID }
-    }
-
-    func items(in spaceID: String) -> [SpaceItem] {
-        items.filter { $0.spaceID == spaceID && !$0.deleted }
-            .sorted { $0.createdAt > $1.createdAt }
-    }
-
-    func items(fromJournal journalID: String) -> [SpaceItem] {
-        items.filter { $0.journalID == journalID && !$0.deleted }
+    var openTodos: [SpaceItem] {
+        items.filter { $0.kind == .todo && !$0.done && !$0.deleted }.sorted { $0.createdAt > $1.createdAt }
     }
 
     /// To-dos checked off today, so a slip of the thumb can be undone.
     var todosDoneToday: [SpaceItem] {
-        items.filter { $0.kind == .todo && $0.done && !$0.deleted && space($0.spaceID) != nil
-            && Calendar.current.isDateInToday($0.updatedAt) }
+        items.filter { $0.kind == .todo && $0.done && !$0.deleted && Calendar.current.isDateInToday($0.updatedAt) }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
-    func openTodoCount(_ spaceID: String) -> Int {
-        items.filter { $0.spaceID == spaceID && !$0.deleted && $0.kind == .todo && !$0.done }.count
-    }
-
-    var unsortedJournals: [Journal] {
-        visibleJournals.filter { $0.status == .ready && space($0.spaceID) == nil }
+    func todos(fromJournal journalID: String) -> [SpaceItem] {
+        items.filter { $0.kind == .todo && $0.journalID == journalID && !$0.deleted }
     }
 
     // MARK: - Journals
@@ -157,7 +125,7 @@ final class Store: ObservableObject {
                     status: JournalStatus = .ready, createdAt: Date = Date(), id: String? = nil) -> Journal {
         let now = Date()
         let j = Journal(id: id ?? newID("journal"), title: title, body: body, transcript: transcript,
-                        audioPath: audioPath, moreAudio: nil, spaceID: nil, createdAt: createdAt, updatedAt: now,
+                        audioPath: audioPath, moreAudio: nil, createdAt: createdAt, updatedAt: now,
                         status: status, organized: false, deleted: false, dirty: true)
         journals.append(j)
         changed()
@@ -175,13 +143,6 @@ final class Store: ObservableObject {
         changed()
     }
 
-    /// Files a journal under a space (nil = unsorted). Items taken from it follow.
-    func moveJournal(_ id: String, toSpace spaceID: String?) {
-        updateJournal(id) { $0.spaceID = spaceID; $0.organized = true }
-        guard let spaceID else { return }
-        for item in items(fromJournal: id) { updateItem(item.id) { $0.spaceID = spaceID } }
-    }
-
     func deleteJournal(_ id: String) {
         updateJournal(id) { $0.deleted = true; $0.body = ""; $0.title = ""; $0.transcript = nil }
         // Items that came from this journal go too.
@@ -191,7 +152,6 @@ final class Store: ObservableObject {
         if let path = journal(id)?.audioPath, let url = AudioRecorder.absoluteURL(forMediaRelativePath: path) {
             try? FileManager.default.removeItem(at: url)
         }
-        BookStore.shared.journalDeleted(id)
         AtlasStore.shared.journalDeleted(id)
     }
 
@@ -205,69 +165,18 @@ final class Store: ObservableObject {
         return fresh.count
     }
 
-    // MARK: - Spaces
+    // MARK: - To-dos
 
     @discardableResult
-    func addSpace(name: String, icon: String? = nil) -> Space {
-        let now = Date()
-        let s = Space(id: newID("space"), name: name, icon: icon ?? SpaceIcons.guess(for: name), summary: "",
-                      sortOrder: (spaces.map(\.sortOrder).max() ?? 0) + 1,
-                      createdAt: now, updatedAt: now, deleted: false, dirty: true)
-        spaces.append(s)
-        changed()
-        return s
-    }
-
-    func updateSpace(_ id: String, _ mutate: (inout Space) -> Void) {
-        guard let i = spaces.firstIndex(where: { $0.id == id }) else { return }
-        var s = spaces[i]
-        mutate(&s)
-        guard s != spaces[i] else { return }
-        s.updatedAt = Date()
-        s.dirty = true
-        spaces[i] = s
-        changed()
-    }
-
-    /// Deleting a space keeps its journals (they become unsorted) and removes its items.
-    func deleteSpace(_ id: String) {
-        updateSpace(id) { $0.deleted = true }
-        for j in journals where j.spaceID == id {
-            updateJournal(j.id) { $0.spaceID = nil; $0.organized = false }
-        }
-        for item in items where item.spaceID == id && !item.deleted {
-            updateItem(item.id) { $0.deleted = true }
-        }
-    }
-
-    func moveSpace(from source: IndexSet, to destination: Int) {
-        var ordered = visibleSpaces
-        ordered.move(fromOffsets: source, toOffset: destination)
-        for (index, s) in ordered.enumerated() where s.sortOrder != index {
-            updateSpace(s.id) { $0.sortOrder = index }
-        }
-    }
-
-    /// Finds a space by name (case-insensitive) or creates it.
-    func spaceNamed(_ name: String) -> Space {
-        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let found = visibleSpaces.first(where: { $0.name.caseInsensitiveCompare(clean) == .orderedSame }) {
-            return found
-        }
-        return addSpace(name: clean.isEmpty ? "Reflections" : String(clean.prefix(40)))
-    }
-
-    // MARK: - Items
-
-    @discardableResult
-    func addItem(spaceID: String, kind: ItemKind, text: String, journalID: String? = nil) -> SpaceItem? {
+    func addTodo(_ text: String, journalID: String? = nil) -> SpaceItem? {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
-        // Avoid duplicate items when a journal is organized twice.
-        if items.contains(where: { $0.spaceID == spaceID && !$0.deleted && $0.kind == kind
-            && $0.text.caseInsensitiveCompare(clean) == .orderedSame }) { return nil }
+        // Reading an entry twice adds nothing: neither a to-do still open, nor one from that same
+        // entry that was already checked off or removed.
+        if items.contains(where: { $0.kind == .todo && $0.text.caseInsensitiveCompare(clean) == .orderedSame
+            && ((!$0.done && !$0.deleted) || (journalID != nil && $0.journalID == journalID)) }) { return nil }
         let now = Date()
-        let item = SpaceItem(id: newID("item"), spaceID: spaceID, journalID: journalID, kind: kind,
+        let item = SpaceItem(id: newID("item"), spaceID: "", journalID: journalID, kind: .todo,
                              text: String(clean.prefix(500)), done: false, createdAt: now, updatedAt: now,
                              deleted: false, dirty: true)
         items.append(item)
@@ -286,22 +195,14 @@ final class Store: ObservableObject {
         changed()
     }
 
-    func clearDone(in spaceID: String) {
-        for item in items where item.spaceID == spaceID && item.kind == .todo && item.done && !item.deleted {
-            updateItem(item.id) { $0.deleted = true }
-        }
-    }
-
     // MARK: - Sync support
 
     var dirtyJournals: [Journal] { journals.filter { $0.dirty && $0.status == .ready } }
-    var dirtySpaces: [Space] { spaces.filter(\.dirty) }
     var dirtyItems: [SpaceItem] { items.filter(\.dirty) }
 
     /// Clears dirty flags only for records that did not change while the push was in flight.
-    func markPushed(journals pushedJ: [Journal], spaces pushedS: [Space], items pushedI: [SpaceItem]) {
+    func markPushed(journals pushedJ: [Journal], items pushedI: [SpaceItem]) {
         for p in pushedJ { if let i = journals.firstIndex(where: { $0.id == p.id }), journals[i].updatedAt == p.updatedAt { journals[i].dirty = false } }
-        for p in pushedS { if let i = spaces.firstIndex(where: { $0.id == p.id }), spaces[i].updatedAt == p.updatedAt { spaces[i].dirty = false } }
         for p in pushedI { if let i = items.firstIndex(where: { $0.id == p.id }), items[i].updatedAt == p.updatedAt { items[i].dirty = false } }
         scheduleSave()
     }
@@ -309,7 +210,6 @@ final class Store: ObservableObject {
     /// Marks everything dirty, e.g. after signing in to a new account.
     func markAllDirty() {
         for i in journals.indices { journals[i].dirty = true }
-        for i in spaces.indices { spaces[i].dirty = true }
         for i in items.indices { items[i].dirty = true }
         scheduleSave()
     }
@@ -320,29 +220,11 @@ final class Store: ObservableObject {
             let local = journals[i]
             guard r.updatedAt > local.updatedAt else { return }
             var merged = local
-            merged.title = r.title; merged.body = r.body; merged.spaceID = r.spaceID
+            merged.title = r.title; merged.body = r.body
             merged.deleted = r.deleted; merged.updatedAt = r.updatedAt; merged.dirty = false
-            if r.spaceID != nil { merged.organized = true }
             journals[i] = merged
         } else {
             journals.append(r)
-        }
-        scheduleSave()
-    }
-
-    func applyRemote(space r: Space) {
-        if let i = spaces.firstIndex(where: { $0.id == r.id }) {
-            guard r.updatedAt > spaces[i].updatedAt else { return }
-            spaces[i] = r
-        } else {
-            // A cloud space with the same name as an untouched local default replaces it.
-            if let dup = spaces.firstIndex(where: { !$0.deleted && $0.name.caseInsensitiveCompare(r.name) == .orderedSame && $0.id != r.id }) {
-                let oldID = spaces[dup].id
-                spaces.remove(at: dup)
-                for i in journals.indices where journals[i].spaceID == oldID { journals[i].spaceID = r.id; journals[i].dirty = true; journals[i].updatedAt = Date() }
-                for i in items.indices where items[i].spaceID == oldID { items[i].spaceID = r.id; items[i].dirty = true; items[i].updatedAt = Date() }
-            }
-            spaces.append(r)
         }
         scheduleSave()
     }

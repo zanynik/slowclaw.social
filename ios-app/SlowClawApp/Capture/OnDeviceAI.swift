@@ -6,29 +6,11 @@ import FoundationModels
 // falls back to simple rules so capture never blocks.
 
 @Generable
-enum OrganizedKind {
-    case todo
-    case idea
-    case question
-    case note
-}
-
-@Generable
-struct OrganizedItem {
-    @Guide(description: "todo = a concrete action the author intends to do; idea = an idea, plan or possibility; question = an open question the author is wondering about; note = an insight, decision or fact worth remembering")
-    var kind: OrganizedKind
-    @Guide(description: "The item, short (under 15 words), written in the same language as the journal")
-    var text: String
-}
-
-@Generable
 struct OrganizedJournal {
     @Guide(description: "A short, specific title for the journal entry, 2 to 6 words")
     var title: String
-    @Guide(description: "The broad life area this entry belongs to. Must be exactly one of the existing space names when any fits")
-    var space: String
-    @Guide(description: "Up to 6 useful items from the entry. Use an empty list when nothing stands out")
-    var items: [OrganizedItem]
+    @Guide(description: "Up to 6 concrete actions the author says they will do or need to do, each under 15 words, in the same language as the journal. Not wishes, opinions or ideas. Use an empty list when there are none")
+    var todos: [String]
 }
 
 enum OnDeviceAI {
@@ -43,8 +25,8 @@ enum OnDeviceAI {
         case .unavailable(let reason):
             switch reason {
             case .deviceNotEligible: return "This iPhone does not support Apple Intelligence. Basic cleanup is used instead."
-            case .appleIntelligenceNotEnabled: return "Turn on Apple Intelligence in Settings for smarter cleanup and organizing."
-            case .modelNotReady: return "Apple Intelligence is still downloading. Organizing will improve once it is ready."
+            case .appleIntelligenceNotEnabled: return "Turn on Apple Intelligence in Settings for smarter cleanup, titles and to-dos."
+            case .modelNotReady: return "Apple Intelligence is still downloading. Titles and to-dos will improve once it is ready."
             @unknown default: return "Apple Intelligence is unavailable right now."
             }
         }
@@ -113,82 +95,34 @@ enum OnDeviceAI {
         return result
     }
 
-    // MARK: - Organizing
+    // MARK: - Title and to-dos
 
     struct Organized {
         var title: String
-        var space: String?
-        var items: [(ItemKind, String)]
+        var todos: [String]
     }
 
-    static func organize(title: String, body: String, spaceNames: [String], includeTodos: Bool) async -> Organized {
+    static func organize(title: String, body: String) async -> Organized {
         let text = String(body.prefix(5000))
         if isAvailable, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             do {
                 let session = LanguageModelSession(instructions: """
-                You organize personal journal entries. Pick the single best space for the entry from \
-                the existing spaces. Only if none of them fits at all, propose a new broad space name \
-                of one or two words (like "Travel" or "Money"). Then pull out a few genuinely useful \
-                items: concrete to-dos, ideas, open questions and notes. Keep items short and in the \
-                author's words. Do not invent anything that is not in the entry.
+                You read personal journal entries. Give the entry a title and list the to-dos the \
+                author mentions, short and in the author's words. Do not invent anything that is \
+                not in the entry.
                 """)
                 let prompt = """
-                Existing spaces: \(spaceNames.joined(separator: ", "))
-
                 Journal title: \(title.isEmpty ? "(none)" : title)
                 Journal:
                 \(text)
                 """
                 let r = try await session.respond(to: prompt, generating: OrganizedJournal.self).content
-                var items: [(ItemKind, String)] = []
-                for item in r.items.prefix(6) {
-                    let kind: ItemKind
-                    switch item.kind {
-                    case .todo: kind = .todo
-                    case .idea: kind = .idea
-                    case .question: kind = .question
-                    case .note: kind = .note
-                    }
-                    if kind == .todo && !includeTodos { continue }
-                    items.append((kind, item.text))
-                }
-                return Organized(title: r.title, space: r.space, items: items)
+                return Organized(title: r.title, todos: Array(r.todos.prefix(6)))
             } catch {
                 // Fall through to rules, e.g. when a guardrail declines personal content.
             }
         }
-        let todos = includeTodos ? BasicCleanup.todoSentences(in: body) : []
-        return Organized(title: "", space: nil, items: todos.map { (.todo, $0) })
-    }
-
-    // MARK: - Space summary
-
-    static func summarize(spaceName: String, journals: [Journal], openTodos: [String]) async -> String? {
-        guard isAvailable, !journals.isEmpty else { return nil }
-        var context = ""
-        for j in journals.prefix(12) {
-            let piece = "\(j.createdAt.dayLabel): \(j.displayTitle). \(String(j.body.prefix(500)))\n"
-            if context.count + piece.count > 6000 { break }
-            context += piece
-        }
-        do {
-            let session = LanguageModelSession(instructions: """
-            You write a short, warm, practical overview for someone reading their own journal. \
-            Write in second person ("you"). In 3 to 5 sentences: what has been on their mind lately \
-            in this area, any recurring themes, and one gentle suggestion for a next step. \
-            No headings, no lists, no invented facts.
-            """)
-            let prompt = """
-            Area: \(spaceName)
-            Open to-dos: \(openTodos.prefix(10).joined(separator: "; "))
-            Recent journal entries (newest first):
-            \(context)
-            """
-            let out = try await session.respond(to: prompt).content.trimmingCharacters(in: .whitespacesAndNewlines)
-            return out.isEmpty ? nil : out
-        } catch {
-            return nil
-        }
+        return Organized(title: "", todos: BasicCleanup.todoSentences(in: body))
     }
 }
 
@@ -215,18 +149,16 @@ enum BasicCleanup {
         return text
     }
 
+    /// Sentences that plainly state a to-do. Only at the start of a sentence: in free speech
+    /// "I want to" and a "have to" in passing are rarely one.
     static func todoSentences(in text: String) -> [String] {
-        let cues = ["i need to ", "i have to ", "i should ", "i must ", "remember to ", "todo ", "to do: ", "i want to "]
+        let cue = #"^(?:(?:so|and|also|but|okay|ok|yeah|well|then)[, ]+)*(?:i (?:still |also |really )?(?:need to|have to|must)|(?:please )?remember to|don['’]t forget to|remind me to|to-?do:?|to do:) +"#
         var found: [String] = []
-        let sentences = text.split(whereSeparator: { ".!?\n".contains($0) })
-        for raw in sentences {
+        for raw in text.split(whereSeparator: { ".!?\n".contains($0) }) {
             let s = raw.trimmingCharacters(in: .whitespaces)
-            let lower = s.lowercased()
-            if let cue = cues.first(where: { lower.contains($0) }), s.count < 140,
-               let range = lower.range(of: cue) {
-                let tail = s[range.upperBound...].trimmingCharacters(in: .whitespaces)
-                if tail.count > 3 { found.append(tail.prefix(1).uppercased() + tail.dropFirst()) }
-            }
+            guard s.count < 140, let range = s.range(of: cue, options: [.regularExpression, .caseInsensitive]) else { continue }
+            let tail = s[range.upperBound...].trimmingCharacters(in: .whitespaces)
+            if tail.count > 3 { found.append(tail.prefix(1).uppercased() + tail.dropFirst()) }
             if found.count >= 5 { break }
         }
         return found

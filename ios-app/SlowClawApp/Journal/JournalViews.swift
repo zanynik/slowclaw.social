@@ -14,15 +14,12 @@ struct JournalListView: View {
     @State private var showSettings = false
     @State private var pendingDelete: Journal?
 
-    /// Matches titles, text and space names ("health" finds everything filed under Health).
     private var filtered: [Journal] {
         let all = store.visibleJournals
         let q = search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return all }
-        let spaces = Set(store.visibleSpaces.filter { $0.name.localizedCaseInsensitiveContains(q) }.map(\.id))
         return all.filter { j in
             j.title.localizedCaseInsensitiveContains(q) || j.body.localizedCaseInsensitiveContains(q)
-                || (j.spaceID.map { spaces.contains($0) } ?? false)
         }
     }
 
@@ -53,7 +50,7 @@ struct JournalListView: View {
                 if store.visibleJournals.isEmpty {
                     ContentUnavailableView("Start journaling",
                                            systemImage: "mic",
-                                           description: Text("Tap the red button and just talk. SlowClaw transcribes, tidies up and files it for you."))
+                                           description: Text("Tap the red button and just talk. SlowClaw transcribes it, tidies it up and picks out your to-dos."))
                 } else if grouped.isEmpty {
                     ContentUnavailableView.search(text: search)
                 }
@@ -131,17 +128,10 @@ struct JournalListView: View {
         }
     }
 
-    /// Long-press a row: file it, share it or delete it without opening it.
+    /// Long-press a row: share it or delete it without opening it.
     @ViewBuilder
     private func rowMenu(_ j: Journal) -> some View {
         if j.status == .ready {
-            Menu {
-                ForEach(store.visibleSpaces) { s in
-                    Button { store.moveJournal(j.id, toSpace: s.id) } label: {
-                        Label(s.name, systemImage: j.spaceID == s.id ? "checkmark" : s.icon)
-                    }
-                }
-            } label: { Label("Move to space", systemImage: "square.grid.2x2") }
             ShareLink(item: [j.displayTitle, j.body].filter { !$0.isEmpty }.joined(separator: "\n\n")) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
@@ -151,7 +141,6 @@ struct JournalListView: View {
 }
 
 struct JournalRow: View {
-    @EnvironmentObject private var store: Store
     let journal: Journal
 
     var body: some View {
@@ -168,16 +157,7 @@ struct JournalRow: View {
             if !journal.body.isEmpty {
                 Text(journal.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             }
-            HStack(spacing: 6) {
-                Text(journal.createdAt.timeLabel)
-                if let space = store.space(journal.spaceID) {
-                    Label(space.name, systemImage: space.icon)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Capsule().fill(Color.accentColor.opacity(0.12)))
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Text(journal.createdAt.timeLabel).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
     }
@@ -253,30 +233,17 @@ struct JournalDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } footer: {
-                        let words = BookEngine.wordCount(bodyText)
+                        let words = bodyText.split(whereSeparator: \.isWhitespace).count
                         Text(j.createdAt.formatted(date: .complete, time: .shortened)
                              + (words > 0 ? " · \(words) \(words == 1 ? "word" : "words")" : ""))
                     }
 
-                    Section {
-                        Picker(selection: Binding(
-                            get: { j.spaceID ?? "" },
-                            set: { newValue in store.moveJournal(journalID, toSpace: newValue.isEmpty ? nil : newValue) })) {
-                            Text("Unsorted").tag("")
-                            ForEach(store.visibleSpaces) { s in
-                                Label(s.name, systemImage: s.icon).tag(s.id)
-                            }
-                        } label: {
-                            Label("Space", systemImage: "square.grid.2x2")
-                        }
-                    }
-
                     JournalIdeasSection(journal: j)
 
-                    let fromThis = store.items(fromJournal: j.id)
+                    let fromThis = store.todos(fromJournal: j.id)
                     if !fromThis.isEmpty {
-                        Section("From this entry") {
-                            ForEach(fromThis) { item in ItemRow(item: item) }
+                        Section("To-dos") {
+                            ForEach(fromThis) { item in TodoRow(item: item) }
                         }
                     }
 
@@ -332,7 +299,7 @@ struct JournalDetailView: View {
                             }
                             Button {
                                 Task { working = true; save(); await processor.organize(journalID); working = false }
-                            } label: { Label("Organize again", systemImage: "sparkles") }
+                            } label: { Label("Look for to-dos again", systemImage: "checklist") }
                             if j.transcript != nil {
                                 Button {
                                     Task { working = true; await processor.reclean(journalID); bodyText = store.journal(journalID)?.body ?? bodyText; working = false }

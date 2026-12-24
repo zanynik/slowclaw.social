@@ -17,30 +17,19 @@ const row = (extra, days = 0, hour) => ({ created_at: ago(days, hour), updated_a
 
 const data = {
   device: 'Sample iPhone',
-  spaces: [
-    row({ id: 'space_work', name: 'Work', icon: 'briefcase', sort_order: 0, summary: 'The launch plan is settling: a smaller first release, then weekly updates.' }, 30),
-    row({ id: 'space_health', name: 'Health', icon: 'heart', sort_order: 1, summary: '' }, 30),
-    row({ id: 'space_ideas', name: 'Ideas & Projects', icon: 'lightbulb', sort_order: 2, summary: '' }, 30),
-  ],
   journals: [
-    row({ id: 'journal_1', title: 'Planning the week', body: 'Three things matter this week: finish the draft, call user_a about the venue, and take Friday off.\n\nThe draft is the one I keep avoiding.', space_id: 'space_work' }, 0, 8),
-    row({ id: 'journal_2', title: '', body: 'Slept badly, but the morning walk helped. I want to keep the walks even when it rains.', space_id: 'space_health' }, 0, 7),
-    row({ id: 'journal_3', title: 'A reading group', body: 'What if the reading group met every second week and each person brought one page they loved?', space_id: 'space_ideas' }, 1, 21),
-    row({ id: 'journal_4', title: 'Loose thought', body: 'Not filed anywhere yet.', space_id: null }, 3, 12),
+    row({ id: 'journal_1', title: 'Planning the week', body: 'Three things matter this week: finish the draft, call user_a about the venue, and take Friday off.\n\nThe draft is the one I keep avoiding.' }, 0, 8),
+    row({ id: 'journal_2', title: '', body: 'Slept badly, but the morning walk helped. I want to keep the walks even when it rains.' }, 0, 7),
+    row({ id: 'journal_3', title: 'A reading group', body: 'What if the reading group met every second week and each person brought one page they loved?' }, 1, 21),
+    row({ id: 'journal_4', title: 'Loose thought', body: 'Something to come back to.' }, 3, 12),
   ],
   space_items: [
-    row({ id: 'item_1', space_id: 'space_work', journal_id: 'journal_1', kind: 'todo', text: 'Finish the draft', done: false }, 0),
-    row({ id: 'item_2', space_id: 'space_work', journal_id: 'journal_1', kind: 'todo', text: 'Call user_a about the venue', done: false }, 0),
-    row({ id: 'item_3', space_id: 'space_work', journal_id: null, kind: 'todo', text: 'Book Friday off', done: true }, 1),
-    row({ id: 'item_4', space_id: 'space_health', journal_id: 'journal_2', kind: 'todo', text: 'Buy a rain jacket', done: false }, 0),
-    row({ id: 'item_5', space_id: 'space_ideas', journal_id: 'journal_3', kind: 'idea', text: 'Reading group: one loved page each', done: false }, 1),
-    row({ id: 'item_6', space_id: 'space_ideas', journal_id: 'journal_3', kind: 'question', text: 'Who would host the first evening?', done: false }, 1),
-  ],
-  book_nodes: [
-    row({ id: 'node_1', journal_id: 'journal_1', kind: 'passage', text: 'The draft is the one I keep avoiding. Three things matter this week, and it is the only one that scares me.', position: 1, chapter: 0, chapter_title: 'Draft & Week' }, 0),
-    row({ id: 'node_2', journal_id: 'journal_2', kind: 'passage', text: 'Slept badly, but the morning walk helped. I want to keep the walks even when it rains.', position: 2, chapter: 1, chapter_title: 'Morning walk' }, 0),
-    row({ id: 'gap_node_3', journal_id: null, kind: 'bridge', text: 'The book jumps here. What connects these two thoughts?', position: 2.5, chapter: 1, chapter_title: 'Morning walk' }, 0),
-    row({ id: 'node_3', journal_id: 'journal_3', kind: 'passage', text: 'What if the reading group met every second week and each person brought one page they loved?', position: 3, chapter: 1, chapter_title: 'Morning walk' }, 1),
+    row({ id: 'item_1', journal_id: 'journal_1', kind: 'todo', text: 'Finish the draft', done: false }, 0),
+    row({ id: 'item_2', journal_id: 'journal_1', kind: 'todo', text: 'Call user_a about the venue', done: false }, 0),
+    row({ id: 'item_3', journal_id: null, kind: 'todo', text: 'Book Friday off', done: true }, 1),
+    row({ id: 'item_4', journal_id: 'journal_2', kind: 'todo', text: 'Buy a rain jacket', done: false }, 0),
+    row({ id: 'item_5', journal_id: 'journal_3', kind: 'idea', text: 'Reading group: one loved page each', done: false }, 1),
+    row({ id: 'item_6', journal_id: 'journal_3', kind: 'question', text: 'Who would host the first evening?', done: false }, 1),
   ],
   atlas_domains: [
     row({ id: 'reading', title: 'Reading', description: '', sort_order: 0 }, 30),
@@ -104,13 +93,13 @@ createServer(async (req, res) => {
     if (req.headers.authorization !== 'Bearer dev') return json(res, { error: 'pair this browser first' }, 401);
     if (path === '/api/data') {
       const live = list => list.filter(r => !r.deleted);
-      return json(res, { ...data, journals: live(data.journals), spaces: live(data.spaces), space_items: live(data.space_items) });
+      return json(res, { ...data, journals: live(data.journals), space_items: live(data.space_items) });
     }
     if (path === '/api/signout') return json(res, { ok: true });
     if (path === '/api/save' && req.method === 'POST') {
       const { table, row: incoming } = await body(req);
       const list = data[table];
-      if (!Array.isArray(list) || !incoming?.id || !['journals', 'spaces', 'space_items'].includes(table)) return json(res, { error: 'could not save' }, 400);
+      if (!Array.isArray(list) || !incoming?.id || !['journals', 'space_items'].includes(table)) return json(res, { error: 'could not save' }, 400);
       const i = list.findIndex(r => r.id === incoming.id);
       const saved = { ...(i >= 0 ? list[i] : {}), ...incoming };
       if (i >= 0) list[i] = saved; else list.push(saved);

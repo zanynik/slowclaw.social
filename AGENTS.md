@@ -1,7 +1,7 @@
 # AGENTS.md — working on SlowClaw
 
 SlowClaw is a daily journaling app: record → on-device transcription → on-device cleanup →
-organized into spaces with to-dos, ideas, questions and notes → text synced to a small website.
+a title and the to-dos in it → text synced to a small website.
 Read `README.md` first.
 
 ## Product rules
@@ -12,14 +12,14 @@ Read `README.md` first.
    daily use.
 3. **On-device AI only.** Use Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based
    fallback. Do not add server-side model calls or API keys.
-4. **Audio stays on the phone.** Only text rows sync. Book vectors stay on the phone too.
+4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr.
 6. **One package.** `libsecp256k1` (pinned) is the only dependency; prefer Apple frameworks. The
    bundled MiniLM (`Model/`, Apache-2.0) runs on Accelerate, not a package.
-7. **Prototype on real data first.** Book changes are tried with `tools/prototype`, and Discover changes by hand, on the
-   owner's journals (never committed) and ported only when the output reads better.
+7. **Prototype on real data first.** Changes to how journals are read (to-dos, idea links, Discover) are tried on
+   the owner's journals (never committed) and ported only when the output reads better.
 
 ## Code map
 
@@ -27,21 +27,17 @@ Read `README.md` first.
   - `App/` — `SlowClawApp.swift` (entry, tabs), `Models.swift`, `Store.swift` (the JSON store in
     Application Support), `SettingsView.swift`, `Shortcuts.swift` ("Record a journal" App Intent),
     `LegacyImport.swift` (one-time read-only import from the old `slowclaw.sqlite`).
-  - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → organize),
+  - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → title and to-dos),
     `OnDeviceAI.swift` (Foundation Models prompts and fallbacks), and the proven capture code:
     `AudioRecorder.swift`, `SpeechTranscriber.swift`, `TimedTranscript.swift`,
     `RecordingSilence.swift` — change with care. `SpokenNote.swift` is the mic in the comment boxes of
     Feed and Discover: same recorder, but the audio is deleted and no journal entry is made.
-  - `Journal/` — `JournalViews.swift`, `TodosView.swift`, `SpacesViews.swift`.
-  - `Book/` — `MiniLM.swift` (sentence embeddings, same model as the prototype),
-    `BookOrganizer.swift` (pure rules: segments, passages, repeats, the reading path and chapter
-    cuts, gaps, keyphrases; the arrangement mirrors `tools/prototype/arrange.py` line by line),
-    `BookEngine.swift` (vectors, words), `Book.swift` (store, layout, background polish, sync
-    rows), `BookViews.swift`. See `docs/book.md`.
-  - `Atlas/` — `Atlas.swift` (ideas, areas and linked entries; MiniLM shortlist, Apple
+  - `Journal/` — `JournalViews.swift`, `TodosView.swift` (one list; rows live in `space_items`, whose
+    `space_id` and other kinds are leftovers of the journal spaces removed in 0.11).
+  - `Atlas/` — `MiniLM.swift` (sentence embeddings on the phone), `Atlas.swift` (ideas, areas and linked entries; MiniLM shortlist, Apple
     Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`.
-  - `Works/` — `Works.swift` (works, blocks, reactions; which words arrived when; sync rows),
-    `WorksViews.swift` (Feed tab, work reader, reactions, share/send/publish), `SVGRaster.swift`
+  - `Works/` — `Works.swift` (works, blocks, reactions; sync rows),
+    `ProjectsView.swift` (Projects tab), `WorksViews.swift` (Feed tab, work reader, reactions, share/send/publish), `SVGRaster.swift`
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions.

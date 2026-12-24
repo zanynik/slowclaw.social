@@ -1,21 +1,20 @@
 import Foundation
 
-/// Runs the capture pipeline: transcribe → clean up → organize into a space.
+/// Runs the capture pipeline: transcribe → clean up → title and to-dos.
 /// Everything happens on the phone; journals are saved first so nothing is lost.
 @MainActor
 final class Processor: ObservableObject {
     static let shared = Processor()
 
     @Published private(set) var activity: String?
-    @Published private(set) var bulkProgress: (done: Int, total: Int)?
-    @Published private(set) var summarizing: Set<String> = []
 
     private let store = Store.shared
     private var running = false
-    private var bulkTask: Task<Void, Never>?
+    /// Recent entries still to be read again for to-dos, see `catchUpKey`.
+    private var catchUp: [String] = []
 
-    /// Journals created after this date are organized automatically.
-    /// Older (imported) journals are organized from the Spaces tab on request.
+    /// Journals created after this date are read for a title and to-dos automatically. Older ones,
+    /// such as those restored from the cloud on a new phone, are left as they are.
     private var autoOrganizeSince: Date {
         let key = "slowclaw.auto-organize-since"
         if let v = UserDefaults.standard.object(forKey: key) as? Double { return Date(timeIntervalSince1970: v) }
@@ -24,13 +23,25 @@ final class Processor: ObservableObject {
         return now
     }
 
-    var autoOrganize: Bool {
-        get { UserDefaults.standard.object(forKey: "slowclaw.auto-organize") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "slowclaw.auto-organize"); objectWillChange.send() }
+    /// Before 0.11, to-dos were lost whenever an entry could not be filed into a space, which is
+    /// what happened when Apple Intelligence gave no answer. The last two weeks are read again
+    /// once, as soon as it is available.
+    private static let catchUpKey = "slowclaw.todos.caught-up"
+
+    private func startCatchUp() {
+        guard catchUp.isEmpty, OnDeviceAI.isAvailable, !UserDefaults.standard.bool(forKey: Self.catchUpKey) else { return }
+        catchUp = store.visibleJournals.filter {
+            $0.status == .ready && $0.organized && Self.isRecent($0) && store.todos(fromJournal: $0.id).isEmpty
+        }.map(\.id)
+        if catchUp.isEmpty { UserDefaults.standard.set(true, forKey: Self.catchUpKey) }
     }
+
+    /// Old entries give no to-dos: they would be out of date.
+    private static func isRecent(_ j: Journal) -> Bool { Date().timeIntervalSince(j.createdAt) < 14 * 86_400 }
 
     func start() {
         _ = autoOrganizeSince
+        startCatchUp()
         kick()
     }
 
@@ -78,8 +89,7 @@ final class Processor: ObservableObject {
                 $0.body += "\n\n— Continued \(stamp) —\n\n" + cleaned
                 $0.transcript = ($0.transcript ?? "") + "\n\n" + raw
             }
-            // New words may hold new to-dos and new passages for the book.
-            BookStore.shared.reread(id)
+            // New words may hold new to-dos.
             await organize(id)
             activity = nil
             kick()
@@ -110,25 +120,15 @@ final class Processor: ObservableObject {
                 await transcribe(j)
             } else if let j = store.visibleJournals.last(where: { $0.status == .cleaning }) {
                 await clean(j)
-            } else if autoOrganize,
-                      let j = store.visibleJournals.last(where: { $0.status == .ready && !$0.organized && $0.createdAt >= autoOrganizeSince && $0.spaceID == nil }) {
+            } else if let j = store.visibleJournals.last(where: { $0.status == .ready && !$0.organized && $0.createdAt >= autoOrganizeSince }) {
                 await organize(j.id)
+            } else if let id = catchUp.first {
+                await organize(id)
+                catchUp.removeFirst()
+                if catchUp.isEmpty { UserDefaults.standard.set(true, forKey: Self.catchUpKey) }
             } else if let j = store.visibleJournals.last(where: { AtlasStore.shared.needsMapping($0) }) {
                 activity = "Linking to your ideas…"
                 await AtlasStore.shared.map(j)
-            } else if let j = store.visibleJournals.last(where: { BookStore.shared.needsReading($0) }) {
-                // Oldest first, so the book grows in the order life happened.
-                let remaining = store.visibleJournals.filter { BookStore.shared.needsReading($0) }.count - 1
-                activity = remaining > 0 ? "Reading journals into your book (\(remaining) to go)…" : "Reading into your book…"
-                await BookStore.shared.read(j, remaining: remaining)
-            } else if BookStore.shared.needsPolish {
-                activity = "Polishing your book…"
-                let store = self.store
-                await BookStore.shared.polish {
-                    // Hand back as soon as a recording needs work.
-                    store.visibleJournals.contains { $0.status != .ready }
-                }
-                if BookStore.shared.needsPolish { continue }
             } else {
                 break
             }
@@ -169,55 +169,19 @@ final class Processor: ObservableObject {
         }
     }
 
-    /// Assigns the journal to a space and extracts items. Safe to call repeatedly.
+    /// Gives the entry a title if it has none, and adds the to-dos it mentions. Safe to call repeatedly.
     func organize(_ id: String) async {
         guard let j = store.journal(id), j.status == .ready, !j.deleted else { return }
-        activity = "Organizing…"
-        let names = store.visibleSpaces.map(\.name)
-        let recent = Date().timeIntervalSince(j.createdAt) < 14 * 86_400
-        let result = await OnDeviceAI.organize(title: j.title, body: j.body, spaceNames: names, includeTodos: recent)
-
-        var spaceID = j.spaceID
-        if spaceID == nil, let name = result.space?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-            // Keep the list of spaces small: only allow new ones while there are few.
-            if names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) || names.count < 12 {
-                spaceID = store.spaceNamed(name).id
-            }
-        }
+        activity = "Looking for to-dos…"
+        let result = await OnDeviceAI.organize(title: j.title, body: j.body)
         store.updateJournal(id) {
             $0.organized = true
-            if $0.spaceID == nil { $0.spaceID = spaceID }
             if $0.title.trimmingCharacters(in: .whitespaces).isEmpty, !result.title.isEmpty {
                 $0.title = String(result.title.prefix(80))
             }
         }
-        if let target = store.journal(id)?.spaceID {
-            for (kind, text) in result.items {
-                store.addItem(spaceID: target, kind: kind, text: text, journalID: id)
-            }
-        }
-    }
-
-    /// Organizes every unsorted journal, newest first. Cancellable.
-    func organizeAllUnsorted() {
-        guard bulkTask == nil else { return }
-        let ids = store.unsortedJournals.map(\.id)
-        guard !ids.isEmpty else { return }
-        bulkProgress = (0, ids.count)
-        bulkTask = Task {
-            for (index, id) in ids.enumerated() {
-                if Task.isCancelled { break }
-                await organize(id)
-                bulkProgress = (index + 1, ids.count)
-            }
-            bulkProgress = nil
-            activity = nil
-            bulkTask = nil
-        }
-    }
-
-    func cancelBulk() {
-        bulkTask?.cancel()
+        guard Self.isRecent(j) else { return }
+        for text in result.todos { store.addTodo(text, journalID: id) }
     }
 
     func reclean(_ id: String) async {
@@ -261,7 +225,6 @@ final class Processor: ObservableObject {
             if parts <= 1 { $0.transcript = raw }
             $0.status = .ready
         }
-        BookStore.shared.reread(journalID)
         kick()
         return true
     }
@@ -269,7 +232,6 @@ final class Processor: ObservableObject {
     /// Adds a fresh transcript to the end of the entry, for when sections cannot be matched.
     func appendRetranscription(journalID: String, part: Int, cleaned: String) {
         store.updateJournal(journalID) { $0.body += "\n\n— Recording \(part + 1), transcribed again —\n\n" + cleaned }
-        BookStore.shared.reread(journalID)
         kick()
     }
 
@@ -294,16 +256,5 @@ final class Processor: ObservableObject {
         var out = sections[0]
         for (k, m) in markers.enumerated() { out += ns.substring(with: m) + sections[k + 1] }
         return out
-    }
-
-    func refreshSummary(spaceID: String) async {
-        guard let space = store.space(spaceID), !summarizing.contains(spaceID) else { return }
-        summarizing.insert(spaceID)
-        defer { summarizing.remove(spaceID) }
-        let journals = store.journals(in: spaceID)
-        let todos = store.items(in: spaceID).filter { $0.kind == .todo && !$0.done }.map(\.text)
-        if let text = await OnDeviceAI.summarize(spaceName: space.name, journals: journals, openTodos: todos) {
-            store.updateSpace(spaceID) { $0.summary = text }
-        }
     }
 }
