@@ -35,8 +35,9 @@ journal ──► atlas (which ideas an entry moves) ──► works agent ─�
    - **Read:** `journals`, `atlas_pages`, `atlas_snippets`, `block_reactions`, `works`, `blocks`
      and `works_agent_runs`, for the owner's account only.
    - **Write:** only `works`, `blocks` and `works_agent_runs` rows of that account. Never delete
-     rows, never touch other tables, and never change the schema. The one function to call is
-     `works_video_ticket`, to upload a video you made.
+     rows, never touch other tables, and never change the schema. The only functions to call are
+     `works_video_ticket`, to upload a video you made, and `works_film_ticket`, to fetch a film
+     the owner published.
    - **Text in SQL:** wrap every piece of text in dollar quotes with a tag that does not occur in
      the text (for example `$b7f2$…$b7f2$`).
 5. **Small steps, fix forward.** A run changes at most **three blocks** and works on at most **one
@@ -99,6 +100,8 @@ video, say so in the run summary, and do everything else as usual.
 works of kind `script` that have an `svg`, no `video`, and no 👎 or open `note`. Take a scene with a
 👍 first, then the lowest `position`. If a `note` on a block with a video asks for a change to the
 film, or its `body` changed after the film was made, remake that film before starting a new one.
+Never remake the film of a block that waits to be published (`approve`, and `done_at` null): the
+owner approved the film they saw.
 If there is no candidate, make none.
 
 **Differences from the skill.**
@@ -125,7 +128,7 @@ If there is no candidate, make none.
    twice, or the network does not allow it, leave the block as it was and say so in the summary.
 4. Delete the working folder.
 
-Videos are not published to zanynik.com yet: publishing a block still means its text and picture.
+A film stays private until the owner taps Publish on its block. Step 8 then puts it on zanynik.com.
 
 ## Steps
 
@@ -184,10 +187,25 @@ Videos are not published to zanynik.com yet: publishing a block still means its 
       `topic` on the work to one of the topics the Writing page already uses, if one fits. Render
       the block's `svg` to that PNG with the preinstalled Playwright and Chromium: a 960×540 page,
       then a screenshot. Save it as `works/<work id>/<block id>.png`.
-   3. Run `python3 build.py`, which also makes the piece's own page and puts it on the home page. Add
+   3. If the block has a `video`, publish the film with it. Get a ticket, good for one film within
+      30 minutes: `select public.works_film_ticket('<owner id>', '<block id>');`. Trade it for a
+      link that works for ten minutes:
+      `curl -fsS -X POST -H "x-film-ticket: <ticket>" https://docmtelcjyvfyjlujibb.supabase.co/functions/v1/works-video`
+      answers `{"ok":true,"url":"…"}`. Download that link to `/tmp`, never write the link or the
+      ticket anywhere else, and check the film as in step 1 of Upload. Watch a few stills for the
+      private things named in rule 2. Then:
+      - `ffmpeg -i film.mp4 -c copy -movflags +faststart works/<work id>/<block id>.mp4`;
+      - save a clear frame from it, without a caption cut in half, as
+        `works/<work id>/<block id>-poster.jpg`;
+      - set `video` and `poster` on the block to those two file names.
+
+      The site shows the film on the piece's page and on its Videos page. If the ticket is refused
+      or the download fails, leave the whole block unpublished (`done_at` null, `reactions_until`
+      where it was) and say why in the summary: the owner expects the film, not only its text.
+   4. Run `python3 build.py`, which also makes the piece's own page and puts it on the home page. Add
       every changed and new file, then commit on `main` with a plain message ("Publish: <work title>,
       <block title>") and push.
-   4. Then set the block's `done_at = now()` and `done_url` to
+   5. Then set the block's `done_at = now()` and `done_url` to
       `https://zanynik.com/works/<work id>/<block id>.html`, and the work's `published_url` to
       `https://zanynik.com/works/<work id>.html`.
 9. **Record the run.** Insert a row into `works_agent_runs`:

@@ -29,5 +29,5 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.works-video]
-# A one-time upload ticket, issued in SQL to the works agent, is checked in the handler.
+# A one-time ticket, issued in SQL to the works agent, is checked in the handler.
 verify_jwt = false
