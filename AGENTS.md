@@ -30,7 +30,8 @@ Read `README.md` first.
   - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → organize),
     `OnDeviceAI.swift` (Foundation Models prompts and fallbacks), and the proven capture code:
     `AudioRecorder.swift`, `SpeechTranscriber.swift`, `TimedTranscript.swift`,
-    `RecordingSilence.swift` — change with care.
+    `RecordingSilence.swift` — change with care. `SpokenNote.swift` is the mic in the comment boxes of
+    Feed and Discover: same recorder, but the audio is deleted and no journal entry is made.
   - `Journal/` — `JournalViews.swift`, `TodosView.swift`, `SpacesViews.swift`.
   - `Book/` — `MiniLM.swift` (sentence embeddings, same model as the prototype),
     `BookOrganizer.swift` (pure rules: segments, passages, repeats, the reading path and chapter
