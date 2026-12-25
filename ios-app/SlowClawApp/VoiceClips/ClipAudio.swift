@@ -66,23 +66,31 @@ enum ClipAudio {
         return sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, sorted.count * 9 / 10)]
     }
 
-    /// Silent stretches, in seconds of the recording. `offset` is where `x` starts in it.
-    static func quiet(_ x: [Float], offset: Double) -> [ClipPlan.Cut] {
-        let levels = levels(x), limit = speechLevel(levels) * 0.06
-        var found: [ClipPlan.Cut] = [], start: Int?
-        for (i, l) in levels.enumerated() {
-            if l < limit { if start == nil { start = i } }
-            else if let s = start { found.append(.init(start: offset + Double(s) / 50, end: offset + Double(i) / 50)); start = nil }
+    /// Listens to a part of the recording that starts at `offset` seconds: where is it quiet?
+    static func loudness(_ x: [Float], offset: Double) -> ClipPlan.Loudness {
+        let step = ClipPlan.Loudness.step, levels = levels(x, step: Int(rate * step))
+        // Quiet is far below the voice. Outdoors nothing is, so there it is what comes close to the
+        // background: the level that only the quietest tenth stays under.
+        let speech = speechLevel(levels), background = levels.isEmpty ? 0 : levels.sorted()[levels.count / 10]
+        let limit = max(speech * 0.06, min(background * 1.8, speech * 0.2))
+        var quiet: [ClipPlan.Cut] = [], start: Int?
+        for i in 0...levels.count {
+            if i < levels.count, levels[i] < limit { if start == nil { start = i } }
+            else if let s = start {
+                let found = ClipPlan.Cut(start: offset + Double(s) * step, end: offset + Double(i) * step)
+                // A crackle shorter than 30 ms does not end a silence.
+                if let last = quiet.last, found.start - last.end <= 0.03 { quiet[quiet.count - 1].end = found.end } else { quiet.append(found) }
+                start = nil
+            }
         }
-        if let s = start { found.append(.init(start: offset + Double(s) / 50, end: offset + Double(levels.count) / 50)) }
-        return found
+        return .init(start: offset, levels: levels, quiet: quiet)
     }
 
     // MARK: - Mixing
 
-    /// Joins the cuts, each eased in and out over 8 ms so that no join clicks.
+    /// Joins the cuts, each eased in and out over 10 ms so that no join clicks.
     static func join(_ parts: [[Float]]) -> [Float] {
-        let ease = Int(rate * 0.008)
+        let ease = Int(rate * 0.01)
         return parts.flatMap { part -> [Float] in
             var p = part
             let n = min(ease, p.count / 2)

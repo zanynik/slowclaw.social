@@ -145,10 +145,9 @@ enum ClipRenderer {
         let source = try AVAudioFile(forReading: recording)
         let duration = Double(source.length) / source.processingFormat.sampleRate
 
-        // Find the passages, listen to them for silences, then settle the cuts.
-        let rough = try ClipPlan.make(spec.quotes, transcript: transcript, duration: duration)
-        let quiet = try rough.cuts.flatMap { ClipAudio.quiet(try ClipAudio.read(recording, from: $0.start, to: $0.end), offset: $0.start) }
-        let plan = try ClipPlan.make(spec.quotes, transcript: transcript, duration: duration, quiet: quiet.sorted { $0.start < $1.start })
+        let plan = try ClipPlan.make(spec.quotes, transcript: transcript, duration: duration) { part in
+            ClipAudio.loudness(try ClipAudio.read(recording, from: part.start, to: part.end), offset: part.start)
+        }
         let voice = ClipAudio.join(try plan.cuts.map { try ClipAudio.read(recording, from: $0.start, to: $0.end) })
         let mix = ClipAudio.mix(voice: voice, music: ClipAudio.music(spec.mood))
         let sound = folder.appendingPathComponent("sound.m4a")

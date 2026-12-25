@@ -86,9 +86,17 @@ enum OpenPrompt {
             """
         case .clip:
             form = """
-            Pick the passage for a voice clip: one to four quotes copied exactly from the new entry, word for word, in the \
-            order to be heard, together 40 to 150 words. Each quote has at least five words. Skip weak middle parts and \
-            passages full of "uh" and repeats. Do not change what the person meant by cutting. End where the thought ends.
+            Edit a voice clip from the new entry: one to eight pieces in the order to be heard, each of at least four words, \
+            together 35 to 100 words. The phone can only play what was said, so only leave words out. Never add, replace or \
+            reorder words inside a piece. People skip what is slow, so cut hard:
+            - Start with the strongest line, also when it comes later in the entry, as long as the meaning stays true. The \
+            other pieces stay in spoken order.
+            - Say everything once. Of a line said twice keep the better take, usually the last.
+            - Take out false starts, stumbles, fillers (so, yeah, you know, like, kind of, I mean, I guess) and detours. \
+            Keep one only where the meaning or the sentence needs it.
+            - Keep the joins speakable: cut at the edge of a phrase, with at most about one cut in every five words. A \
+            sentence that needs more goes out whole. A jump of more than two sentences starts a new piece.
+            - Never cut a "not", a "maybe" or a condition that carries the meaning. End where the thought ends.
             {"title": "3 to 7 words, a hook", "quotes": ["..."], "mood": "calm | warm | bright | wonder | tense | none"}
             """
         }
@@ -122,9 +130,9 @@ enum OpenPrompt {
         let mood = ClipMood(rawValue: v["mood"] as? String ?? "") ?? .calm
         if kind == .clip {
             let quotes = (v["quotes"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            let words = flat(entry)
-            guard !title.isEmpty, (1...4).contains(quotes.count),
-                  quotes.allSatisfy({ $0.split(whereSeparator: \.isWhitespace).count >= 5 && words.contains(flat($0)) }) else { return nil }
+            let said = keys(entry)
+            guard !title.isEmpty, (1...8).contains(quotes.count),
+                  quotes.allSatisfy({ let k = keys($0); return k.count >= 4 && wasSaid(k, in: said) }) else { return nil }
             return Draft(title: title, body: quotes.joined(separator: "\n\n"), mood: mood, quotes: quotes)
         }
         let body = (v["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -133,7 +141,17 @@ enum OpenPrompt {
         return Draft(title: title, body: body, mood: mood, quotes: [])
     }
 
-    private static func flat(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    private static func keys(_ s: String) -> [String] { s.split(whereSeparator: \.isWhitespace).map(ClipAligner.key).filter { !$0.isEmpty } }
+
+    /// True when the words come in this order in the entry, with others left out between them.
+    private static func wasSaid(_ words: [String], in entry: [String]) -> Bool {
+        var rest = entry[...]
+        for w in words {
+            guard let i = rest.firstIndex(of: w) else { return false }
+            rest = rest[(i + 1)...]
+        }
+        return true
+    }
 }
 
 /// Draws a quote card on the phone, because the open model only writes the words.
