@@ -42,7 +42,10 @@ async function handle(req:Request):Promise<Response>{
   }
   return attestation(`${enclaveOrigin('https://'+(url.searchParams.get('enclave')||''))}/.well-known/tinfoil-attestation?nonce=${nonce}`);
  }
- const db=admin(),uid=await user(req,db),key=Deno.env.get('TINFOIL_API_KEY')?.trim();
+ const key=Deno.env.get('TINFOIL_API_KEY')?.trim();
+ // Whether the key is there, for setting up. Says nothing about it.
+ if(req.method==='GET'&&path==='/health')return json({ready:!!key});
+ const db=admin(),uid=await user(req,db);
  if(req.method==='GET'&&path==='/status'){
   const left=optional(await db.rpc('sealed_ai_left',{p_user:uid})) as number|null;
   return json({access:left!==null,left:left??0,ready:!!key});
