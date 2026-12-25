@@ -1,0 +1,9 @@
+{"title": "The snail and the sea", "look": "cutout", "voice": "bm_george", "lang": "en-gb", "speed": 0.92, "tail": 2,
+ "music": {"mood": "calm", "seed": 4}, "shots": {"A": {}},
+ "lines": [
+  {"shot": "A", "say": "A snail decided to see the sea.", "pause": 0.5},
+  {"shot": "A", "say": "A hundred kilometres, said the bird. You will never arrive.", "pause": 0.5},
+  {"shot": "A", "say": "The snail thought about it, and went on.", "pause": 0.6},
+  {"shot": "A", "say": "Then one evening, the bird flew back to say sorry.", "pause": 0.4},
+  {"shot": "A", "say": "The snail did not turn around. It was tasting salt.", "pause": 0.4}],
+ "sfx": [{"at": "L1", "sound": "whoosh"}, {"at": "L2.end", "sound": "tick"}, {"at": "L3", "sound": "whoosh", "pan": 0.4}, {"at": "L4+1.4", "sound": "ding"}]}

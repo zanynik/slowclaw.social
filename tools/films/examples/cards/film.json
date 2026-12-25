@@ -1,0 +1,9 @@
+{"title": "Three ways to start", "look": "cards", "voice": "af_bella", "speed": 1.05, "tail": 1.4,
+ "music": {"mood": "bright", "seed": 6}, "shots": {"A": {}},
+ "lines": [
+  {"shot": "A", "say": "Empty head? Three ways to start writing anyway.", "pause": 0.3},
+  {"shot": "A", "say": "One. Describe the room you are in.", "pause": 0.35},
+  {"shot": "A", "say": "Two. Finish this sentence: I keep avoiding.", "cap": "Two. Finish this sentence: “I keep avoiding…”", "pause": 0.4},
+  {"shot": "A", "say": "Three. Argue with yourself from last week.", "pause": 0.35},
+  {"shot": "A", "say": "Pick one. Two minutes. Go.", "pause": 0.3}],
+ "sfx": [{"at": "L1-0.1", "sound": "whoosh"}, {"at": "L2-0.1", "sound": "whoosh"}, {"at": "L3-0.1", "sound": "whoosh"}, {"at": "L4", "sound": "pop"}, {"at": "L4+0.5", "sound": "pop", "pitch": 79}, {"at": "L4+1.2", "sound": "ding"}]}

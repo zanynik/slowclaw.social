@@ -63,6 +63,8 @@ Read `README.md` first.
 - `tools/commons/` — `build.mjs` writes the public pages of the commons (pieces, authors, RSS, sitemap)
   from the `commons_*` tables when Pages deploys, and hourly when something changed (`pages.yml`). People
   write what it prints, so pass every value through `esc`. `check.mjs` tests it on `sample.json`.
+- `tools/films/` — draws the works agent's flat clips (five styles, `docs/clip-styles.md`): `kit.js` is the stage, `render.mjs` makes
+  the pictures and the mp4, `examples/` has one film per style. Voice and music come from the owner's `idea-to-video` skill.
 - `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`).
 - `supabase/migrations/` — never edit an applied migration; add a new one.
 

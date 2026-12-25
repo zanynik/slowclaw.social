@@ -1,0 +1,10 @@
+{"title": "Why the sky is blue", "look": "drawn", "voice": "bf_emma", "lang": "en-gb", "speed": 1.0, "tail": 1.6,
+ "music": {"mood": "wonder", "seed": 5}, "shots": {"A": {}},
+ "lines": [
+  {"shot": "A", "say": "Sunlight looks white. It isn't.", "pause": 0.4},
+  {"shot": "A", "say": "It is every colour at once, travelling together.", "pause": 0.4},
+  {"shot": "A", "say": "Then it hits the air.", "pause": 0.35},
+  {"shot": "A", "say": "Red goes almost straight through.", "pause": 0.3},
+  {"shot": "A", "say": "Blue bounces. Everywhere.", "pause": 0.5},
+  {"shot": "A", "say": "So wherever you look up, some blue is on its way to you.", "pause": 0.3}],
+ "sfx": [{"at": "L1", "sound": "ding"}, {"at": "L3", "sound": "whoosh"}, {"at": "L4", "sound": "pop"}, {"at": "L4+0.3", "sound": "pop", "pitch": 79, "pan": 0.4}, {"at": "L4+0.6", "sound": "pop", "pitch": 83, "pan": -0.4}, {"at": "L5", "sound": "ding", "pitch": 79}]}
