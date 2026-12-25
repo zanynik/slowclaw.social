@@ -4,7 +4,7 @@ A scheduled Claude session follows this file every few hours. It turns the owner
 **finished things**, like a scene of a script, a passage, a storyboard frame or an email draft. It
 keeps each one as a small **block** of a **work** and shows it in the Feed of the app and of
 slowclaw.social. The owner never talks to it. They journal, look at the Feed, and react: 👍, 👎, a
-note saying what to change, or **Publish**. The owner set this up and asked for it to run without
+note saying what to change, **Make a short clip** or **Publish**. The owner set this up and asked for it to run without
 asking each time. Edit this file to change how it behaves.
 
 How it fits together:
@@ -47,8 +47,8 @@ journal ──► ideas: link the entry, renew where the idea stands ──► w
      the text (for example `$b7f2$…$b7f2$`).
 5. **Small steps, fix forward.** A run changes at most **three blocks** and works on at most **one
    work**, unless reactions ask for more (up to six). Never revert. If something is wrong, the next
-   version fixes it, and the database keeps every earlier version on its own. One video per run
-   comes on top of this, and may be for a different work. So do one voice clip, one quote card and
+   version fixes it, and the database keeps every earlier version on its own. One film that the owner
+   asked for and one proposal come on top of this, and may be for a different work. So do one voice clip, one quote card and
    one short post per run.
 
 ## The ideas
@@ -109,7 +109,7 @@ actually render before it counts:
 | `text` | The words: a scene in screenplay form, a passage, an email | It reads cleanly on its own |
 | `image` | A picture of it: a storyboard frame for a scene, a quote card | The PNG opens and matches the text |
 | `3d` | A rough 3D preview (later: a headless Blender render) | The render file plays |
-| `video` | A short film of a scene that has a storyboard, made as described under Videos | The clip plays and is uploaded |
+| `video` | A short film the owner asked for, made as described under Videos | The clip plays and is uploaded |
 
 For now, make only `text`, `image` and `video`.
 
@@ -144,24 +144,52 @@ owner sees the style.
 
 ## Videos
 
-A scene that already has a storyboard can become a short vertical film (20 to 45 seconds): clay-style
+A piece that has come together can become a short vertical film (20 to 45 seconds): clay-style
 3D figures, voices, music and captions, made with the owner's `idea-to-video` skill and free tools.
 Load that skill and follow it, with the differences below. If the skill is not available, skip the
 video, say so in the run summary, and do everything else as usual.
 
-**Which scene.** At most one video per run, after the blocks are written. Candidates are blocks of
-works of kind `script` that have an `svg`, no `video`, and no 👎 or open `note`. Take a scene with a
-👍 first, then the lowest `position`. If a `note` on a block with a video asks for a change to the
-film, or its `body` changed after the film was made, remake that film before starting a new one.
-Never remake the film of a block that waits to be published (`approve`, and `done_at` null): the
-owner approved the film they saw.
-If there is no candidate, make none.
+**Only when asked.** Never make a film on your own idea. Propose it, and make it when the owner taps
+**Make a short clip** (a `film` reaction). The one exception: an entry or a note that asks for a film of something
+counts as the tap. Make the proposal block and the film in the same run.
+
+**Proposing.** When a scene, essay, passage or idea has come together, put a proposal in the Feed:
+- *Complete:* it has a turn or a point, and you could tell the film from the first line to the last without
+  inventing anything. Not a fragment, an open question or a plan.
+- *Filmable:* it can happen to somebody, in one place, in 20 to 45 seconds. A stranger gets it without the rest.
+- *Fit to be seen:* nothing from hard rule 2.
+- At most one proposal waits at a time, and at most one new one in 24 hours. Most runs propose nothing. Never
+  propose the same thing twice, also not after a no. Skip blocks that have a `video` and what has been a voice clip.
+- A proposal that got no answer in seven days: set `deleted = true` on it, so a better one can take its place.
+
+A proposal is a block of its own in the work it comes from, just after its source: `stage = 'video'`, no `video`,
+no `clip`, `action = 'none'`. The apps know it by exactly that and show Make a short clip and No thanks.
+- `parent_id`: the block it comes from, if there is one. `journal_ids`: the entries.
+- `title`: 3 to 7 words, a name for the film.
+- `body`: one or two sentences that say what we would see and how it ends, in the owner's words. No sales talk.
+- `svg`: the opening picture of the film, drawn like a storyboard frame. It becomes the picture on the film.
+
+**Answers.** Look at all proposals in every run, not only at reactions after the mark:
+- `film`, and no `video` yet: make the film. The oldest tap first, at most one film per run. The others wait.
+- `note`: change the proposal as asked. With a `film` as well, make the film as the note says.
+- `down`: the owner said no. Leave it, and learn from it what not to propose.
+- The film did not work out: say why in one plain line in the block's `caption`, and try again in the next run.
+  Empty the `caption` when the film is there.
+
+**When the film is there,** it is a block like any other. Before the upload, set its `body` to the words spoken in the
+film, as plain readable text, and `action = 'publish'`. The upload adds the film. Then the usual rules apply: 👍, 👎, a
+note, Publish.
+
+**Changing a film.** If a `note` or a 👎 on a block with a film asks for a change to it, remake that film. This
+needs no new tap, comes before new films, and counts as the one film of the run. Never remake the film of a block that
+waits to be published (an `approve` that counts, see step 4): the owner approved the film they saw.
 
 **Differences from the skill.**
-- **The story is given.** Film the scene as written: its people, place, turn and best lines. Do not
+- **The story is given.** Film what the proposal says, from its source block: a scene as written, with its
+  people, place, turn and best lines; for other pieces, the one moment that carries the point. Do not
   look for another idea. Cut to 60 to 110 spoken words, keep dialogue as dialogue with a `voice` for
   each character, and keep the same look and voice for a character across scenes of a work.
-- **Match the storyboard.** Start from its framing, colours and props.
+- **Match the picture.** Start from the framing, colours and props of the proposal's `svg` and any storyboard.
 - **Private.** Work in a new folder under `/tmp`, never in a repository, and send the film nowhere
   but the upload below. Do not attach it or publish it as an artifact.
 - **Finish within the run.** A film takes about 15 to 25 minutes. Nothing may be left in the
@@ -189,7 +217,7 @@ in the commons.
 A short podcast-style clip in the owner's own voice: a passage of one recording, with the words
 moving along on screen and soft music underneath. **You only pick the passage.** You never see or
 get audio. The owner's iPhone finds the words in the recording, cuts out long silences, adds the
-music and makes a vertical video and a sound file, which the owner shares from the Feed.
+music and makes a vertical video, which the owner plays, shares and publishes from the Feed.
 
 **When.** At most one clip per run and two in 24 hours, and at most one per entry unless the owner asks
 for more. Look at the entries this run reads as new first. If none of them holds a passage, look at
@@ -303,6 +331,8 @@ the commons.
    - `note`: change the block as asked. If the note asks for something new, start a new block.
    - `down` without a note: try a clearly different take on the block.
    - `up`: leave the text; it may move to the next stage.
+   - `film`: the owner wants the clip you proposed. Make it in step 7, as described under Videos. It is not
+     a tap on Publish. Answers to a proposal are under Videos, too, not here.
    - `approve` on a block with `done_at` null: publish it (step 8). The same for an `approve` that is newer than
      `done_at`: the owner wants the improved version out.
    - Only an `approve` with `updated_at` after the block's `revised_at` counts. An older one was for another text:
@@ -352,7 +382,8 @@ the commons.
    - `share` for anything else worth showing.
 7. **Bring something to Discover:** follow `docs/discovery-agent.md`. It has its own limits, separate
    from the blocks. Do it even when there is nothing new for the Feed, and before the video, so a
-   long film never crowds it out. Then make at most one video, as described under Videos.
+   long film never crowds it out. Then, as described under Videos, make at most one
+   film that the owner asked for, and propose one if something is ready for it.
 8. **Publish what the owner approved.** Quote cards and short posts (works of kind `card` and `post`) skip
    the website: for each one to publish (step 4), call `commons_publish` as in point 6, and when it
    succeeds set `done_at = now()` and leave `done_url` null. If it refuses, leave `done_at` null and

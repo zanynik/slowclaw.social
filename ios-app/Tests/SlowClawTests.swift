@@ -420,6 +420,31 @@ final class WorksTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(WorksStore.block(from: row)).publishState(approvedAt: at(11)), .improved)
     }
 
+    @MainActor func testAClipIdeaWaitsForAnAnswer() throws {
+        var row: [String: Any] = ["id": "idea", "work_id": "w-idea", "stage": "video", "action": "none",
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        let idea = try XCTUnwrap(WorksStore.block(from: row))
+        XCTAssertTrue(idea.isProposal)
+        let store = WorksStore()
+        store.applyRemote(work: try XCTUnwrap(WorksStore.work(from: ["id": "w-idea", "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-19T10:00:00Z"])))
+        store.applyRemote(block: idea)
+        XCTAssertTrue(store.feed.contains { $0.id == "idea" })
+        XCTAssertTrue(store.blocks(in: "w-idea").isEmpty)
+        store.toggleFilm(idea)
+        XCTAssertTrue(store.filmAsked("idea"))
+        XCTAssertEqual(store.publishState(idea), .draft)
+        store.toggleFilm(idea)
+        XCTAssertFalse(store.filmAsked("idea"))
+        store.toggleThumb(.down, block: idea)
+        XCTAssertFalse(store.feed.contains { $0.id == "idea" })
+
+        row["video"] = "00000000-0000-4000-8000-000000000001/idea-0a1b2c.mp4"
+        XCTAssertEqual(WorksStore.block(from: row)?.isProposal, false)
+        row["video"] = nil
+        row["stage"] = "text"
+        XCTAssertEqual(WorksStore.block(from: row)?.isProposal, false)
+    }
+
     func testDraftsAndPublishedPieces() {
         var row: [String: Any] = ["id": "b1", "work_id": "w1", "action": "publish",
                                   "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
@@ -581,7 +606,7 @@ final class VoiceClipTests: XCTestCase {
 
         let spec = ClipSpec(journalID: "j1", quotes: [t.text], mood: .calm)
         let files = try await ClipRenderer.render(spec, title: "Counting", recording: recording, transcript: t, folder: folder, name: "Counting")
-        let video = AVURLAsset(url: files.video), audio = AVURLAsset(url: files.audio)
+        let video = AVURLAsset(url: files.video)
         let pictures = try await video.loadTracks(withMediaType: .video), sound = try await video.loadTracks(withMediaType: .audio)
         XCTAssertEqual(pictures.count, 1)
         XCTAssertEqual(sound.count, 1)
@@ -589,12 +614,15 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertEqual(size, ClipPicture.size)
         // Ten words with the silence shortened to 0.6 s, plus the music before and after.
         let expected = 4.2 + 0.6 + ClipAudio.intro + ClipAudio.outro
-        let length = try await video.load(.duration).seconds, heard = try await audio.load(.duration).seconds
+        let length = try await video.load(.duration).seconds, heard = try await sound[0].load(.timeRange).duration.seconds
         XCTAssertEqual(length, expected, accuracy: 0.5)
         XCTAssertEqual(heard, length, accuracy: 0.2)
         XCTAssertNotNil(UIImage(contentsOfFile: files.still.path))
         // The quiet recording was brought up to a normal level.
-        let mixed = try ClipAudio.read(files.audio)
+        let heardFile = folder.appendingPathComponent("heard.m4a")
+        let export = try XCTUnwrap(AVAssetExportSession(asset: video, presetName: AVAssetExportPresetAppleM4A))
+        try await export.export(to: heardFile, as: .m4a)
+        let mixed = try ClipAudio.read(heardFile)
         XCTAssertGreaterThan(ClipAudio.speechLevel(ClipAudio.levels(mixed)), 0.1)
         XCTAssertLessThanOrEqual(mixed.map(abs).max() ?? 1, 1)
     }

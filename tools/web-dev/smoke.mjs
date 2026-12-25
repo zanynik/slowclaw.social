@@ -200,6 +200,16 @@ try {
   await cloud.waitForSelector('#b-block_1 :text("Update goes out soon")');
   check('website: a tap sends the update out', (await cloud.locator('button:has-text("Publish update")').count()) === 0);
 
+  check('website: a clip idea can be asked for, and not published', (await cloud.locator('#b-block_5 button.primary').allInnerTexts()).join() === 'Make a short clip');
+  await cloud.click('#b-block_5 button:has-text("Make a short clip")');
+  await cloud.waitForSelector('#b-block_5 :text("Your clip is made on the next run")');
+  await cloud.click('#b-block_5 button:has-text("Undo")');
+  await cloud.click('#b-block_5 button:has-text("No thanks")');
+  await cloud.waitForSelector('#b-block_5', { state: 'detached' });
+  await cloud.click('#status button:has-text("Undo")');
+  await cloud.waitForSelector('#b-block_5 button:has-text("Make a short clip")');
+  check('website: a clip idea is put away with No thanks, and comes back with Undo', true);
+
   cloud.once('dialog', d => d.accept());
   await cloud.click('#b-block_4 button:has-text("Take out")');
   await cloud.waitForSelector('#b-block_4 button.primary:has-text("Publish")');

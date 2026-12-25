@@ -68,6 +68,10 @@ const data = {
       body: 'Bring the page you would save from a fire.', history: [], image: null, caption: '', action: 'publish', action_to: '',
       svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#f1dfb8"/></svg>',
       done_at: ago(8), done_url: null, commons_id: 'one-page-each-0f0e0d', journal_ids: ['journal_3'] }, 8), revised_at: ago(8) },
+    // An idea for a short clip, waiting for an answer.
+    { ...row({ id: 'block_5', work_id: 'work_script', parent_id: 'block_2', position: 3, title: 'The page nobody claims', stage: 'video',
+      body: 'Four pages on the table, and one that nobody wrote.', history: [], image: null, svg: null, caption: '', action: 'none', action_to: '',
+      done_at: null, done_url: null, journal_ids: [] }, 9), revised_at: ago(9) },
   ],
   // Published, and improved by the agent since then.
   block_reactions: [

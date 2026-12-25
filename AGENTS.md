@@ -43,7 +43,8 @@ Read `README.md` first.
     `ProjectsView.swift` (Projects tab), `WorksViews.swift` (Feed tab, work reader, reactions, share/send/publish), `SVGRaster.swift`
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
-    (`docs/works-agent.md`); the app only writes reactions.
+    (`docs/works-agent.md`); the app only writes reactions. A block with stage `video`, no film and no voice clip is a clip
+    idea: only in the Feed, and filmed after a `film` reaction.
   - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage and a mood (`blocks.clip`);
     `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
     and music, `ClipRenderer.swift` draws the video, `VoiceClipStore.swift` makes them one at a time and shows
