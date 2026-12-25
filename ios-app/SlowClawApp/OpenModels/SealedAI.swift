@@ -34,7 +34,10 @@ final class SealedAI {
     }
 
     func ask(rules: String, material: String, effort: String) async throws -> String {
-        let token = try await CloudSync.shared.accessToken()
+        try await send(rules: rules, material: material, effort: effort, token: CloudSync.shared.accessToken())
+    }
+
+    func send(rules: String, material: String, effort: String, token: String) async throws -> String {
         do {
             let router = try await connection()
             try await router.ensureVerified()

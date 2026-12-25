@@ -666,6 +666,19 @@ final class OpenModelTests: XCTestCase {
         XCTAssertEqual(try SealedAI.answer(Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8), status: 200), "ok")
     }
 
+    /// Against the live relay: a sealed machine passes the check, a request is locked to it, and the relay turns
+    /// away someone without an account. Skipped without a network; a failed check is a failure.
+    @MainActor func testSealedMachinePassesTheCheck() async throws {
+        do {
+            _ = try await SealedAI.shared.send(rules: "Test", material: "Test", effort: "low", token: "none")
+            XCTFail("The relay answered a stranger")
+        } catch let p as SealedAI.Problem {
+            if p.message.hasPrefix("Could not reach") { throw XCTSkip(p.message) }
+            XCTAssertNotNil(SealedAI.shared.checkedAt, p.message)
+            XCTAssertTrue(p.waits, p.message)
+        }
+    }
+
     func testEntriesAreReadOnceUnlessTheyGrow() {
         let now = Date(), body = String(repeating: "word ", count: 40)
         var j = Journal(id: "j", title: "", body: body, transcript: nil, audioPath: nil, moreAudio: nil, createdAt: now, updatedAt: now,
