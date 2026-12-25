@@ -142,7 +142,9 @@ moving along on screen and soft music underneath. **You only pick the passage.**
 get audio. The owner's iPhone finds the words in the recording, cuts out long silences, adds the
 music and makes a vertical video and a sound file, which the owner shares from the Feed.
 
-**When.** At most one clip per run, from an entry this run reads as new, and at most one per entry.
+**When.** At most one clip per run and two in 24 hours, and at most one per entry unless the owner asks
+for more. Look at the entries this run reads as new first. If none of them holds a passage, look at
+the entries of the last seven days, also ones an earlier run has handled.
 Make one when the owner asks for it in an entry ("make a clip of this"), or when an entry holds a
 passage that is worth hearing by itself. Most entries hold none, and that is fine. Skip an entry
 that already has a clip, and entries that read as typed rather than spoken (lists, links, pasted
