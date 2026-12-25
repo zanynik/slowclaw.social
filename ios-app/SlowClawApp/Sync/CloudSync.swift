@@ -197,6 +197,7 @@ final class CloudSync: ObservableObject {
         UserDefaults.standard.removeObject(forKey: linkedKey)
         SecItemDelete(Self.keychain as CFDictionary)
         resetCursors()
+        WorksStore.shared.authorID = nil
         status = nil
     }
 
@@ -349,6 +350,10 @@ final class CloudSync: ObservableObject {
             if let runs = try? await rest("GET", "works_agent_runs?select=id,started_at,finished_at&order=started_at.desc&limit=10"),
                let rows = (try? JSONSerialization.jsonObject(with: runs)) as? [[String: Any]] {
                 for r in rows { if let x = WorksStore.run(from: r) { works.applyRemote(run: x) } }
+            }
+            // The owner's page in the commons; null until something is there.
+            if let answer = try? await rest("POST", "rpc/commons_my_page", body: Data("{}".utf8)) {
+                works.authorID = (try? JSONSerialization.jsonObject(with: answer, options: .fragmentsAllowed)) as? String
             }
             // Discover never holds up the journals: an account without its tables still syncs.
             let discover = DiscoverStore.shared

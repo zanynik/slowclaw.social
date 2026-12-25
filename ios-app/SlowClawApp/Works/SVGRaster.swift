@@ -9,8 +9,10 @@ final class SVGRaster: NSObject, WKNavigationDelegate {
     private var webView: WKWebView?
     private var finished: CheckedContinuation<Bool, Never>?
 
-    static func render(_ svg: String, width: CGFloat = 960) async -> UIImage? {
+    static func render(_ svg: String) async -> UIImage? {
         guard SVGCheck.isSafe(svg) else { return nil }
+        // Upright pictures (quote cards) are narrower, so they do not take twice the memory.
+        let width: CGFloat = SVGCheck.aspect(svg) < 1 ? 540 : 960
         let r = SVGRaster()
         return await r.draw(svg, width: width)
     }

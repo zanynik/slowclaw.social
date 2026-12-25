@@ -90,6 +90,38 @@ struct Block: Codable, Identifiable, Hashable {
         return URL(string: s)
     }
     var commonsURL: URL? { Commons.page(commonsID) }
+    /// Out in the world: in the commons, on the owner's website, or both.
+    var isPublished: Bool { doneAt != nil || commonsURL != nil }
+}
+
+/// Which pieces Projects shows.
+enum PieceFilter: String, CaseIterable, Identifiable {
+    case all, drafts, published
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .all: return "All"
+        case .drafts: return "Drafts"
+        case .published: return "Published"
+        }
+    }
+
+    func shows(_ b: Block) -> Bool {
+        switch self {
+        case .all: return true
+        case .drafts: return !b.isPublished
+        case .published: return b.isPublished
+        }
+    }
+
+    /// "3 parts", "1 draft", "2 published".
+    func count(_ n: Int) -> String {
+        switch self {
+        case .all: return "\(n) \(n == 1 ? "part" : "parts")"
+        case .drafts: return "\(n) \(n == 1 ? "draft" : "drafts")"
+        case .published: return "\(n) published"
+        }
+    }
 }
 
 /// The commons: published pieces, open to everyone at slowclaw.social/commons/. Written by the works
@@ -98,6 +130,12 @@ enum Commons {
     nonisolated static func page(_ id: String?) -> URL? {
         guard let id, id.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) != nil else { return nil }
         return URL(string: "https://slowclaw.social/commons/\(id)/")
+    }
+
+    /// An author's page, with everything they have published.
+    nonisolated static func authorPage(_ id: String?) -> URL? {
+        guard let id, id.range(of: "^[a-z0-9][a-z0-9-]*$", options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://slowclaw.social/commons/by/\(id)/")
     }
 }
 
@@ -138,6 +176,10 @@ final class WorksStore: ObservableObject {
     @Published private(set) var runs: [AgentRun] = []
     /// When the owner last opened the feed, for the tab's badge.
     @Published private(set) var lastLooked: Date?
+    /// The owner's address in the commons, once something of theirs is there. Asked for on every sync.
+    @Published var authorID: String? = UserDefaults.standard.string(forKey: "slowclaw.commons.author") {
+        didSet { UserDefaults.standard.set(authorID, forKey: "slowclaw.commons.author") }
+    }
     var onLocalChange: (@MainActor () -> Void)?
     private var saveTask: Task<Void, Never>?
     private var imageCache: [String: UIImage] = [:]
@@ -196,8 +238,8 @@ final class WorksStore: ObservableObject {
         blocks.filter { b in !b.deleted && work(b.workID) != nil }.sorted { $0.changedAt > $1.changedAt }
     }
 
-    func blocks(in workID: String) -> [Block] {
-        blocks.filter { $0.workID == workID && !$0.deleted }.sorted { $0.position == $1.position ? $0.createdAt < $1.createdAt : $0.position < $1.position }
+    func blocks(in workID: String, _ filter: PieceFilter = .all) -> [Block] {
+        blocks.filter { $0.workID == workID && !$0.deleted && filter.shows($0) }.sorted { $0.position == $1.position ? $0.createdAt < $1.createdAt : $0.position < $1.position }
     }
 
     func reactions(for blockID: String) -> [BlockReaction] {
@@ -228,6 +270,9 @@ final class WorksStore: ObservableObject {
         return img
     }
 
+    /// A quote card: its words are in the picture, so they are not repeated under it.
+    func isCard(_ b: Block) -> Bool { work(b.workID)?.kind == "card" && hasPicture(b) }
+
     func hasPicture(_ b: Block) -> Bool { b.svg != nil || b.image != nil }
 
     /// The work's thumbnail: its cover once drawn, else the first picture among its blocks.
@@ -256,11 +301,11 @@ final class WorksStore: ObservableObject {
 
     /// Works grouped by the top idea of the atlas they belong to (a project such as
     /// "The Moneyless World"), the most recently worked-on first; works with no idea go
-    /// under nil, last.
-    func projects(atlas: AtlasStore) -> [(page: AtlasPage?, works: [Work])] {
+    /// under nil, last. With a filter, only works that have such a piece.
+    func projects(atlas: AtlasStore, _ filter: PieceFilter = .all) -> [(page: AtlasPage?, works: [Work])] {
         var groups: [String: [Work]] = [:]
         var order: [String] = []
-        let recent = visibleWorks.map { ($0, lastActivity($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
+        let recent = visibleWorks.filter { filter == .all || !blocks(in: $0.id, filter).isEmpty }.map { ($0, lastActivity($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
         for w in recent {
             var top = atlas.page(w.pageID)
             var seen: Set<String> = []
@@ -332,8 +377,15 @@ final class WorksStore: ObservableObject {
     func withdraw(_ b: Block) async throws {
         guard let piece = b.commonsID else { return }
         try await CloudSync.shared.call("commons_withdraw", ["p_piece": piece])
-        if let i = blocks.firstIndex(where: { $0.id == b.id }) { blocks[i].commonsID = nil }
-        scheduleSave()
+        if let i = blocks.firstIndex(where: { $0.id == b.id }) {
+            blocks[i].commonsID = nil
+            // Published nowhere else: a draft again, which only a new tap can publish. The server does the same.
+            if b.doneURL == nil {
+                blocks[i].doneAt = nil
+                for r in reactions(for: b.id) where r.kind == .approve { update(r.id) { $0.deleted = true; $0.updatedAt = Date() } }
+            }
+        }
+        changed()
     }
 
     private func add(_ kind: ReactionKind, block b: Block, note: String = "", at now: Date = Date()) {

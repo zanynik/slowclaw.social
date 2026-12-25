@@ -5,11 +5,18 @@ struct ProjectsView: View {
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var atlas: AtlasStore
     @EnvironmentObject private var cloud: CloudSync
+    @State private var filter = PieceFilter.all
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    if let page = Commons.authorPage(works.authorID) {
+                        Link(destination: page) {
+                            ProjectsLinkRow(title: "My public page", subtitle: "What others see of you in the commons", symbol: "globe", mark: "arrow.up.right")
+                        }
+                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                    }
                     if works.visibleWorks.isEmpty {
                         ContentUnavailableView {
                             Label("No projects yet", systemImage: "square.grid.2x2")
@@ -17,7 +24,8 @@ struct ProjectsView: View {
                             Text("Keep journaling. Each thing your journals grow into, a script, an essay, a book, appears here as a project.")
                         }
                     } else {
-                        ProjectsGrid()
+                        FilterPicker(filter: $filter)
+                        ProjectsGrid(filter: $filter)
                     }
                     NavigationLink { AtlasView() } label: {
                         ProjectsLinkRow(title: "Idea atlas", subtitle: "\(atlas.visiblePages.count) ideas and every step on them", symbol: "sparkles")
@@ -32,10 +40,33 @@ struct ProjectsView: View {
     }
 }
 
+/// All, Drafts or Published.
+struct FilterPicker: View {
+    @Binding var filter: PieceFilter
+
+    var body: some View {
+        Picker("Show", selection: $filter) {
+            ForEach(PieceFilter.allCases) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
+/// Said when the filter leaves nothing.
+struct NothingFiltered: View {
+    let filter: PieceFilter
+
+    var body: some View {
+        Text(filter == .published ? "Nothing published yet. Tap Publish on a piece you like." : "No drafts here: everything is published.")
+            .font(.callout).foregroundStyle(.secondary)
+    }
+}
+
 struct ProjectsLinkRow: View {
     let title: String
     let subtitle: String
     let symbol: String
+    var mark = "chevron.right"
 
     var body: some View {
         HStack(spacing: 12) {
@@ -45,7 +76,7 @@ struct ProjectsLinkRow: View {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            Image(systemName: mark).font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .padding(12)
         .contentShape(Rectangle())

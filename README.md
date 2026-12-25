@@ -30,9 +30,9 @@ audio stays on the phone                      owner-only RLS                  st
 | Tab | What it does |
 | --- | --- |
 | Journal | All entries by day, your to-dos (checklist button: every open to-do in one list; check things off or add one), search (text and titles), big record button, write button, and an **import** button for audio files (for example from Voice Memos: select one or more, Share → SlowClaw, or Save to Files and import). Imported audio stays on the phone and is transcribed there. Tap an entry to edit it, replay its audio or see the original transcript. Long-press an entry to share or delete it. |
-| Feed | What your journaling has produced: finished blocks such as a scene of a script, a passage, a storyboard frame, a short film of a scene or a **voice clip**, newest first, with one line on when it was last updated. Open a work to read it whole, with every earlier version. React with 👍 / 👎 or say what to change, typed or spoken (the audio of a comment is deleted once it is written out); **Share** uses the share sheet, **Send** opens your own mail app, **Publish** goes out on the works agent's next run. See `docs/works-agent.md`. |
+| Feed | What your journaling has produced: finished blocks such as a scene of a script, a passage, a storyboard frame, a short film of a scene, a **voice clip**, a **quote card** or a **short post**, newest first, with one line on when it was last updated. Open a work to read it whole, with every earlier version. React with 👍 / 👎 or say what to change, typed or spoken (the audio of a comment is deleted once it is written out); **Share** uses the share sheet, **Send** opens your own mail app, **Publish** goes out on the works agent's next run. See `docs/works-agent.md`. |
 | Discover | Articles, news and videos from the outside world, the most important on top, each chosen for one of your ideas: **Fill a gap**, **Go further** or **Think again**. Each says what it is, why it matters to that idea, and leaves you a question to record a journal about. Keep it, turn it down, or say what you would rather see; the agent reads that before it looks again. Every search it sent is listed. See `docs/discover.md`. |
-| Projects | What your journals have grown into, as thumbnails, most recently worked on first, then the **Idea atlas**. |
+| Projects | What your journals have grown into, as thumbnails, most recently worked on first. **All / Drafts / Published** shows only what is still yours or what is out, and **My public page** opens your page in the commons. Then the **Idea atlas**. |
 | Settings (gear on Journal) | Sync (with this iPhone's key or email), sign a browser in by QR, the local view, a backup of your key, export. |
 
 Say "Record a journal in SlowClaw" to Siri, or put the **Record journal** shortcut on the Action
@@ -60,6 +60,9 @@ mood. Your iPhone cuts it from the recording, shortens long silences, adds soft 
 as you say them. Share it as a vertical video or as audio only. **Publish** uploads that one clip
 and puts it on zanynik.com and in the commons; the recording itself never leaves the phone.
 
+**Quote cards** (a short message on an upright picture) and **short posts** are the quickest things to
+share. The agent makes at most two of each a day. Publish puts them in the commons only.
+
 **Projects** shows each work as a thumbnail with its title, grouped by the top idea it belongs
 to (for example The Moneyless World → the movie script and the book). The top of the Feed shows when
 the agent last ran.
@@ -79,7 +82,7 @@ The commons holds what people published from SlowClaw. **Published pieces travel
    a piece to their Discover when it fills a gap, goes further or disagrees well. No likes, no
    follower counts, and authors are not told who was matched.
 
-Authors can take a piece out again. Readers can report a piece or block its author; a piece that three
+Authors can take a piece out again; one that was only in the commons is then a draft again. Readers can report a piece or block its author; a piece that three
 accounts report is taken down until reviewed (`select commons_review('<piece id>', true)` puts it back,
 `false` keeps it down). An author needs a row in `commons_authors` (public name and address) before the first piece.
 

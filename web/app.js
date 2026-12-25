@@ -7,7 +7,7 @@ const MODE = window.SLOWCLAW_MODE === 'local' ? 'local' : 'cloud';
 const SUPABASE_URL = 'https://docmtelcjyvfyjlujibb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_w9ZdQLfwKjo56BDs24ziag_tt2_X_Z3';
 const SESSION_KEY = MODE === 'local' ? 'slowclaw.local.v1' : 'slowclaw.session.v2';
-const state = { session: null, journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, loading: false, error: null, query: '' };
+const state = { session: null, journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, author: null, loading: false, error: null, query: '' };
 const app = document.getElementById('app');
 
 // ---------- tiny DOM helper (text is always set via textContent) ----------
@@ -112,7 +112,7 @@ function signOut() {
   players.clear();
   if (MODE === 'local' && state.session) phone('POST', 'api/signout').catch(() => {});
   saveSession(null);
-  Object.assign(state, { journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, error: null, query: '' });
+  Object.assign(state, { journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, author: null, error: null, query: '' });
   render();
 }
 
@@ -146,13 +146,14 @@ async function loadAll() {
       }
       // The atlas tables are newer: an account without them still loads everything else.
       const optional = table => fetchAll(table).catch(() => []);
-      const [journals, items, domains, pages, snippets, works, blocks, reactions, runs, finds, findReacts, findRuns] = await Promise.all([fetchAll('journals'),
+      const [journals, items, domains, pages, snippets, works, blocks, reactions, runs, finds, findReacts, findRuns, author] = await Promise.all([fetchAll('journals'),
         fetchAll('space_items'), optional('atlas_domains'), optional('atlas_pages'), optional('atlas_snippets'),
         optional('works'), optional('blocks'), optional('block_reactions'),
         rest('GET', 'works_agent_runs?select=id,started_at,finished_at&order=started_at.desc&limit=10').catch(() => []),
         optional('finds'), optional('find_reactions'),
-        rest('GET', 'discover_runs?select=id,started_at,summary,searches&order=started_at.desc&limit=5').catch(() => [])]);
-      Object.assign(state, { journals, items, atlas: { domains, pages, snippets }, works: { works, blocks, reactions, runs }, discover: { finds, reactions: findReacts, runs: findRuns } });
+        rest('GET', 'discover_runs?select=id,started_at,summary,searches&order=started_at.desc&limit=5').catch(() => []),
+        rest('POST', 'rpc/commons_my_page', {}).catch(() => null)]);
+      Object.assign(state, { journals, items, atlas: { domains, pages, snippets }, works: { works, blocks, reactions, runs }, discover: { finds, reactions: findReacts, runs: findRuns }, author });
     }
   } catch (e) {
     state.error = e.message;
@@ -730,7 +731,9 @@ function svgToPng(svg) {
     const im = new Image();
     im.onload = () => {
       const c = document.createElement('canvas');
-      c.width = im.naturalWidth || 960; c.height = im.naturalHeight || 540;
+      // Sized by the viewBox: a drawing without a width has no size of its own.
+      const [w, h] = (svg.match(/viewBox\s*=\s*"([^"]*)"/) || [, ''])[1].trim().split(/[\s,]+/).slice(2).map(Number);
+      c.width = w < h ? 1080 : 1920; c.height = Math.round(c.width * (w > 0 && h > 0 ? h / w : 9 / 16));
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
       resolve(c.toDataURL('image/png'));
     };
@@ -739,13 +742,15 @@ function svgToPng(svg) {
   });
 }
 async function shareBlock(b) {
-  const text = [b.title, b.body].filter(Boolean).join('\n\n');
+  // A post goes out as it is written; its title is only a label here.
+  const post = workByID(b.work_id)?.kind === 'post';
+  const text = post && b.body ? b.body : [b.title, b.body].filter(Boolean).join('\n\n');
   try {
     const img = safeImage(b.image) || (safeSvg(b.svg) ? await svgToPng(b.svg) : null);
     if (img && navigator.canShare) {
       const blob = await (await fetch(img)).blob();
       const file = new File([blob], (b.title || 'block').replace(/[^\w-]+/g, '-') + (blob.type === 'image/png' ? '.png' : '.jpg'), { type: blob.type });
-      if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: b.title, text: b.caption || b.title }); return; }
+      if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: b.title, ...(isCard(b) ? {} : { text: post ? text : b.caption || b.title }) }); return; }
     }
     if (navigator.share) { await navigator.share({ title: b.title, text }); return; }
     await navigator.clipboard.writeText(text); flash('Copied');
@@ -786,6 +791,8 @@ async function withdraw(b) {
   try {
     if (!(await rest('POST', 'rpc/commons_withdraw', { p_piece: b.commons_id }))) throw new Error('It is not in the commons any more.');
     b.commons_id = null;
+    // Published nowhere else: a draft again, as commons_withdraw made it on the server.
+    if (!b.done_url) { b.done_at = null; reactionsFor(b.id).filter(r => r.kind === 'approve').forEach(r => { r.deleted = true; }); }
     flash('Taken out of the commons.');
   } catch (e) { flash(e.message, { sticky: true }); }
   render();
@@ -825,18 +832,20 @@ function reactionBar(b) {
       : approved ? h('span', { class: 'muted small' }, 'Publishing soon')
       : h('button', { class: 'primary', onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '”? It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish')) : null);
 }
+// A quote card says it all in its picture, so its words are not repeated under it.
+const isCard = b => workByID(b.work_id)?.kind === 'card' && !!pictureOf(b);
 function blockCard(b, inFeed) {
   const w = workByID(b.work_id), img = pictureOf(b);
-  const picture = img ? h('img', { src: img, alt: b.caption || b.title || '', loading: 'lazy' }) : null;
+  const picture = img ? h('img', { src: img, alt: (isCard(b) ? b.body : b.caption) || b.title || '', loading: 'lazy', class: isCard(b) ? 'upright' : '' }) : null;
   const notes = reactionsFor(b.id).filter(r => r.kind === 'note');
   return h('article', { class: 'block' + (inFeed ? ' card' : ''), id: 'b-' + b.id },
-    inFeed && w ? h('button', { class: 'link small muted', onclick: () => go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)) },
+    inFeed && w ? h('button', { class: 'link small muted', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)); } },
       w.title + ' · ' + ({ text: 'Text', image: 'Picture', '3d': '3D', video: 'Video' }[b.stage] || b.stage) + ' · ' + dayLabel(changedAt(b)) + ' →') : null,
-    b.title ? h('h2', {}, b.title) : null,
+    b.title && !isCard(b) ? h('h2', {}, b.title) : null,
     safeClip(b.video) ? clipView(b, picture) : picture,
     b.clip && !safeClip(b.video) ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play, share and publish it in the iPhone app: the recording is only there.') : null,
-    b.body ? blockText(b) : null,
-    b.caption ? h('p', { class: 'muted small caption' }, b.caption) : null,
+    b.body && !isCard(b) ? blockText(b) : null,
+    b.caption && !isCard(b) ? h('p', { class: 'muted small caption' }, b.caption) : null,
     !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
     !inFeed && (b.history || []).length ? h('details', { class: 'small' }, h('summary', { class: 'muted' }, `${b.history.length + 1} versions`),
       versionsOf(b).reverse().map(v => h('div', { class: 'version' }, h('div', { class: 'muted' }, dayLabel(v.at)), h('p', {}, v.body)))) : null,
@@ -855,6 +864,7 @@ function workView(id) {
   const w = workByID(id);
   if (!w) return h('div', {}, h('h1', {}, 'Feed'), h('p', { class: 'muted' }, 'This work is not here any more.'), h('button', { class: 'link', onclick: () => go('#/feed') }, 'Back to the feed'));
   const idea = atlasPage(w.page_id), pub = safeHttps(w.published_url);
+  const filter = workFilter.id === id ? workFilter.filter : 'all', all = workBlocks(id), shown = all.filter(PIECES[filter].shows);
   const focus = decodeURIComponent(location.hash.split('/')[3] || '');
   if (focus) setTimeout(() => document.getElementById('b-' + focus)?.scrollIntoView({ block: 'start' }), 0);
   return h('div', { class: 'feed work' },
@@ -863,7 +873,8 @@ function workView(id) {
     w.summary ? h('p', { class: 'muted' }, w.summary) : null,
     h('p', { class: 'small' }, idea ? h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, idea.title) : null,
       pub ? [' · ', h('a', { href: pub, target: '_blank', rel: 'noopener noreferrer' }, 'Published version')] : null),
-    workBlocks(id).map(b => blockCard(b, false)));
+    filter !== 'all' || new Set(all.map(isPublished)).size > 1 ? filterBar(filter, f => { workFilter = { id, filter: f }; render(); }) : null,
+    shown.length || !all.length ? shown.map(b => blockCard(b, false)) : nothingFiltered(filter));
 }
 
 // One line: when the works agent last ran.
@@ -886,17 +897,30 @@ function topIdea(pageID) {
 // When anything in a work last changed: the work itself or any of its blocks.
 const lastActivity = w => workBlocks(w.id).map(changedAt).reduce((m, t) => t > m ? t : m, w.updated_at);
 const whenLabel = iso => iso ? dayLabel(iso).replace(/^(Today|Yesterday)$/, m => m.toLowerCase()) : '';
-// Projects, the most recently worked-on first (works with no idea last).
+// Which pieces Projects shows. Published: in the commons, on the owner's website, or both.
+const isPublished = b => !!(b.done_at || commonsURL(b.commons_id));
+const PIECES = {
+  all: { label: 'All', shows: () => true, count: n => `${n} ${n === 1 ? 'part' : 'parts'}` },
+  drafts: { label: 'Drafts', shows: b => !isPublished(b), count: n => `${n} ${n === 1 ? 'draft' : 'drafts'}` },
+  published: { label: 'Published', shows: isPublished, count: n => `${n} published` },
+};
+let projectFilter = 'all', workFilter = { id: null, filter: 'all' };
+const filterBar = (now, pick) => h('div', { class: 'filters' }, Object.entries(PIECES).map(([key, { label }]) =>
+  h('button', { class: now === key ? 'on' : '', 'aria-pressed': String(now === key), onclick: () => pick(key) }, label)));
+const projectFilterBar = () => filterBar(projectFilter, f => { projectFilter = f; render(); });
+const nothingFiltered = f => h('p', { class: 'muted' }, f === 'published' ? 'Nothing published yet. Press Publish on a piece you like.' : 'No drafts here: everything is published.');
+const piecesOf = w => workBlocks(w.id).filter(PIECES[projectFilter].shows);
+// Projects, the most recently worked-on first (works with no idea last), as filtered.
 function projectGroups() {
   const groups = new Map();
-  for (const w of state.works.works.filter(w => !w.deleted).map(w => [w, lastActivity(w)]).sort((a, b) => b[1].localeCompare(a[1])).map(x => x[0])) {
+  for (const w of state.works.works.filter(w => !w.deleted && (projectFilter === 'all' || piecesOf(w).length)).map(w => [w, lastActivity(w)]).sort((a, b) => b[1].localeCompare(a[1])).map(x => x[0])) {
     const top = topIdea(w.page_id), key = top ? top.id : '_other';
     if (!groups.has(key)) groups.set(key, { key, title: top ? top.title : 'Other works', works: [] });
     groups.get(key).works.push(w);
   }
   return [...groups.values()].sort((a, b) => (a.key === '_other') - (b.key === '_other'));
 }
-const KIND_MARK = { script: '🎬', book: '📖', essay: '📝', email: '✉️', post: '💬', video: '▶️', game: '🎮' };
+const KIND_MARK = { script: '🎬', book: '📖', essay: '📝', email: '✉️', post: '💬', card: '❝', video: '▶️', game: '🎮' };
 function thumb(src, title, subtitle, mark, onclick) {
   return h('button', { class: 'thumb', onclick },
     h('div', { class: 'thumb-pic' }, src ? h('img', { src, alt: '' }) : h('span', {}, mark || '📄')),
@@ -907,9 +931,12 @@ function projectsView() {
   const groups = projectGroups();
   return h('div', {},
     h('h1', {}, 'Projects'),
+    MODE === 'cloud' && /^[a-z0-9][a-z0-9-]*$/.test(state.author || '')
+      ? h('p', {}, h('a', { href: '/commons/by/' + state.author + '/' }, 'My public page'), h('span', { class: 'muted small' }, ' · what others see of you in the commons')) : null,
+    state.works.works.some(w => !w.deleted) ? projectFilterBar() : null,
     groups.length ? h('div', { class: 'thumbs' }, groups.map(g => thumb(coverOf(g.works[0]), g.title,
       `${g.works.length} ${g.works.length === 1 ? 'work' : 'works'} · ${whenLabel(lastActivity(g.works[0]))}`, KIND_MARK[g.works[0].kind], () => go('#/project/' + encodeURIComponent(g.key)))))
-      : h('p', { class: 'muted' }, 'No works yet.'));
+      : projectFilter === 'all' ? h('p', { class: 'muted' }, 'No works yet.') : nothingFiltered(projectFilter));
 }
 function projectView(key) {
   const g = projectGroups().find(g => g.key === key);
@@ -918,9 +945,10 @@ function projectView(key) {
     h('button', { class: 'link small', onclick: () => go('#/projects') }, '← Projects'),
     h('h1', {}, g ? g.title : (idea?.title || 'Other works')),
     idea ? h('p', { class: 'small' }, h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, 'Open the idea in the atlas')) : null,
-    g ? h('div', { class: 'thumbs' }, g.works.map(w => { const n = workBlocks(w.id).length;
-      return thumb(coverOf(w), w.title, `${n} ${n === 1 ? 'part' : 'parts'} · ${whenLabel(lastActivity(w))}`, KIND_MARK[w.kind], () => go('#/work/' + encodeURIComponent(w.id))); }))
-      : h('p', { class: 'muted' }, 'Nothing here any more.'));
+    projectFilterBar(),
+    g ? h('div', { class: 'thumbs' }, g.works.map(w => {
+      return thumb(coverOf(w), w.title, `${PIECES[projectFilter].count(piecesOf(w).length)} · ${whenLabel(lastActivity(w))}`, KIND_MARK[w.kind], () => { workFilter = { id: w.id, filter: projectFilter }; go('#/work/' + encodeURIComponent(w.id)); }); }))
+      : projectFilter === 'all' ? h('p', { class: 'muted' }, 'Nothing here any more.') : nothingFiltered(projectFilter));
 }
 
 // ---------- discover: things from outside, chosen for the ideas in the atlas (written by the works agent) ----------

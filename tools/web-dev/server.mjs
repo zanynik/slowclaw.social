@@ -46,6 +46,7 @@ const data = {
       cover: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1d2b4f"/></svg>' }, 0),
     row({ id: 'work_notes', page_id: null, title: 'Loose notes', kind: 'essay', summary: '', published_url: null,
       cover: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3" onload="alert(1)"><rect width="4" height="3"/></svg>' }, 2),
+    row({ id: 'quote-cards', page_id: null, title: 'Quote cards', kind: 'card', summary: '', published_url: null, cover: null }, 8),
   ],
   works_agent_runs: [
     { id: 'run_1', started_at: ago(0), finished_at: ago(0), summary: 'Wrote scene 1 from the newest journal.', session_url: 'https://claude.ai/code/session_example123' },
@@ -63,6 +64,10 @@ const data = {
       clip: { journal_id: 'journal_3', quotes: ['Four chairs are enough to begin with.'], mood: 'warm' },
       body: 'Four chairs are enough to begin with.', history: [], image: null, svg: null, caption: '', action: 'publish', action_to: '',
       done_at: null, done_url: null, journal_ids: ['journal_3'] }, 7), revised_at: ago(7) },
+    { ...row({ id: 'block_4', work_id: 'quote-cards', parent_id: null, position: 1, title: 'One page each', stage: 'image',
+      body: 'Bring the page you would save from a fire.', history: [], image: null, caption: '', action: 'publish', action_to: '',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#f1dfb8"/></svg>',
+      done_at: ago(8), done_url: null, commons_id: 'one-page-each-0f0e0d', journal_ids: ['journal_3'] }, 8), revised_at: ago(8) },
   ],
   block_reactions: [],
   finds: [

@@ -48,13 +48,21 @@ const https = url => /^https:\/\/[^\s"<>]+$/.test(url || '') ? url : null;
 const safeSvg = svg => typeof svg === 'string' && svg.length <= 60000 && /^\s*<svg[\s>]/i.test(svg)
   && !/<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=/i
     .test(svg.replace(/xmlns(:xlink)?\s*=\s*"http:\/\/www\.w3\.org\/[0-9]{4}\/(svg|xlink)"/gi, ''));
-const KINDS = { script: 'Scene', book: 'Passage', essay: 'Essay', document: 'Text', email: 'Letter', post: 'Post', video: 'Film', game: 'Game' };
+const KINDS = { script: 'Scene', book: 'Passage', essay: 'Essay', document: 'Text', email: 'Letter', post: 'Post', card: 'Quote card', video: 'Film', game: 'Game' };
 const kindOf = p => p.has_film ? 'Film' : KINDS[p.kind] || 'Text';
 const day = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const pageOf = p => `${SITE}/commons/${p.id}/`;
 const pictureOf = p => p.picture ? `${pageOf(p)}picture.png` : null;
 const filmOf = p => p.has_film ? `${SUPABASE_URL}/functions/v1/commons-film/${p.id}.mp4` : null;
 const authorPage = a => `${SITE}/commons/by/${a.id}/`;
+// Width over height of a drawing: storyboards are 16:9, quote cards 4:5.
+const shape = svg => {
+  const [w, h] = (/viewBox\s*=\s*"([^"]*)"/i.exec(svg)?.[1] || '').trim().split(/[\s,]+/).slice(2).map(Number);
+  return w > 0 && h > 0 ? Math.min(3, Math.max(1 / 3, w / h)) : 16 / 9;
+};
+// A quote card says it all in its picture; its words go in the picture's description.
+const isCard = p => p.kind === 'card' && p.picture && !p.has_film;
+const altOf = p => isCard(p) ? p.body : p.caption;
 const prose = p => p.kind === 'script' ? `<div class="script">${esc(p.body)}</div>`
   : p.body.split(/\n\s*\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('\n');
 
@@ -100,7 +108,7 @@ const byline = (p, a) => `<a href="/commons/by/${esc(a.id)}/">${esc(a.name)}</a>
 
 const list = (pieces, authors) => pieces.length ? `<ul class="pieces">
 ${pieces.map(p => `<li>
-  ${p.picture ? `<a class="pic" href="/commons/${p.id}/" tabindex="-1" aria-hidden="true"><img src="/commons/${p.id}/picture.png" alt="" loading="lazy" width="960" height="540"></a>` : ''}
+  ${p.picture ? `<a class="pic" href="/commons/${p.id}/" tabindex="-1" aria-hidden="true"><img src="/commons/${p.id}/picture.png" alt="" loading="lazy" width="${p.picture.width}" height="${p.picture.height}"></a>` : ''}
   <div><h2><a href="/commons/${p.id}/">${esc(p.title)}</a></h2>
   <p>${esc(p.summary)}</p>
   <p class="small muted">${byline(p, authors.get(p.author))}</p></div>
@@ -115,8 +123,8 @@ function piecePage(p, a, more) {
 <h1>${esc(p.title)}</h1>
 <p class="muted">${byline(p, a)}</p>
 ${film ? `<video controls playsinline preload="${p.picture ? 'none' : 'metadata'}" src="${esc(film)}"${p.picture ? ' poster="picture.png"' : ''}></video>`
-    : p.picture ? `<img class="picture" src="picture.png" alt="${esc(p.caption)}" width="960" height="540">` : ''}
-${prose(p)}
+    : p.picture ? `<img class="picture${isCard(p) ? ' card' : ''}" src="picture.png" alt="${esc(altOf(p))}" width="${p.picture.width}" height="${p.picture.height}">` : ''}
+${isCard(p) ? '' : prose(p)}
 <footer class="small muted">
 <p>From “${esc(p.work_title)}”, grown from a journal in <a href="/">SlowClaw</a>.${link ? ` Also at <a href="${esc(link)}" rel="noopener">${esc(new URL(link).hostname)}</a>.` : ''}</p>
 <p>${p.ideas.map(i => `<span class="idea">${esc(i)}</span>`).join(' ')}</p>
@@ -153,7 +161,7 @@ const about = () => page({
 function rss({ title, description, url, self, pieces, authors }) {
   const item = p => {
     const a = authors.get(p.author), picture = pictureOf(p), film = filmOf(p);
-    const html = `${picture ? `<p><img src="${esc(picture)}" alt="${esc(p.caption)}"></p>` : ''}${film ? `<p><a href="${esc(pageOf(p))}">Watch the film</a></p>` : ''}${p.kind === 'script' ? `<pre>${esc(p.body)}</pre>` : prose(p)}`;
+    const html = `${picture ? `<p><img src="${esc(picture)}" alt="${esc(altOf(p))}"></p>` : ''}${film ? `<p><a href="${esc(pageOf(p))}">Watch the film</a></p>` : ''}${p.kind === 'script' ? `<pre>${esc(p.body)}</pre>` : prose(p)}`;
     return `<item>
 <title>${esc(p.title)}</title>
 <link>${esc(pageOf(p))}</link>
@@ -189,9 +197,11 @@ async function drawPictures(out, pieces) {
     const context = await browser.newContext({ viewport: { width: 960, height: 540 }, javaScriptEnabled: false, offline: true });
     const tab = await context.newPage();
     for (const p of drawable) {
-      await tab.setContent(`<style>body{margin:0}svg{display:block;width:960px;height:540px}</style>${p.svg}`);
+      const ratio = shape(p.svg), width = ratio < 1 ? 1080 : 960, height = Math.round(width / ratio);
+      await tab.setViewportSize({ width, height });
+      await tab.setContent(`<style>body{margin:0}svg{display:block;width:${width}px;height:${height}px}</style>${p.svg}`);
       await tab.screenshot({ path: join(out, 'commons', p.id, 'picture.png') });
-      p.picture = true;
+      p.picture = { width, height };
     }
   } finally { await browser.close(); }
 }

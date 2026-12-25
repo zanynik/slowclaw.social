@@ -24,6 +24,7 @@
 .piece h2 { font-size: 20px; margin: 32px 0 6px; }
 .piece .muted { font-size: 15px; }
 .piece .picture, .piece video { display: block; width: 100%; height: auto; border-radius: 12px; margin: 24px 0; }
+.piece .picture.card { max-width: 480px; margin-inline: auto; }
 .piece video { max-height: 78vh; background: #000; }
 .piece .script { white-space: pre-wrap; font: 15px/1.6 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
 .piece footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
