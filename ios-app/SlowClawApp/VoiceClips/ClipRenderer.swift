@@ -129,9 +129,9 @@ struct ClipPicture {
     }
 }
 
-/// Makes the files of one clip: the sound alone, the video, and a still for the Feed.
+/// Makes the files of one clip: the video, with its sound, and a still for the Feed.
 enum ClipRenderer {
-    struct Files: Equatable, Sendable { var video: URL, audio: URL, still: URL }
+    struct Files: Equatable, Sendable { var video: URL, still: URL }
 
     enum Problem: LocalizedError {
         case video
@@ -141,8 +141,7 @@ enum ClipRenderer {
     /// `name` is what the files are called when shared. `folder` must exist.
     static func render(_ spec: ClipSpec, title: String, recording: URL, transcript: TimedTranscript,
                        folder: URL, name: String, progress: @Sendable (Double) -> Void = { _ in }) async throws -> Files {
-        let files = Files(video: folder.appendingPathComponent(name + ".mp4"), audio: folder.appendingPathComponent(name + ".m4a"),
-                          still: folder.appendingPathComponent("still.jpg"))
+        let files = Files(video: folder.appendingPathComponent(name + ".mp4"), still: folder.appendingPathComponent("still.jpg"))
         let source = try AVAudioFile(forReading: recording)
         let duration = Double(source.length) / source.processingFormat.sampleRate
 
@@ -152,7 +151,9 @@ enum ClipRenderer {
         let plan = try ClipPlan.make(spec.quotes, transcript: transcript, duration: duration, quiet: quiet.sorted { $0.start < $1.start })
         let voice = ClipAudio.join(try plan.cuts.map { try ClipAudio.read(recording, from: $0.start, to: $0.end) })
         let mix = ClipAudio.mix(voice: voice, music: ClipAudio.music(spec.mood))
-        try ClipAudio.write(mix, to: files.audio)
+        let sound = folder.appendingPathComponent("sound.m4a")
+        defer { try? FileManager.default.removeItem(at: sound) }
+        try ClipAudio.write(mix, to: sound)
         try Task.checkCancellation()
 
         let length = Double(mix.left.count) / ClipAudio.rate
@@ -161,7 +162,7 @@ enum ClipRenderer {
         let silent = folder.appendingPathComponent("silent.mp4")
         defer { try? FileManager.default.removeItem(at: silent) }
         try await draw(picture, to: silent, still: files.still, progress: progress)
-        try await combine(video: silent, audio: files.audio, to: files.video)
+        try await combine(video: silent, audio: sound, to: files.video)
         return files
     }
 

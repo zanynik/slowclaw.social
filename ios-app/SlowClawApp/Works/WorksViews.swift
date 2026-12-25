@@ -345,10 +345,7 @@ struct ReactionBar: View {
         let isPost = works.work(block.workID)?.kind == "post"
         let text = isPost && !block.body.isEmpty ? block.body : [block.title, block.body].filter { !$0.isEmpty }.joined(separator: "\n\n")
         if let files = voiceClips.files(for: block) {
-            Menu {
-                ShareLink(item: files.video, subject: Text(block.title)) { Label("Video", systemImage: "play.rectangle") }
-                ShareLink(item: files.audio, subject: Text(block.title)) { Label("Audio only", systemImage: "waveform") }
-            } label: { Image(systemName: "square.and.arrow.up") }
+            ShareLink(item: files.video, subject: Text(block.title)) { Image(systemName: "square.and.arrow.up") }
             .accessibilityLabel("Share clip")
         } else if let file = block.video.flatMap({ clips.files[$0] }) {
             // Once the film has been played it is on the phone, so share the film itself.

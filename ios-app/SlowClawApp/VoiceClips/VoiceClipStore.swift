@@ -106,7 +106,7 @@ final class VoiceClipStore: ObservableObject {
     private static func files(_ b: Block, clip: ClipSpec, key: String) -> ClipRenderer.Files {
         let folder = folder(journal: clip.journalID).appendingPathComponent(key, isDirectory: true)
         let name = fileName(b.title)
-        return .init(video: folder.appendingPathComponent(name + ".mp4"), audio: folder.appendingPathComponent(name + ".m4a"),
+        return .init(video: folder.appendingPathComponent(name + ".mp4"),
                      still: folder.appendingPathComponent("still.jpg"))
     }
 

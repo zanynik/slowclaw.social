@@ -58,7 +58,7 @@ Works and blocks are read-only in the apps; your reactions are the only thing th
 **Voice clips** are short podcast-style pieces of your recordings, in your own voice. When an entry holds a
 passage worth hearing by itself, or you say "make a clip of this", the agent names the passage and a
 mood. Your iPhone cuts it from the recording, shortens long silences, adds soft music and shows the words
-as you say them. Share it as a vertical video or as audio only. **Publish** uploads that one clip
+as you say them. Share it as a vertical video. **Publish** uploads that one clip
 and puts it on zanynik.com and in the commons; the recording itself never leaves the phone.
 
 **Quote cards** (a short message on an upright picture) and **short posts** are the quickest things to

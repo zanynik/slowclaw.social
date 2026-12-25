@@ -581,7 +581,7 @@ final class VoiceClipTests: XCTestCase {
 
         let spec = ClipSpec(journalID: "j1", quotes: [t.text], mood: .calm)
         let files = try await ClipRenderer.render(spec, title: "Counting", recording: recording, transcript: t, folder: folder, name: "Counting")
-        let video = AVURLAsset(url: files.video), audio = AVURLAsset(url: files.audio)
+        let video = AVURLAsset(url: files.video)
         let pictures = try await video.loadTracks(withMediaType: .video), sound = try await video.loadTracks(withMediaType: .audio)
         XCTAssertEqual(pictures.count, 1)
         XCTAssertEqual(sound.count, 1)
@@ -589,12 +589,15 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertEqual(size, ClipPicture.size)
         // Ten words with the silence shortened to 0.6 s, plus the music before and after.
         let expected = 4.2 + 0.6 + ClipAudio.intro + ClipAudio.outro
-        let length = try await video.load(.duration).seconds, heard = try await audio.load(.duration).seconds
+        let length = try await video.load(.duration).seconds, heard = try await sound[0].load(.timeRange).duration.seconds
         XCTAssertEqual(length, expected, accuracy: 0.5)
         XCTAssertEqual(heard, length, accuracy: 0.2)
         XCTAssertNotNil(UIImage(contentsOfFile: files.still.path))
         // The quiet recording was brought up to a normal level.
-        let mixed = try ClipAudio.read(files.audio)
+        let heardFile = folder.appendingPathComponent("heard.m4a")
+        let export = try XCTUnwrap(AVAssetExportSession(asset: video, presetName: AVAssetExportPresetAppleM4A))
+        try await export.export(to: heardFile, as: .m4a)
+        let mixed = try ClipAudio.read(heardFile)
         XCTAssertGreaterThan(ClipAudio.speechLevel(ClipAudio.levels(mixed)), 0.1)
         XCTAssertLessThanOrEqual(mixed.map(abs).max() ?? 1, 1)
     }
