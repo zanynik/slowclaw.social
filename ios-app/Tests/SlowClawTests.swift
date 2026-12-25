@@ -627,3 +627,72 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertLessThanOrEqual(mixed.map(abs).max() ?? 1, 1)
     }
 }
+
+// MARK: - Open model
+
+final class OpenModelTests: XCTestCase {
+    func testDecisionIsReadStrictly() {
+        XCTAssertEqual(OpenPrompt.plans("```json\n{\"make\": []}\n```", allowed: OpenKind.allCases), [])
+        XCTAssertNil(OpenPrompt.plans("Nothing here.", allowed: OpenKind.allCases))
+        let answer = #"{"make":[{"form":"card","point":"a"},{"form":"card","point":"b"},{"form":"film","point":"c"},{"form":"clip","point":"d"}]}"#
+        XCTAssertEqual(OpenPrompt.plans(answer, allowed: [.card, .post]), [.init(kind: .card, point: "a")])
+    }
+
+    func testClipQuotesMustBeInTheEntry() {
+        let entry = "A bench is a place\nto wait for nothing. That is its whole point."
+        let good = #"{"title":"On benches","quotes":["A bench is a place to wait for nothing."],"mood":"calm"}"#
+        XCTAssertEqual(OpenPrompt.draft(good, kind: .clip, entry: entry)?.quotes, ["A bench is a place to wait for nothing."])
+        let changed = #"{"title":"On benches","quotes":["A bench is a spot to wait for nothing."],"mood":"calm"}"#
+        XCTAssertNil(OpenPrompt.draft(changed, kind: .clip, entry: entry))
+    }
+
+    func testCardFitsAndIsSafe() throws {
+        let words = "A bench is the only machine that works <best> when nobody & nothing uses it for anything"
+        let lines = try XCTUnwrap(OpenCard.lines(words))
+        XCTAssertEqual(lines.joined(separator: " "), words)
+        XCTAssertLessThanOrEqual(lines.count, 6)
+        for mood in ClipMood.allCases {
+            let svg = try XCTUnwrap(OpenCard.svg(words, mood: mood, seed: "seed"))
+            XCTAssertTrue(SVGCheck.isSafe(svg))
+            XCTAssertNotNil(XMLParser(data: Data(svg.utf8)).parse() ? svg : nil)
+            XCTAssertEqual(SVGCheck.aspect(svg), 0.8, accuracy: 0.001)
+        }
+        XCTAssertNil(OpenCard.lines(String(repeating: "longerwords ", count: 40)))
+    }
+
+    func testRelayRefusalsAreExplained() throws {
+        XCTAssertThrowsError(try SealedAI.answer(Data(#"{"error":"KEY_MISSING"}"#.utf8), status: 503)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, true) }
+        XCTAssertThrowsError(try SealedAI.answer(Data(), status: 502)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, false) }
+        XCTAssertEqual(try SealedAI.answer(Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8), status: 200), "ok")
+    }
+
+    func testEntriesAreReadOnceUnlessTheyGrow() {
+        let now = Date(), body = String(repeating: "word ", count: 40)
+        var j = Journal(id: "j", title: "", body: body, transcript: nil, audioPath: nil, moreAudio: nil, createdAt: now, updatedAt: now,
+                        status: .ready, organized: true, deleted: false, dirty: false)
+        let since = now.addingTimeInterval(-60)
+        XCTAssertTrue(OpenWriter.shouldRead(j, since: since, length: nil))
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: since, length: j.body.count))
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: now.addingTimeInterval(60), length: nil))
+        j.body += String(repeating: "more ", count: 100)
+        XCTAssertTrue(OpenWriter.shouldRead(j, since: since, length: body.count))
+        j.organized = false
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: since, length: nil))
+    }
+
+    /// The open model's pieces, and what is said about them, never go to the cloud.
+    @MainActor func testOpenPiecesStayOnThePhone() throws {
+        let store = WorksStore(), id = Block.openPrefix + UUID().uuidString, now = Date()
+        let b = Block(id: id, workID: OpenKind.post.workID, parentID: nil, position: 1, title: "t", stage: .text, body: "b", revisedAt: now,
+                      history: [], image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [],
+                      createdAt: now, updatedAt: now, deleted: false)
+        store.saveOpen(b, kind: .post)
+        XCTAssertTrue(store.feed.contains { $0.id == id })
+        XCTAssertFalse(store.visibleWorks.contains { $0.id == OpenKind.post.workID })
+        store.toggleThumb(.up, block: b)
+        store.toggleThumb(.down, block: b)
+        store.markAllDirty()
+        XCTAssertEqual(store.thumb(for: id), .down)
+        XCTAssertFalse(store.dirtyReactions.contains { $0.blockID == id })
+    }
+}

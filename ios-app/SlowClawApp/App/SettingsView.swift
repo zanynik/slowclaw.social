@@ -25,6 +25,7 @@ struct SettingsView: View {
                 syncSection
                 browserSection
                 keySection
+                OpenModelSection()
                 if let reason = OnDeviceAI.unavailableReason {
                     Section("Apple Intelligence") { Text(reason).font(.footnote).foregroundStyle(.orange) }
                 }

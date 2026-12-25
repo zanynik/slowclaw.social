@@ -243,7 +243,8 @@ final class WorksStore: ObservableObject {
 
     // MARK: - Queries
 
-    var visibleWorks: [Work] { works.filter { !$0.deleted }.sorted { $0.updatedAt > $1.updatedAt } }
+    /// The works agent's works. Those of the open model are only in the Feed.
+    var visibleWorks: [Work] { works.filter { !$0.deleted && !$0.id.hasPrefix(Block.openPrefix) }.sorted { $0.updatedAt > $1.updatedAt } }
 
     func work(_ id: String?) -> Work? {
         guard let id else { return nil }
@@ -380,6 +381,7 @@ final class WorksStore: ObservableObject {
         guard !clean.isEmpty else { return }
         add(.note, block: b, note: clean)
         changed()
+        if b.isOpen { OpenWriter.shared.rewrite(b, note: clean) }
     }
 
     func approve(_ b: Block) {
@@ -419,15 +421,27 @@ final class WorksStore: ObservableObject {
         changed()
     }
 
+    /// Puts a piece the open model made on this phone into the Feed, or replaces it. It is never synced.
+    func saveOpen(_ b: Block, kind: OpenKind) {
+        guard b.isOpen else { return }
+        if work(kind.workID) == nil {
+            works.append(Work(id: kind.workID, pageID: nil, title: kind.workTitle, kind: kind.workKind, summary: "Made on this iPhone with an open model.",
+                              publishedURL: nil, createdAt: b.createdAt, updatedAt: b.createdAt, deleted: false))
+        }
+        if let i = blocks.firstIndex(where: { $0.id == b.id }) { blocks[i] = b } else { blocks.append(b) }
+        scheduleSave()
+    }
+
     private func add(_ kind: ReactionKind, block b: Block, note: String = "", at now: Date = Date()) {
         reactions.append(BlockReaction(id: newID("react"), blockID: b.id, workID: b.workID, kind: kind, note: note,
-                                       createdAt: now, updatedAt: now, deleted: false, dirty: true))
+                                       createdAt: now, updatedAt: now, deleted: false, dirty: !b.isOpen))
     }
 
     private func update(_ id: String, _ mutate: (inout BlockReaction) -> Void) {
         guard let i = reactions.firstIndex(where: { $0.id == id }) else { return }
         mutate(&reactions[i])
-        reactions[i].dirty = true
+        // The agent does not know the open model's pieces, so what is said about them stays here.
+        reactions[i].dirty = !reactions[i].blockID.hasPrefix(Block.openPrefix)
     }
 
     private func changed() {
@@ -445,7 +459,7 @@ final class WorksStore: ObservableObject {
     }
 
     func markAllDirty() {
-        for i in reactions.indices { reactions[i].dirty = true }
+        for i in reactions.indices { reactions[i].dirty = !reactions[i].blockID.hasPrefix(Block.openPrefix) }
         scheduleSave()
     }
 

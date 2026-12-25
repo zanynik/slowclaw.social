@@ -134,6 +134,7 @@ final class Processor: ObservableObject {
             }
         }
         activity = nil
+        OpenWriter.shared.kick()
     }
 
     private func transcribe(_ j: Journal) async {
