@@ -31,13 +31,16 @@ struct ClipSpec: Codable, Hashable, Sendable {
     var row: [String: Any] { ["journal_id": journalID, "quotes": quotes, "mood": mood.rawValue] }
 }
 
-/// Finds a passage among the timed words of a recording. The passage comes from the cleaned entry,
-/// so fillers may be missing and some words may be spelled differently; the order is the same.
+/// Finds an edited passage among the timed words of a recording. The passage is what should be heard:
+/// words that were left out of it, such as a stumble, a filler or a line said twice, are skipped, and
+/// a few may be spelled differently. The order is the same.
 enum ClipAligner {
     /// Letters and digits only, so "Don't," and "dont" are the same word.
     static func key(_ s: Substring) -> String {
         String(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
     }
+
+    static let fillers: Set<String> = ["um", "umm", "uh", "uhm", "uhh", "er", "erm", "hm", "hmm", "mm", "mhm", "ah"]
 
     struct Match: Equatable {
         /// The passage's own words, with their punctuation.
@@ -57,46 +60,56 @@ enum ClipAligner {
         for (i, w) in transcript.words.enumerated() {
             for piece in w.text.split(whereSeparator: \.isWhitespace) {
                 let k = key(piece)
-                if !k.isEmpty { heard.append((k, i)) }
+                if !k.isEmpty, !fillers.contains(k) || keys.contains(k) { heard.append((k, i)) }
             }
         }
         let m = keys.count, n = heard.count
         guard (3...600).contains(m), n > 0, n <= 60_000 else { return nil }
 
-        // Best way to lay the passage over any stretch of the transcript (Smith-Waterman style, with
-        // the whole passage used). Steps: 1 = both, 2 = passage word not heard, 3 = extra word heard.
-        let match = 4, differ = -2, missing = -2, extra = -1
+        // The best way to lay the whole passage over any stretch of the transcript. Starting to skip
+        // heard words is dear and going on is cheap, so a whole line can be left out, but the words
+        // are not picked from here and there. On a tie the later take wins: people repeat to do better.
+        let same = 40, differ = -25, missing = -25, skip = -62, skipMore = -2, never = Int.min / 2
+        // How each cell was reached: 1 = both words, 2 = passage word not heard; +4 = after skipping
+        // up to there; +8 = skipping here went on from the word before.
         var steps = [UInt8](repeating: 0, count: (m + 1) * (n + 1))
-        var previous = [Int](repeating: 0, count: n + 1)
-        var row = previous
+        var placed = [Int](repeating: 0, count: n + 1), skipping = [Int](repeating: never, count: n + 1)
+        var nextPlaced = placed, nextSkipping = skipping
         for i in 1...m {
-            row[0] = i * missing
+            nextPlaced[0] = i * missing
+            nextSkipping[0] = never
             steps[i * (n + 1)] = 2
             for j in 1...n {
-                var best = previous[j - 1] + (keys[i - 1] == heard[j - 1].key ? match : differ)
-                var step: UInt8 = 1
-                if previous[j] + missing > best { best = previous[j] + missing; step = 2 }
-                if row[j - 1] + extra > best { best = row[j - 1] + extra; step = 3 }
-                row[j] = best
-                steps[i * (n + 1) + j] = step
+                // A word that was misheard is next to the ones that were not, so not behind a skip.
+                let equal = keys[i - 1] == heard[j - 1].key, skipped = skipping[j - 1] - (equal ? 0 : 5)
+                var best = max(placed[j - 1], skipped) + (equal ? same : differ)
+                var step: UInt8 = skipped > placed[j - 1] ? 5 : 1
+                let without = max(placed[j], skipping[j]) + missing
+                if without > best { best = without; step = skipping[j] > placed[j] ? 6 : 2 }
+                nextPlaced[j] = best
+                let start = nextPlaced[j - 1] + skip, more = nextSkipping[j - 1] + skipMore
+                nextSkipping[j] = max(start, more)
+                steps[i * (n + 1) + j] = more >= start ? step | 8 : step
             }
-            swap(&previous, &row)
+            swap(&placed, &nextPlaced)
+            swap(&skipping, &nextSkipping)
         }
-        guard var j = (1...n).max(by: { previous[$0] < previous[$1] }) else { return nil }
-        var i = m, same = 0
+        guard var j = (1...n).max(by: { placed[$0] < placed[$1] }) else { return nil }
+        var i = m, found = 0, inSkip = false
         var spoken = [Int?](repeating: nil, count: m)
         while i > 0 {
-            switch steps[i * (n + 1) + j] {
-            case 1:
-                if keys[i - 1] == heard[j - 1].key { same += 1 }
+            let step = steps[i * (n + 1) + j]
+            if inSkip { inSkip = step & 8 != 0; j -= 1; continue }
+            if step & 3 == 1 {
                 spoken[i - 1] = heard[j - 1].word
-                i -= 1; j -= 1
-            case 2: i -= 1
-            default: j -= 1
+                if keys[i - 1] == heard[j - 1].key { found += 1 }
+                j -= 1
             }
+            i -= 1
+            inSkip = step & 4 != 0
         }
         // Most of it must really be there, or this is another passage.
-        guard Double(same) >= 0.7 * Double(m) else { return nil }
+        guard Double(found) >= 0.7 * Double(m) else { return nil }
         guard let first = spoken.firstIndex(where: { $0 != nil }), let last = spoken.lastIndex(where: { $0 != nil }) else { return nil }
         return Match(words: Array(words[first...last]), spoken: Array(spoken[first...last]))
     }
@@ -127,20 +140,45 @@ struct ClipPlan: Equatable, Sendable {
         }
     }
 
-    /// `quiet` are the silent stretches of the recording; long ones inside a passage are shortened.
-    static func make(_ quotes: [String], transcript: TimedTranscript, duration: Double, quiet: [Cut] = []) throws -> ClipPlan {
+    /// How loud a stretch of the recording is, every 10 ms.
+    struct Loudness: Sendable {
+        static let step = 0.01
+        var start: Double
+        var levels: [Float]
+        /// Stretches without speech.
+        var quiet: [Cut]
+
+        /// The quietest moment close to a time, so that a cut falls between sounds and not inside one.
+        func quietest(near time: Double, within reach: Double = 0.06) -> Double {
+            let low = max(0, Int(((time - reach - start) / Self.step).rounded())), high = min(levels.count - 1, Int(((time + reach - start) / Self.step).rounded()))
+            guard low <= high else { return time }
+            let best = (low...high).min { levels[$0] < levels[$1] } ?? low
+            // Only when it is clearly quieter there.
+            let here = min(max(Int(((time - start) / Self.step).rounded()), 0), levels.count - 1)
+            return levels[best] < levels[here] * 0.7 ? start + (Double(best) + 0.5) * Self.step : time
+        }
+    }
+
+    /// Pauses longer than this are shortened, to the air kept after and before a word.
+    static let longestPause = 0.4, airAfter = 0.15, airBefore = 0.12
+
+    /// `quotes` are the words to be heard, in order. Everything said between them goes, and so do long
+    /// pauses and sounds that are no words. `listen` gives the loudness of a part of the recording.
+    static func make(_ quotes: [String], transcript: TimedTranscript, duration: Double,
+                     listen: (Cut) throws -> Loudness? = { _ in nil }) throws -> ClipPlan {
         var plan = ClipPlan(cuts: [], words: [])
-        for quote in quotes {
+        let all = transcript.words
+        for (number, quote) in quotes.enumerated() {
             guard let match = ClipAligner.find(quote, in: transcript),
                   let a = match.spoken.first ?? nil, let b = match.spoken.last ?? nil else { throw Problem.notFound }
-            let all = transcript.words
             // A little air around the passage, but never the words next to it.
             let before = a > 0 ? max(0, all[a].start - all[a - 1].end) : all[a].start
             let after = b + 1 < all.count ? max(0, all[b + 1].start - all[b].end) : duration - all[b].end
-            let whole = Cut(start: max(0, all[a].start - min(0.15, max(0.04, before / 2))),
-                            end: min(duration, all[b].end + min(0.35, max(0.05, after / 2))))
+            let whole = Cut(start: max(0, all[a].start - min(number == 0 ? 0.15 : 0.1, max(0.04, before / 2))),
+                            end: min(duration, all[b].end + min(number == quotes.count - 1 ? 0.35 : 0.2, max(0.05, after / 2))))
             guard whole.length > 0 else { throw Problem.notFound }
-            let cuts = shorten(whole, quiet: quiet)
+            let sound = try listen(whole)
+            let cuts = remove(gaps(kept: match.spoken.compactMap { $0 }, words: all, sound: sound), from: whole)
             let offset = plan.length
             func at(_ time: Double) -> Double {
                 var passed = offset
@@ -164,15 +202,34 @@ struct ClipPlan: Equatable, Sendable {
         return plan
     }
 
-    /// Takes the middle out of silences longer than a natural pause.
-    static func shorten(_ whole: Cut, quiet: [Cut]) -> [Cut] {
-        var cuts: [Cut] = [], start = whole.start
-        for q in quiet where q.length > 0.9 && q.start + 0.3 > start && q.end - 0.3 < whole.end {
-            cuts.append(Cut(start: start, end: q.start + 0.3))
-            start = q.end - 0.3
+    /// What to take out inside a passage: words that are not in it, long pauses, and stretches where
+    /// something is heard that is no word (an "um" is often missing from the transcript).
+    private static func gaps(kept: [Int], words: [TimedTranscript.Word], sound: Loudness?) -> [Cut] {
+        var gaps = (sound?.quiet ?? []).filter { $0.length > longestPause }
+            .map { Cut(start: $0.start + airAfter, end: $0.end - airBefore) }
+        for (a, b) in zip(kept, kept.dropFirst()) where b > a {
+            if b > a + 1 {
+                // Halfway into the space beside the dropped words, up to 80 ms.
+                let from = words[a].end + min(0.08, max(0, (words[a + 1].start - words[a].end) / 2))
+                let to = words[b].start - min(0.08, max(0, (words[b].start - words[b - 1].end) / 2))
+                gaps.append(Cut(start: sound?.quietest(near: from) ?? from, end: sound?.quietest(near: to) ?? to))
+            } else if words[b].start - words[a].end > longestPause {
+                gaps.append(Cut(start: words[a].end + airAfter, end: words[b].start - airBefore))
+            }
         }
-        cuts.append(Cut(start: start, end: whole.end))
-        return cuts.filter { $0.length > 0.02 }
+        return gaps.filter { $0.length > 0.03 }.sorted { $0.start < $1.start }
+    }
+
+    /// `gaps` are sorted by their start and may overlap.
+    private static func remove(_ gaps: [Cut], from whole: Cut) -> [Cut] {
+        var cuts: [Cut] = [], start = whole.start
+        for g in gaps where g.end > start && g.start < whole.end {
+            if g.start > start { cuts.append(Cut(start: start, end: g.start)) }
+            start = g.end
+        }
+        if start < whole.end { cuts.append(Cut(start: start, end: whole.end)) }
+        // A sliver between two gaps would only be a click.
+        return cuts.filter { $0.length > 0.06 }
     }
 
     /// Words in groups that fit the screen, broken at the end of a sentence where possible.

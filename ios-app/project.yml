@@ -3,8 +3,8 @@
 #   brew install xcodegen
 #   cd ios-app && xcodegen generate && open SlowClaw.xcodeproj
 #
-# The .xcodeproj is generated (gitignored). One package: libsecp256k1 (Bitcoin Core's
-# audited secp256k1 library) for Nostr signatures. Everything else is Apple frameworks.
+# The .xcodeproj is generated (gitignored). Two packages: libsecp256k1 (Bitcoin Core's
+# audited secp256k1 library) for Nostr signatures, and Tinfoil for the open model. Everything else is Apple frameworks.
 # The website in ../web is bundled so the phone can serve it over Wi-Fi (local view).
 
 name: SlowClaw
@@ -18,6 +18,10 @@ packages:
   NostrCrypto:
     url: https://github.com/21-DOT-DEV/swift-secp256k1
     exactVersion: 0.23.2
+  # Checks sealed machines and locks requests to them (OpenModels/). Pinned: before 1.0 a minor version can break it.
+  Tinfoil:
+    url: https://github.com/tinfoilsh/tinfoil-swift
+    exactVersion: 0.9.0
 
 settings:
   base:
@@ -38,11 +42,13 @@ targets:
     dependencies:
       - package: NostrCrypto
         product: libsecp256k1
+      - package: Tinfoil
+        product: Tinfoil
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.slowclaw.app
         PRODUCT_NAME: SlowClaw
-        MARKETING_VERSION: "0.17.0"
+        MARKETING_VERSION: "0.19.0"
         CURRENT_PROJECT_VERSION: "1"
         # Scope the app-store profile to the application target.
         CODE_SIGN_IDENTITY: "Apple Distribution"

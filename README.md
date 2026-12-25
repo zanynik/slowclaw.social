@@ -57,7 +57,7 @@ Works and blocks are read-only in the apps; your reactions are the only thing th
 
 **Voice clips** are short podcast-style pieces of your recordings, in your own voice. When an entry holds a
 passage worth hearing by itself, or you say "make a clip of this", the agent names the passage and a
-mood. Your iPhone cuts it from the recording, shortens long silences, adds soft music and shows the words
+mood. Your iPhone cuts it from the recording, takes out pauses, fillers and repeated lines, adds soft music and shows the words
 as you say them. Share it as a vertical video. **Publish** uploads that one clip
 and puts it on zanynik.com and in the commons; the recording itself never leaves the phone.
 
@@ -70,6 +70,19 @@ the agent last ran.
 
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
+
+### Claude or open model (a trial)
+
+Turn on **Settings → Make pieces with an open model, too** and the Feed shows two makers side by side, on their own
+backgrounds: orange for Claude (the works agent, every hour) and teal for an open model, GLM-5.3. The open one starts from
+your iPhone after you journal or open the app, reads the same entries, and makes passages, posts, quote cards and voice clips.
+
+- The iPhone checks the proof of the sealed machine the model runs in (at [Tinfoil](https://tinfoil.sh)), then locks the
+  entry, its ideas and a few earlier entries to that machine's key. If the check fails, nothing is sent.
+- The relay (`supabase/functions/sealed-ai`) adds the API key and a daily limit. It cannot read the text. It keeps the
+  account, the day, and the number, size and cost of requests.
+- What it makes, and your thumbs and notes on it, stay on the iPhone. It can be shared, but not published yet.
+- Settings counts pieces and thumbs for both.
 
 ### The commons
 
@@ -121,15 +134,15 @@ the old database and recordings are left in place).
 
 | Path | Contents |
 | --- | --- |
-| `ios-app/` | SwiftUI app. `project.yml` is the XcodeGen spec. Sources are grouped by area under `SlowClawApp/` (`App`, `Capture`, `Journal`, `Atlas`, `Works`, `Discover`, `Sync`; see `AGENTS.md`). One package: `libsecp256k1` for Nostr signatures. `Tests/` runs on the simulator in the PR check. |
+| `ios-app/` | SwiftUI app. `project.yml` is the XcodeGen spec. Sources are grouped by area under `SlowClawApp/` (`App`, `Capture`, `Journal`, `Atlas`, `Works`, `Discover`, `Sync`; see `AGENTS.md`). Two packages: `libsecp256k1` for Nostr signatures and `Tinfoil` for the open model. `Tests/` runs on the simulator in the PR check. |
 | `web/` | Static website (`index.html`, `app.js`, `style.css`). No build step. `mode.js` picks cloud or local; the app bundles this folder and serves it for the local view. |
 | `tools/films/` | Draws the works agent's short clips in five styles, with an example of each. See `docs/clip-styles.md`. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
-| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons. |
-| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films) and `commons-film` (plays films of published pieces). |
+| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261225100000_sealed_ai.sql` counts the use of the open model. |
+| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films), `commons-film` (plays films of published pieces) and `sealed-ai` (passes locked requests to the open model). |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 
 ## Building

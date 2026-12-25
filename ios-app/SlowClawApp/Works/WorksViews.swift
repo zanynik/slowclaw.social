@@ -172,6 +172,7 @@ struct ProjectView: View {
 /// One block: its work, stage, picture, text, and what the owner can do with it.
 struct BlockCard: View {
     @EnvironmentObject private var works: WorksStore
+    @ObservedObject private var writer = OpenWriter.shared
     let block: Block
     var inFeed = false
 
@@ -184,6 +185,7 @@ struct BlockCard: View {
                         Text("· \(block.isProposal ? "Clip idea" : block.stage.label) · \(block.changedAt.formatted(.relative(presentation: .named)))")
                             .font(.caption)
                         Spacer()
+                        if let source { Text(source.label).font(.caption2.weight(.semibold)).foregroundStyle(source.colour) }
                         Image(systemName: "chevron.right").font(.caption2)
                     }
                     .foregroundStyle(.secondary)
@@ -207,14 +209,20 @@ struct BlockCard: View {
             if !block.caption.isEmpty, !isCard {
                 Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
             }
+            if writer.rewriting.contains(block.id) {
+                HStack(spacing: 8) { ProgressView(); Text("Changing it…").font(.footnote).foregroundStyle(.secondary) }
+            }
             if block.isProposal { ProposalBar(block: block) } else { ReactionBar(block: block) }
         }
         .padding(inFeed ? 14 : 0)
+        .background(inFeed && source != nil ? AnyShapeStyle(source!.colour.opacity(0.14)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 14))
         .background(inFeed ? AnyShapeStyle(.background.secondary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 14))
     }
 }
 
 extension BlockCard {
+    /// Who made it. Only told apart once the open model is on trial.
+    private var source: PieceSource? { writer.since == nil ? nil : block.isOpen ? .open : .claude }
     private var isCard: Bool { works.isCard(block) }
 
     /// The block's picture, or a grey frame while it is drawn (or when a video has no picture).
@@ -413,7 +421,7 @@ struct NoteSheet: View {
                 Section {
                     SpokenNoteField(prompt: "What should change?", text: $text, spoken: spoken)
                 } footer: {
-                    Text("Your works agent reads this on its next run and changes the block. You can also just say it in a journal entry.")
+                    Text(block.isOpen ? "The open model changes it now, on this iPhone. Your note stays here." : "Your works agent reads this on its next run and changes the block. You can also just say it in a journal entry.")
                 }
                 let notes = works.reactions(for: block.id).filter { $0.kind == .note }
                 if !notes.isEmpty {

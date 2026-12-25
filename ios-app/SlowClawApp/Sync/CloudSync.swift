@@ -226,25 +226,39 @@ final class CloudSync: ObservableObject {
         session = s
     }
 
+    /// For the sealed AI relay, which only checks who is asking.
+    func accessToken() async throws -> String { try await validSession().access }
+
+    /// One refresh at a time: a refresh token works once, and using it twice would sign the phone out.
+    private var refreshing: Task<Session, Error>?
+
     private func validSession() async throws -> Session {
-        guard var s = session else { throw CloudError(message: "Not signed in.") }
-        if s.expires < Date().timeIntervalSince1970 + 120 {
-            let v: [String: Any]
-            do {
-                v = try await authRequest(path: "/auth/v1/token?grant_type=refresh_token", body: ["refresh_token": s.refresh])
-            } catch let error as CloudError where error.rejected {
-                // The refresh token was revoked or already used: the session cannot recover.
-                signOut()
-                throw CloudError(message: "Signed out. Please sign in again to keep syncing.")
-            }
-            guard let access = v["access_token"] as? String, let refresh = v["refresh_token"] as? String else {
-                throw CloudError(message: "Please sign in again.")
-            }
-            s.access = access
-            s.refresh = refresh
-            s.expires = Date().timeIntervalSince1970 + ((v["expires_in"] as? Double) ?? 3600)
-            try saveSession(s)
+        guard let s = session else { throw CloudError(message: "Not signed in.") }
+        guard s.expires < Date().timeIntervalSince1970 + 120 else { return s }
+        if let refreshing { return try await refreshing.value }
+        let task = Task { try await refreshed(s) }
+        refreshing = task
+        defer { refreshing = nil }
+        return try await task.value
+    }
+
+    private func refreshed(_ old: Session) async throws -> Session {
+        var s = old
+        let v: [String: Any]
+        do {
+            v = try await authRequest(path: "/auth/v1/token?grant_type=refresh_token", body: ["refresh_token": s.refresh])
+        } catch let error as CloudError where error.rejected {
+            // The refresh token was revoked or already used: the session cannot recover.
+            signOut()
+            throw CloudError(message: "Signed out. Please sign in again to keep syncing.")
         }
+        guard let access = v["access_token"] as? String, let refresh = v["refresh_token"] as? String else {
+            throw CloudError(message: "Please sign in again.")
+        }
+        s.access = access
+        s.refresh = refresh
+        s.expires = Date().timeIntervalSince1970 + ((v["expires_in"] as? Double) ?? 3600)
+        try saveSession(s)
         return s
     }
 

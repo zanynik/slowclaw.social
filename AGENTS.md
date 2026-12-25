@@ -10,15 +10,19 @@ Read `README.md` first.
    AI, network or sign-in; save first, process after.
 2. **Keep it small.** Prefer removing features to adding settings. A new screen needs a clear
    daily use.
-3. **On-device AI only.** Use Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based
-   fallback. Do not add server-side model calls or API keys.
+3. **On-device AI, or sealed AI the user switched on.** Reading an entry (transcript, title, to-dos, ideas) uses
+   Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based fallback. Making pieces may also use an open
+   model in a sealed machine, only through `OpenModels/SealedAI.swift`, off until the user turns it on. No other
+   model calls from the app, and no API keys in it.
 4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too. Voice clips are cut and
    rendered on the phone, and one leaves it only when the owner shares it or taps Publish on it.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr. Only a piece whose owner
    tapped Publish becomes public, in the commons; the journal behind it never does.
-6. **One package.** `libsecp256k1` (pinned) is the only dependency; prefer Apple frameworks. The
+   The one exception is sealed AI (rule 3): the phone checks the machine and locks the text before it leaves, our
+   relay refuses unlocked requests and never logs, and Settings says what is sent. Never add a path around the check.
+6. **Two packages.** `libsecp256k1` and `Tinfoil` (both pinned; Tinfoil brings its own) are the only dependencies; prefer Apple frameworks. The
    bundled MiniLM (`Model/`, Apache-2.0) runs on Accelerate, not a package.
 7. **Prototype on real data first.** Changes to how journals are read (to-dos, idea links, Discover) are tried on
    the owner's journals (never committed) and ported only when the output reads better.
@@ -49,6 +53,10 @@ Read `README.md` first.
     `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
     and music, `ClipRenderer.swift` draws the video, `VoiceClipStore.swift` makes them one at a time and shows
     them. `Music/` is made by `tools/clip-music/make.py`.
+  - `OpenModels/` — the open-model half of the Feed, on trial beside the works agent. `OpenWriter.swift` reads each new
+    entry once (decide first, then write), rewrites after a note, and counts the comparison in Settings; `OpenPiece.swift` has the
+    rules, the answers and the card drawing; `SealedAI.swift` is the locked connection. Its blocks have ids that start with
+    `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
     `DiscoverViews.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
     writes reactions, and reports or blocks for pieces from the commons. See `docs/discover.md`.
@@ -65,7 +73,8 @@ Read `README.md` first.
   write what it prints, so pass every value through `esc`. `check.mjs` tests it on `sample.json`.
 - `tools/films/` — draws the works agent's flat clips (five styles, `docs/clip-styles.md`): `kit.js` is the stage, `render.mjs` makes
   the pictures and the mp4, `examples/` has one film per style. Voice and music come from the owner's `idea-to-video` skill.
-- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`).
+- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `sealed-ai`). `sealed-ai` needs the secret `TINFOIL_API_KEY`, and a row in
+  `sealed_ai_access` for each person who may use it.
 - `supabase/migrations/` — never edit an applied migration; add a new one.
 
 ## Workflow

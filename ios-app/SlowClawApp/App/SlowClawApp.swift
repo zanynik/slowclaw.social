@@ -34,6 +34,7 @@ struct SlowClawApp: App {
                     processor.start()
                     if local.enabled { local.start() }
                     await cloud.sync()
+                    OpenWriter.shared.kick()
                 }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -42,7 +43,7 @@ struct SlowClawApp: App {
                 AudioImport.importInbox()
                 processor.kick()
                 if local.enabled { local.start() }
-                Task { await cloud.sync() }
+                Task { await cloud.sync(); OpenWriter.shared.kick() }
             case .background:
                 store.saveNow()
                 atlas.saveNow()

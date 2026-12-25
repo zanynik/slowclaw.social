@@ -509,6 +509,7 @@ final class VoiceClipTests: XCTestCase {
         let m = try XCTUnwrap(ClipAligner.find("The garden is a place where nobody hurrys, and that is why I go there.", in: t))
         XCTAssertEqual(m.spoken.first, 3)
         XCTAssertEqual(m.spoken.last, 20)
+        XCTAssertEqual(m.spoken, [3, 4, 5, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20])
         XCTAssertEqual(m.words.first, "The")
         XCTAssertEqual(m.words.last, "there.")
         XCTAssertNil(ClipAligner.find("An entirely different sentence about trains and boats", in: t))
@@ -526,13 +527,55 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertThrowsError(try ClipPlan.make(["one two three"], transcript: t, duration: 8)) { XCTAssertEqual($0 as? ClipPlan.Problem, .tooShort) }
     }
 
-    func testLongSilencesAreShortened() throws {
+    func testLongPausesAreShortened() throws {
         let t = spoken("one two three four five six seven eight nine ten", pauseAt: 5, gap: 3)
-        let plain = try ClipPlan.make([t.text], transcript: t, duration: 9)
-        let p = try ClipPlan.make([t.text], transcript: t, duration: 9, quiet: [.init(start: 2.4, end: 5.5)])
+        // From the word timings alone, and the same when the silence is also heard.
+        for quiet in [[], [ClipPlan.Cut(start: 2.4, end: 5.5)]] {
+            let p = try ClipPlan.make([t.text], transcript: t, duration: 9) { ClipPlan.Loudness(start: $0.start, levels: [], quiet: quiet) }
+            XCTAssertEqual(p.cuts.count, 2)
+            XCTAssertEqual(p.words[5].start - p.words[4].start, 0.3 + ClipPlan.airAfter + ClipPlan.airBefore, accuracy: 0.01)
+        }
+        // A pause the timings hide inside a long word.
+        let hidden = try ClipPlan.make(["one two three four five six seven eight nine ten"], transcript: spoken(t.text), duration: 5) {
+            ClipPlan.Loudness(start: $0.start, levels: [], quiet: [ClipPlan.Cut(start: 2, end: 3)])
+        }
+        XCTAssertEqual(hidden.length, 3.9 + 0.45 - 1 + ClipPlan.airAfter + ClipPlan.airBefore, accuracy: 0.02)
+    }
+
+    func testStumblesAndRepeatsAreCutOut() throws {
+        let t = spoken("so I was thinking every tool has pros and cons every tool has pros and cons um and yeah so it feels like we have forgotten that a tool is just a tool")
+        let p = try ClipPlan.make(["Every tool has pros and cons. We have forgotten that a tool is just a tool."], transcript: t, duration: 14)
+        // Said twice: the second take is the one heard.
         XCTAssertEqual(p.cuts.count, 2)
-        XCTAssertEqual(plain.length - p.length, 2.5, accuracy: 0.01)
-        XCTAssertEqual(plain.words[6].start - p.words[6].start, 2.5, accuracy: 0.01)
+        XCTAssertGreaterThan(p.cuts[0].start, t.words[9].end)
+        XCTAssertLessThan(p.cuts[0].end, t.words[16].start)
+        XCTAssertGreaterThan(p.cuts[1].start, t.words[21].end)
+        XCTAssertEqual(p.words.count, 16)
+        XCTAssertEqual(p.length, 16 * 0.4, accuracy: 0.6)
+        // One word taken out of the middle of a sentence.
+        let one = try ClipPlan.make(["it feels like we forgotten that a tool is just a tool"], transcript: t, duration: 14)
+        XCTAssertEqual(one.cuts.count, 2)
+    }
+
+    func testCutsFallInTheQuietestMoment() {
+        var levels = [Float](repeating: 0.2, count: 100)
+        levels[53] = 0.01
+        let sound = ClipPlan.Loudness(start: 10, levels: levels, quiet: [])
+        XCTAssertEqual(sound.quietest(near: 10.5), 10.535, accuracy: 0.001)
+        XCTAssertEqual(sound.quietest(near: 10.2), 10.2)
+        XCTAssertEqual(sound.quietest(near: 40), 40)
+    }
+
+    func testHearsSilenceInTheOpenAir() {
+        // Speech over steady noise at an eighth of its level, with a pause of one second.
+        let x = (0..<Int(3 * ClipAudio.rate)).map { i -> Float in
+            let s = Double(i) / ClipAudio.rate, noise = 0.0125 * sin(2 * .pi * 900 * s)
+            return Float(noise + ((1..<2).contains(s) ? 0 : 0.1 * sin(2 * .pi * 200 * s)))
+        }
+        let quiet = ClipAudio.loudness(x, offset: 5).quiet
+        XCTAssertEqual(quiet.count, 1)
+        XCTAssertEqual(quiet.first?.start ?? 0, 6, accuracy: 0.03)
+        XCTAssertEqual(quiet.first?.end ?? 0, 7, accuracy: 0.03)
     }
 
     func testPagesKeepEveryWord() {
@@ -612,8 +655,8 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertEqual(sound.count, 1)
         let size = try await pictures[0].load(.naturalSize)
         XCTAssertEqual(size, ClipPicture.size)
-        // Ten words with the silence shortened to 0.6 s, plus the music before and after.
-        let expected = 4.2 + 0.6 + ClipAudio.intro + ClipAudio.outro
+        // Ten words with the silence shortened, air at both ends, and the music before and after.
+        let expected = 3.8 + ClipPlan.airAfter + ClipPlan.airBefore + 0.5 + ClipAudio.intro + ClipAudio.outro
         let length = try await video.load(.duration).seconds, heard = try await sound[0].load(.timeRange).duration.seconds
         XCTAssertEqual(length, expected, accuracy: 0.5)
         XCTAssertEqual(heard, length, accuracy: 0.2)
@@ -625,5 +668,92 @@ final class VoiceClipTests: XCTestCase {
         let mixed = try ClipAudio.read(heardFile)
         XCTAssertGreaterThan(ClipAudio.speechLevel(ClipAudio.levels(mixed)), 0.1)
         XCTAssertLessThanOrEqual(mixed.map(abs).max() ?? 1, 1)
+    }
+}
+
+// MARK: - Open model
+
+final class OpenModelTests: XCTestCase {
+    func testDecisionIsReadStrictly() {
+        XCTAssertEqual(OpenPrompt.plans("```json\n{\"make\": []}\n```", allowed: OpenKind.allCases), [])
+        XCTAssertNil(OpenPrompt.plans("Nothing here.", allowed: OpenKind.allCases))
+        let answer = #"{"make":[{"form":"card","point":"a"},{"form":"card","point":"b"},{"form":"film","point":"c"},{"form":"clip","point":"d"}]}"#
+        XCTAssertEqual(OpenPrompt.plans(answer, allowed: [.card, .post]), [.init(kind: .card, point: "a")])
+    }
+
+    func testClipQuotesMustBeInTheEntry() {
+        let entry = "A bench is a place\nto wait for nothing. That is its whole point."
+        let good = #"{"title":"On benches","quotes":["A bench is a place to wait for nothing."],"mood":"calm"}"#
+        XCTAssertEqual(OpenPrompt.draft(good, kind: .clip, entry: entry)?.quotes, ["A bench is a place to wait for nothing."])
+        // Words may be left out, but not moved or replaced.
+        let cut = #"{"title":"On benches","quotes":["A bench is a place to wait."],"mood":"calm"}"#
+        XCTAssertNotNil(OpenPrompt.draft(cut, kind: .clip, entry: entry))
+        let moved = #"{"title":"On benches","quotes":["To wait is a bench."],"mood":"calm"}"#
+        XCTAssertNil(OpenPrompt.draft(moved, kind: .clip, entry: entry))
+        let changed = #"{"title":"On benches","quotes":["A bench is a spot to wait for nothing."],"mood":"calm"}"#
+        XCTAssertNil(OpenPrompt.draft(changed, kind: .clip, entry: entry))
+    }
+
+    func testCardFitsAndIsSafe() throws {
+        let words = "A bench is the only machine that works <best> when nobody & nothing uses it for anything"
+        let lines = try XCTUnwrap(OpenCard.lines(words))
+        XCTAssertEqual(lines.joined(separator: " "), words)
+        XCTAssertLessThanOrEqual(lines.count, 6)
+        for mood in ClipMood.allCases {
+            let svg = try XCTUnwrap(OpenCard.svg(words, mood: mood, seed: "seed"))
+            XCTAssertTrue(SVGCheck.isSafe(svg))
+            XCTAssertNotNil(XMLParser(data: Data(svg.utf8)).parse() ? svg : nil)
+            XCTAssertEqual(SVGCheck.aspect(svg), 0.8, accuracy: 0.001)
+        }
+        XCTAssertNil(OpenCard.lines(String(repeating: "longerwords ", count: 40)))
+    }
+
+    func testRelayRefusalsAreExplained() throws {
+        XCTAssertThrowsError(try SealedAI.answer(Data(#"{"error":"KEY_MISSING"}"#.utf8), status: 503)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, true) }
+        XCTAssertThrowsError(try SealedAI.answer(Data(), status: 502)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, false) }
+        XCTAssertEqual(try SealedAI.answer(Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8), status: 200), "ok")
+    }
+
+    /// Against the live relay: a sealed machine passes the check, a request is locked to it, and the relay turns
+    /// away someone without an account. Skipped without a network; a failed check is a failure.
+    @MainActor func testSealedMachinePassesTheCheck() async throws {
+        do {
+            _ = try await SealedAI.shared.send(rules: "Test", material: "Test", effort: "low", token: "none")
+            XCTFail("The relay answered a stranger")
+        } catch let p as SealedAI.Problem {
+            if p.message.hasPrefix("Could not reach") { throw XCTSkip(p.message) }
+            XCTAssertNotNil(SealedAI.shared.checkedAt, p.message)
+            XCTAssertTrue(p.waits, p.message)
+        }
+    }
+
+    func testEntriesAreReadOnceUnlessTheyGrow() {
+        let now = Date(), body = String(repeating: "word ", count: 40)
+        var j = Journal(id: "j", title: "", body: body, transcript: nil, audioPath: nil, moreAudio: nil, createdAt: now, updatedAt: now,
+                        status: .ready, organized: true, deleted: false, dirty: false)
+        let since = now.addingTimeInterval(-60)
+        XCTAssertTrue(OpenWriter.shouldRead(j, since: since, length: nil))
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: since, length: j.body.count))
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: now.addingTimeInterval(60), length: nil))
+        j.body += String(repeating: "more ", count: 100)
+        XCTAssertTrue(OpenWriter.shouldRead(j, since: since, length: body.count))
+        j.organized = false
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: since, length: nil))
+    }
+
+    /// The open model's pieces, and what is said about them, never go to the cloud.
+    @MainActor func testOpenPiecesStayOnThePhone() throws {
+        let store = WorksStore(), id = Block.openPrefix + UUID().uuidString, now = Date()
+        let b = Block(id: id, workID: OpenKind.post.workID, parentID: nil, position: 1, title: "t", stage: .text, body: "b", revisedAt: now,
+                      history: [], image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [],
+                      createdAt: now, updatedAt: now, deleted: false)
+        store.saveOpen(b, kind: .post)
+        XCTAssertTrue(store.feed.contains { $0.id == id })
+        XCTAssertFalse(store.visibleWorks.contains { $0.id == OpenKind.post.workID })
+        store.toggleThumb(.up, block: b)
+        store.toggleThumb(.down, block: b)
+        store.markAllDirty()
+        XCTAssertEqual(store.thumb(for: id), .down)
+        XCTAssertFalse(store.dirtyReactions.contains { $0.blockID == id })
     }
 }
