@@ -65,6 +65,8 @@ struct Find: Codable, Identifiable, Hashable {
     var createdAt: Date
     var updatedAt: Date
     var deleted: Bool
+    /// Set when the find is a piece another person published in the commons.
+    var commonsID: String? = nil
 
     var link: URL? { url.lowercased().hasPrefix("https://") ? URL(string: url) : nil }
 
@@ -239,6 +241,22 @@ final class DiscoverStore: ObservableObject {
         changed()
     }
 
+    /// Reports a piece from the commons and hides it here.
+    func report(_ f: Find, _ reason: ReportReason) async throws {
+        guard let piece = f.commonsID else { return }
+        try await CloudSync.shared.call("commons_report", ["p_piece": piece, "p_reason": reason.rawValue])
+        if !has(.down, f.id) { toggle(.down, f) }
+    }
+
+    /// Nothing more from the author of this piece. The server removes their other finds too.
+    func blockAuthor(_ f: Find) async throws {
+        guard let piece = f.commonsID else { return }
+        try await CloudSync.shared.call("commons_mute", ["p_piece": piece])
+        if let i = finds.firstIndex(where: { $0.id == f.id }) { finds[i].deleted = true }
+        scheduleSave()
+        await CloudSync.shared.sync()
+    }
+
     private func add(_ kind: FindReactionKind, _ f: Find, note: String = "", seconds: Int = 0) {
         let now = Date()
         reactions.append(FindReaction(id: newID("react"), findID: f.id, kind: kind, note: note, seconds: seconds,
@@ -301,7 +319,8 @@ final class DiscoverStore: ObservableObject {
                     minutes: (r["minutes"] as? NSNumber)?.intValue, publishedOn: r["published_on"] as? String,
                     gist: r["gist"] as? String ?? "", why: r["why"] as? String ?? "", question: r["question"] as? String ?? "",
                     rank: (r["rank"] as? NSNumber)?.intValue,
-                    createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false)
+                    createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false,
+                    commonsID: r["commons_id"] as? String)
     }
 
     nonisolated static func reaction(from r: [String: Any]) -> FindReaction? {
@@ -343,6 +362,7 @@ final class DiscoverStore: ObservableObject {
         r["created_at"] = CloudDates.format(f.createdAt)
         r["updated_at"] = CloudDates.format(f.updatedAt)
         r["deleted"] = f.deleted
+        r["commons_id"] = f.commonsID.map { $0 as Any } ?? NSNull()
         return r
     }
 

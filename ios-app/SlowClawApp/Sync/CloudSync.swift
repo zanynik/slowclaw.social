@@ -296,6 +296,12 @@ final class CloudSync: ObservableObject {
         return data
     }
 
+    /// Calls a database function as the signed-in user. False from the server counts as a failure.
+    func call(_ name: String, _ arguments: [String: Any]) async throws {
+        let data = try await rest("POST", "rpc/" + name, body: try JSONSerialization.data(withJSONObject: arguments))
+        if String(decoding: data, as: UTF8.self) == "false" { throw CloudError(message: "Nothing was changed. Pull to refresh and try again.") }
+    }
+
     // MARK: - Sync
 
     private func cursorKey(_ table: String) -> String { "slowclaw.sync.cursor.\(table)" }
@@ -309,8 +315,9 @@ final class CloudSync: ObservableObject {
         pushTask?.cancel()
         pushTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard !Task.isCancelled else { return }
-            await self?.sync()
+            guard !Task.isCancelled, let self else { return }
+            // A sync that is already running may have passed this change: try again after it.
+            if self.syncing { self.schedulePush() } else { await self.sync() }
         }
     }
 
@@ -329,10 +336,10 @@ final class CloudSync: ObservableObject {
             try await pull("atlas_snippets") { rows in for r in rows { if let x = AtlasStore.snippet(from: r) { atlas.applyRemote(snippet: x) } } }
             let works = WorksStore.shared
             try await pull("works") { rows in for r in rows { if let w = WorksStore.work(from: r) { works.applyRemote(work: w) } } }
-            // Versions before 0.12 did not know voice clips: read the blocks once more to get them.
-            if !UserDefaults.standard.bool(forKey: "slowclaw.sync.blocks-with-clips") {
+            // Versions before 0.13 did not know voice clips or the commons: read the blocks once more to get them.
+            if !UserDefaults.standard.bool(forKey: "slowclaw.sync.blocks-with-commons") {
                 UserDefaults.standard.removeObject(forKey: cursorKey("blocks"))
-                UserDefaults.standard.set(true, forKey: "slowclaw.sync.blocks-with-clips")
+                UserDefaults.standard.set(true, forKey: "slowclaw.sync.blocks-with-commons")
             }
             // Blocks can carry a picture, so fetch fewer per page.
             try await pull("blocks", pageSize: 40) { rows in for r in rows { if let b = WorksStore.block(from: r) { works.applyRemote(block: b) } } }

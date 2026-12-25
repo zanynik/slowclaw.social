@@ -51,7 +51,7 @@ async function auth(path, body, token) {
       weak_password: 'Choose a longer password (at least 10 characters).',
       over_email_send_rate_limit: 'Too many emails were sent. Try again later.',
     };
-    throw new Error(known[data.error_code] || data.msg || data.error_description || data.message || 'Request failed.');
+    throw Object.assign(new Error(known[data.error_code] || data.msg || data.error_description || data.message || 'Request failed.'), { status: res.status });
   }
   return data;
 }
@@ -67,19 +67,21 @@ function adopt(data) {
   return true;
 }
 
+let refreshing = null;
 async function token() {
   const s = state.session;
   if (!s) throw new Error('Not signed in.');
   if (s.expires < Date.now() / 1000 + 60) {
-    try {
-      const data = await auth('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh });
-      adopt(data);
-    } catch (e) {
-      saveSession(null);
-      render();
+    // A page loads many tables at once: they share one refresh, because a refresh token works once.
+    refreshing ||= auth('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }).then(adopt).finally(() => { refreshing = null; });
+    try { await refreshing; } catch (e) {
+      // Being offline is no reason to sign out; a refused token is.
+      if (![400, 401, 403].includes(e.status)) throw new Error('Could not reach the server. Check your connection.');
+      if (state.session) { saveSession(null); render(); }
       throw e;
     }
   }
+  if (!state.session) throw new Error('Not signed in.');
   return state.session.access;
 }
 

@@ -49,7 +49,7 @@ Read `README.md` first.
     them. `Music/` is made by `tools/clip-music/make.py`.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
     `DiscoverViews.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
-    writes reactions. See `docs/discover.md`.
+    writes reactions, and reports or blocks for pieces from the commons. See `docs/discover.md`.
   - `Sync/` — `CloudSync.swift` (Supabase auth + PostgREST pull/push, dirty flags, server cursor),
     `LocalServer.swift` (Wi-Fi web server + JSON API for the local view), `QRScanner.swift`
     (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98).

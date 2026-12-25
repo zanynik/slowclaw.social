@@ -78,6 +78,8 @@ struct Block: Codable, Identifiable, Hashable {
     var video: String? = nil
     /// A passage of a recording to hear as a clip, made on this phone (`VoiceClipStore`).
     var clip: ClipSpec? = nil
+    /// The block's piece in the commons, once it is published there.
+    var commonsID: String? = nil
 
     /// Every version of the body, oldest first, ending with the current one.
     var versions: [BlockVersion] { history + [BlockVersion(at: revisedAt, body: body)] }
@@ -86,6 +88,31 @@ struct Block: Codable, Identifiable, Hashable {
     var safeDoneURL: URL? {
         guard let s = doneURL, s.lowercased().hasPrefix("https://") else { return nil }
         return URL(string: s)
+    }
+    var commonsURL: URL? { Commons.page(commonsID) }
+}
+
+/// The commons: published pieces, open to everyone at slowclaw.social/commons/. Written by the works
+/// agent; see supabase/migrations/20261225030000_commons.sql.
+enum Commons {
+    nonisolated static func page(_ id: String?) -> URL? {
+        guard let id, id.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://slowclaw.social/commons/\(id)/")
+    }
+}
+
+/// Why a piece should not be in the commons.
+enum ReportReason: String, CaseIterable, Identifiable {
+    case harmful, `private`, copied, spam, other
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .harmful: return "Harmful or hateful"
+        case .private: return "Shares something private"
+        case .copied: return "Copies someone's work"
+        case .spam: return "Spam"
+        case .other: return "Something else"
+        }
     }
 }
 
@@ -294,6 +321,14 @@ final class WorksStore: ObservableObject {
         changed()
     }
 
+    /// Takes the block's piece out of the commons. The server confirms before anything changes here.
+    func withdraw(_ b: Block) async throws {
+        guard let piece = b.commonsID else { return }
+        try await CloudSync.shared.call("commons_withdraw", ["p_piece": piece])
+        if let i = blocks.firstIndex(where: { $0.id == b.id }) { blocks[i].commonsID = nil }
+        scheduleSave()
+    }
+
     private func add(_ kind: ReactionKind, block b: Block, note: String = "") {
         let now = Date()
         reactions.append(BlockReaction(id: newID("react"), blockID: b.id, workID: b.workID, kind: kind, note: note,
@@ -391,7 +426,7 @@ final class WorksStore: ObservableObject {
                      doneURL: r["done_url"] as? String, journalIDs: r["journal_ids"] as? [String] ?? [],
                      createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false, svg: svg,
                      video: (r["video"] as? String).flatMap { ClipStore.isSafe($0) ? $0 : nil },
-                     clip: ClipSpec(row: r["clip"]))
+                     clip: ClipSpec(row: r["clip"]), commonsID: r["commons_id"] as? String)
     }
 
     nonisolated static func reaction(from r: [String: Any]) -> BlockReaction? {
@@ -420,7 +455,7 @@ final class WorksStore: ObservableObject {
          "image": b.image.map { $0 as Any } ?? NSNull(), "svg": b.svg.map { $0 as Any } ?? NSNull(),
          "video": b.video.map { $0 as Any } ?? NSNull(), "clip": b.clip.map { $0.row as Any } ?? NSNull(), "caption": b.caption, "action": b.action.rawValue,
          "action_to": b.actionTo, "done_at": b.doneAt.map { CloudDates.format($0) as Any } ?? NSNull(),
-         "done_url": b.doneURL.map { $0 as Any } ?? NSNull(), "journal_ids": b.journalIDs,
+         "done_url": b.doneURL.map { $0 as Any } ?? NSNull(), "commons_id": b.commonsID.map { $0 as Any } ?? NSNull(), "journal_ids": b.journalIDs,
          "created_at": CloudDates.format(b.createdAt), "updated_at": CloudDates.format(b.updatedAt), "deleted": b.deleted]
     }
 
