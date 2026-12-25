@@ -141,7 +141,7 @@ in the commons.
 A short podcast-style clip in the owner's own voice: a passage of one recording, with the words
 moving along on screen and soft music underneath. **You only pick the passage.** You never see or
 get audio. The owner's iPhone finds the words in the recording, cuts out long silences, adds the
-music and makes a vertical video and a sound file, which the owner shares from the Feed.
+music and makes a vertical video, which the owner plays, shares and publishes from the Feed.
 
 **When.** At most one clip per run and two in 24 hours, and at most one per entry unless the owner asks
 for more. Look at the entries this run reads as new first. If none of them holds a passage, look at
