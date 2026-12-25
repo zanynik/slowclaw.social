@@ -333,6 +333,11 @@ final class CloudSync: ObservableObject {
             try await pull("space_items") { rows in for r in rows { if let i = Self.item(from: r) { self.store.applyRemote(item: i) } } }
             let atlas = AtlasStore.shared
             try await pull("atlas_domains") { rows in for r in rows { if let d = AtlasStore.domain(from: r) { atlas.applyRemote(domain: d) } } }
+            // Versions before 0.16 did not know where the thinking on an idea stands: read the ideas once more to get it.
+            if !UserDefaults.standard.bool(forKey: "slowclaw.sync.ideas-with-thinking") {
+                UserDefaults.standard.removeObject(forKey: cursorKey("atlas_pages"))
+                UserDefaults.standard.set(true, forKey: "slowclaw.sync.ideas-with-thinking")
+            }
             try await pull("atlas_pages") { rows in for r in rows { if let p = AtlasStore.page(from: r) { atlas.applyRemote(page: p) } } }
             try await pull("atlas_snippets") { rows in for r in rows { if let x = AtlasStore.snippet(from: r) { atlas.applyRemote(snippet: x) } } }
             let works = WorksStore.shared

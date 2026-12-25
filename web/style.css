@@ -215,3 +215,4 @@ canvas.qr { width: 240px; height: 240px; image-rendering: pixelated; border-radi
 .filters button { border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 99px; cursor: pointer; }
 .filters button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .agent-run details { margin-top: 6px; }
+.thinking { white-space: pre-line; }

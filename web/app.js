@@ -647,7 +647,7 @@ function atlasView() {
   if (loose.length) sections.push({ title: 'Not in an area', list: loose });
   return h('div', { class: 'atlas' },
     h('h1', {}, 'Idea atlas'),
-    h('p', { class: 'muted small' }, `${pages.length} ideas. Your iPhone links each new journal entry to the ideas it moves: progress, a learning, or a dead end.`),
+    h('p', { class: 'muted small' }, `${pages.length} ideas. Each new journal entry is linked to the ideas it moves: progress, a learning, or a dead end.`),
     sections.filter(s => s.list.length).map(s => h('section', { class: 'card' },
       h('h2', {}, s.title),
       h('ul', { class: 'ideas' }, s.list.flatMap(p => [ideaRow(p), ...ideaKids(p.id).map(k => ideaRow(k, true))])))));
@@ -667,6 +667,7 @@ function ideaView(id) {
     h('p', { class: 'muted small' }, [STATUS[p.status] || p.status, p.kind, domain?.title].filter(Boolean).join(' · ')),
     parent ? h('p', { class: 'small' }, 'Part of ', h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(parent.id)) }, parent.title)) : null,
     p.summary ? h('p', {}, p.summary) : null,
+    p.thinking ? h('section', { class: 'card' }, h('h2', {}, 'Where my thinking stands'), h('p', { class: 'thinking' }, p.thinking)) : null,
     safeLinks(p).length ? h('p', { class: 'links' }, safeLinks(p).map(l => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.label || l.url))) : null,
     ideaKids(id).length ? h('section', { class: 'card' }, h('h2', {}, 'Pieces'), h('ul', { class: 'ideas' }, ideaKids(id).map(k => ideaRow(k)))) : null,
     h('section', { class: 'card' }, h('h2', {}, path.length ? `Path · ${path.length}` : 'Path'),
@@ -813,8 +814,18 @@ async function muteAuthor(f) {
     loadAll();
   } catch (e) { flash(e.message, { sticky: true }); }
 }
+// Where a block is on its way out, as in Works.swift: a tap on Publish counts for the text it was made on, so a
+// published block that was improved since then stays public as it was until the next tap.
+function publishState(b) {
+  const tap = Math.max(...reactionsFor(b.id).filter(r => r.kind === 'approve').map(r => Date.parse(r.updated_at)));
+  const current = tap >= Date.parse(b.revised_at || b.created_at);
+  if (!isPublished(b)) return current ? 'queued' : 'draft';
+  if (tap === -Infinity) return 'out';
+  if (!current) return 'improved';
+  return b.done_at && tap > Date.parse(b.done_at) ? 'updating' : 'out';
+}
 function reactionBar(b) {
-  const t = thumbOf(b.id), approved = reactionsFor(b.id).some(r => r.kind === 'approve');
+  const t = thumbOf(b.id), state = publishState(b);
   const done = safeHttps(b.done_url);
   const mail = b.action === 'send' ? 'mailto:' + encodeURIComponent((b.action_to || '').trim()) + '?subject=' + encodeURIComponent(b.title || '') + '&body=' + encodeURIComponent(b.body || '') : null;
   return h('div', { class: 'reactions' },
@@ -826,10 +837,12 @@ function reactionBar(b) {
     commonsURL(b.commons_id) ? h('a', { class: 'small', href: commonsURL(b.commons_id), target: '_blank', rel: 'noopener' }, 'In the commons') : null,
     commonsURL(b.commons_id) && MODE === 'cloud' ? h('button', { class: 'link small muted', onclick: () => withdraw(b) }, 'Take out') : null,
     mail ? h('a', { class: 'button', href: mail }, 'Send') : null,
+    b.action === 'publish' && state === 'improved' && !b.clip ? h('button', { onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '” again, as it is now? It was improved since you published it. On the agent’s next run, this version takes the place of the public one.')) react(b, 'approve'); } }, 'Publish update') : null,
+    b.action === 'publish' && state === 'updating' ? h('span', { class: 'muted small' }, 'Update goes out soon') : null,
     b.action === 'publish' ? (done ? h('a', { href: done, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓')
       : b.done_at ? h('span', { class: 'muted small' }, 'Published ✓')
       : b.clip && !safeClip(b.video) ? null
-      : approved ? h('span', { class: 'muted small' }, 'Publishing soon')
+      : state === 'queued' ? h('span', { class: 'muted small' }, 'Publishing soon')
       : h('button', { class: 'primary', onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '”? It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish')) : null);
 }
 // A quote card says it all in its picture, so its words are not repeated under it.

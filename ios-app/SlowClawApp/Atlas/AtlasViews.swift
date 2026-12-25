@@ -174,7 +174,8 @@ struct IdeaDetailView: View {
     @State private var summary = ""
     @State private var kind = ""
     @State private var links = ""
-    @State private var loaded = false
+    /// The idea as the fields were filled from it, so that only what was typed here is saved.
+    @State private var opened: AtlasPage?
     @State private var showNewPiece = false
     @State private var confirmDelete = false
 
@@ -186,8 +187,15 @@ struct IdeaDetailView: View {
                         TextField("Title", text: $title, axis: .vertical).font(.title3.weight(.semibold))
                         TextField("What is it?", text: $summary, axis: .vertical).lineLimit(2...10)
                     }
+                    if let thinking = p.thinking {
+                        Section {
+                            Text(thinking).font(.callout).textSelection(.enabled)
+                        } header: { Text("Where my thinking stands") } footer: {
+                            Text("Written by your works agent from the entries below, and renewed when a new one changes it.")
+                        }
+                    }
                     Section {
-                        Picker("Where it stands", selection: Binding(get: { p.status }, set: { s in atlas.updatePage(pageID) { $0.status = s } })) {
+                        Picker("Status", selection: Binding(get: { p.status }, set: { s in atlas.updatePage(pageID) { $0.status = s } })) {
                             ForEach(AtlasStatus.allCases) { s in Text(s.label).tag(s) }
                         }
                         Picker("Part of", selection: Binding(get: { p.parentID ?? "" }, set: { v in atlas.updatePage(pageID) { $0.parentID = v.isEmpty ? nil : v } })) {
@@ -231,10 +239,10 @@ struct IdeaDetailView: View {
                     }
                 }
                 .onAppear {
-                    guard !loaded else { return }
+                    guard opened == nil else { return }
                     title = p.title; summary = p.summary; kind = p.kind
                     links = p.links.map { ($0.label.isEmpty ? "" : $0.label + " | ") + $0.url }.joined(separator: "\n")
-                    loaded = true
+                    opened = p
                 }
                 .onDisappear(perform: save)
                 .sheet(isPresented: $showNewPiece) { NewIdeaView(parentID: pageID) }
@@ -252,14 +260,17 @@ struct IdeaDetailView: View {
     }
 
     private func save() {
-        guard loaded, let p = atlas.page(pageID) else { return }
+        guard let p = opened, atlas.page(pageID) != nil else { return }
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let parsed = Self.parseLinks(links)
         if (t.isEmpty ? p.title : t) != p.title || summary != p.summary || kind != p.kind || parsed != p.links {
             atlas.updatePage(pageID) {
-                if !t.isEmpty { $0.title = t }
-                $0.summary = summary; $0.kind = kind; $0.links = parsed
+                if !t.isEmpty, t != p.title { $0.title = t }
+                if summary != p.summary { $0.summary = summary }
+                if kind != p.kind { $0.kind = kind }
+                if parsed != p.links { $0.links = parsed }
             }
+            opened = atlas.page(pageID)
         }
     }
 

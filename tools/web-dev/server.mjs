@@ -35,7 +35,7 @@ const data = {
     row({ id: 'reading', title: 'Reading', description: '', sort_order: 0 }, 30),
   ],
   atlas_pages: [
-    row({ id: 'idea_group', domain_id: 'reading', parent_id: null, title: 'A reading group', kind: 'Project', status: 'exploring', summary: 'Meet every second week; each person brings one page they loved.', links: [{ label: 'Notes', url: 'https://example.com/notes' }, { label: 'bad', url: 'javascript:alert(1)' }] }, 21),
+    row({ id: 'idea_group', domain_id: 'reading', parent_id: null, title: 'A reading group', kind: 'Project', status: 'exploring', summary: 'Meet every second week; each person brings one page they loved.', thinking: 'One loved page is enough.\n\nOpen: who hosts?', links: [{ label: 'Notes', url: 'https://example.com/notes' }, { label: 'bad', url: 'javascript:alert(1)' }] }, 21),
     row({ id: 'idea_host', domain_id: 'reading', parent_id: 'idea_group', title: 'Find a host for the first evening', kind: '', status: 'spark', summary: '', links: [] }, 1),
   ],
   atlas_snippets: [
@@ -56,7 +56,7 @@ const data = {
     { ...row({ id: 'block_1', work_id: 'work_script', parent_id: null, position: 1, title: 'Scene 1: the first evening', stage: 'image',
       body: 'INT. KITCHEN – NIGHT\n\nFour chairs. Each guest holds one page. Nobody wants to read first.',
       history: [{ at: ago(5), body: 'INT. KITCHEN – NIGHT\n\nFour chairs.' }],
-      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><rect width="960" height="540" fill="#f1dfb8"/><circle cx="480" cy="270" r="80" fill="#f2a93b"/></svg>', image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', video: '00000000-0000-4000-8000-000000000001/block_1-0a1b2c.mp4', caption: 'Storyboard: four chairs around a table', action: 'publish', action_to: '', done_at: null, done_url: 'javascript:alert(1)', commons_id: 'four-chairs-0a1b2c', journal_ids: ['journal_3'] }, 5), revised_at: ago(0), updated_at: ago(0) },
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><rect width="960" height="540" fill="#f1dfb8"/><circle cx="480" cy="270" r="80" fill="#f2a93b"/></svg>', image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', video: '00000000-0000-4000-8000-000000000001/block_1-0a1b2c.mp4', caption: 'Storyboard: four chairs around a table', action: 'publish', action_to: '', done_at: ago(4), done_url: 'javascript:alert(1)', commons_id: 'four-chairs-0a1b2c', journal_ids: ['journal_3'] }, 5), revised_at: ago(1), updated_at: ago(0) },
     { ...row({ id: 'block_2', work_id: 'work_script', parent_id: null, position: 2, title: 'Scene 2: the page', stage: 'text', video: 'https://example.com/a.mp4',
       body: 'A guest reads her page aloud.', history: [], image: 'data:image/svg+xml;base64,PHN2Zz4=', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><rect width="10" height="10"/></svg>', caption: '', action: 'share', action_to: '',
       done_at: null, done_url: null, commons_id: '"><b>', journal_ids: [] }, 6), revised_at: ago(6) },
@@ -69,7 +69,10 @@ const data = {
       svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#f1dfb8"/></svg>',
       done_at: ago(8), done_url: null, commons_id: 'one-page-each-0f0e0d', journal_ids: ['journal_3'] }, 8), revised_at: ago(8) },
   ],
-  block_reactions: [],
+  // Published, and improved by the agent since then.
+  block_reactions: [
+    row({ id: 'react_1', block_id: 'block_1', work_id: 'work_script', kind: 'approve', note: '' }, 5),
+  ],
   finds: [
     row({ id: 'find_1', rank: 2, role: 'challenge', page_ids: ['idea_group'], title: 'Why most reading groups fall apart', url: 'https://example.com/groups', source: 'Example Review', author: 'user_a', format: 'essay', minutes: 9, published_on: '2024-03-02',
       gist: 'Groups that never agree on one book lose their shared conversation within a few months.', why: 'Your format lets everyone bring a different page. This is the best case against that.', question: 'What would hold your group together without a shared book?' }, 0),

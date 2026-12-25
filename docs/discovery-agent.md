@@ -48,7 +48,8 @@ Discover exists to bring in what the owner's own thinking cannot produce:
    a journal or a note arrived since the last row in `discover_runs`, or when that row is more than
    three hours old. Never add more than six finds in 24 hours. Otherwise go straight to ranking
    (step 9), and only if something changed since the last one.
-3. **Read the atlas:** every page (title, status, summary, parent) and the latest snippets. Then read
+3. **Read the atlas:** every page (title, status, summary, parent, and `thinking`, which ends with the
+   questions that are still open) and the latest snippets. Then read
    the journals changed since the newest `journals_until` (7 days back on the first run).
 4. **Choose two or three ideas** for today: ideas a recent entry touched, then ideas that are
    `building` or `exploring` and have had no find for longest. Parked and dead-end ideas only when a

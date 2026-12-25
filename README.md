@@ -52,6 +52,7 @@ reads new entries, the atlas and your reactions every few hours. It writes **wor
 an essay, an email) as small **blocks**, one meaningful piece each, that grow through stages: text, then a
 picture, later 3D and video. Blocks appear in the Feed. The agent never sends or posts anything. Share and
 Send happen from your phone; Publish waits for your tap, then puts the block in the commons (and, for the owner, on zanynik.com/works).
+A published piece that the agent improved stays public as it was until you tap **Publish update**.
 Works and blocks are read-only in the apps; your reactions are the only thing they write.
 
 **Voice clips** are short podcast-style pieces of your recordings, in your own voice. When an entry holds a
@@ -94,7 +95,10 @@ links and a path: the journal entries that moved it forward, taught something, o
 New entries are linked on the phone: MiniLM (a small sentence-embedding model bundled in the app) shortlists the closest ideas and Apple Intelligence
 picks the ones the entry is really about and whether it is progress, a learning, a dead end or a
 note (without Apple Intelligence only a clear match is linked). Change the links by hand under
-"Ideas" on any entry; older entries are linked with "Link older entries". The tables follow the
+"Ideas" on any entry. That is a first guess: the works agent then reads every entry, corrects the links
+(never those made by hand), adds an idea when one is really new, and keeps **Where my thinking stands** for each
+idea: what you hold now, what changed and what is still open. Pieces are made from that and from all earlier
+entries on the idea, so a new entry can also improve an old essay. The tables follow the
 Unity Ontology layout (areas = domains, ideas = pages, linked entries = snippets), so the same
 data can be exported to a Unity Catalog knowledge base. The website shows the atlas too.
 
@@ -123,7 +127,7 @@ the old database and recordings are left in place).
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
-| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`); `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons. |
+| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons. |
 | `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films) and `commons-film` (plays films of published pieces). |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 

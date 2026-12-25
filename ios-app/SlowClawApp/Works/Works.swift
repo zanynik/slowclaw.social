@@ -92,7 +92,20 @@ struct Block: Codable, Identifiable, Hashable {
     var commonsURL: URL? { Commons.page(commonsID) }
     /// Out in the world: in the commons, on the owner's website, or both.
     var isPublished: Bool { doneAt != nil || commonsURL != nil }
+
+    /// Where the block is on its way out. A tap on Publish counts for the text it was made on: when the
+    /// agent improves the block after that, the public copy stays as it was until the next tap.
+    func publishState(approvedAt: Date?) -> PublishState {
+        let current = approvedAt.map { $0 >= revisedAt } ?? false
+        guard isPublished else { return current ? .queued : .draft }
+        guard let approvedAt else { return .out }
+        if !current { return .improved }
+        if let doneAt, approvedAt > doneAt { return .updating }
+        return .out
+    }
 }
+
+enum PublishState { case draft, queued, out, improved, updating }
 
 /// Which pieces Projects shows.
 enum PieceFilter: String, CaseIterable, Identifiable {
@@ -251,7 +264,9 @@ final class WorksStore: ObservableObject {
         reactions(for: blockID).last { $0.kind == .up || $0.kind == .down }?.kind
     }
 
-    func approved(_ blockID: String) -> Bool { reactions(for: blockID).contains { $0.kind == .approve } }
+    func publishState(_ b: Block) -> PublishState {
+        b.publishState(approvedAt: reactions(for: b.id).filter { $0.kind == .approve }.map(\.updatedAt).max())
+    }
 
     var newSinceLastLook: Int {
         guard let lastLooked else { return feed.count }
@@ -361,7 +376,8 @@ final class WorksStore: ObservableObject {
     }
 
     func approve(_ b: Block) {
-        guard !approved(b.id) else { return }
+        let state = publishState(b)
+        guard state == .draft || state == .improved else { return }
         add(.approve, block: b)
         changed()
     }

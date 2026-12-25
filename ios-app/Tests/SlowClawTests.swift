@@ -270,6 +270,20 @@ final class AtlasTests: XCTestCase {
         XCTAssertEqual(s.at, t)
     }
 
+    func testTheAgentsTextIsReadButNeverUploaded() throws {
+        let t = Date(timeIntervalSince1970: 1_797_000_000)
+        var page = AtlasPage(id: "x", domainID: nil, parentID: nil, title: "x", kind: "", status: .spark, summary: "", links: [],
+                             createdAt: t, updatedAt: t, deleted: false, dirty: false)
+        page.thinking = "I hold this now."
+        XCTAssertNil(AtlasStore.row(from: page, user: "user_a")["thinking"])
+        XCTAssertEqual(try XCTUnwrap(AtlasStore.page(from: AtlasStore.row(from: page, user: nil))).thinking, "I hold this now.")
+    }
+
+    func testGuessesByRuleSaySo() {
+        XCTAssertTrue(AtlasAI.rules([]).byRule)
+        XCTAssertFalse(AtlasAI.Choice(pageIDs: [], type: .note, summary: "").byRule)
+    }
+
     func testOnlyHttpsLinksAreShown() {
         let page = AtlasPage(id: "x", domainID: nil, parentID: nil, title: "x", kind: "", status: .spark, summary: "",
                              links: [AtlasLink(label: "ok", url: "https://example.com"), AtlasLink(label: "bad", url: "javascript:alert(1)"),
@@ -388,6 +402,22 @@ final class WorksTests: XCTestCase {
         let row: [String: Any] = ["id": "b2", "work_id": "w1", "svg": #"<svg onload="x()"></svg>"#,
                                   "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
         XCTAssertNil(WorksStore.block(from: row)?.svg)
+    }
+
+    func testATapOnPublishCountsForTheTextItWasMadeOn() throws {
+        var row: [String: Any] = ["id": "b1", "work_id": "w1", "action": "publish", "revised_at": "2026-12-20T10:00:00Z",
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        func at(_ hour: Int) -> Date { CloudDates.parse("2026-12-20T\(hour):30:00Z")! }
+        let draft = try XCTUnwrap(WorksStore.block(from: row))
+        XCTAssertEqual(draft.publishState(approvedAt: nil), .draft)
+        XCTAssertEqual(draft.publishState(approvedAt: at(11)), .queued)
+        XCTAssertEqual(draft.publishState(approvedAt: at(10).addingTimeInterval(-3600)), .draft)
+        row["done_at"] = "2026-12-20T12:00:00Z"
+        let out = try XCTUnwrap(WorksStore.block(from: row))
+        XCTAssertEqual(out.publishState(approvedAt: at(11)), .out)
+        XCTAssertEqual(out.publishState(approvedAt: at(13)), .updating)
+        row["revised_at"] = "2026-12-20T14:00:00Z"
+        XCTAssertEqual(try XCTUnwrap(WorksStore.block(from: row)).publishState(approvedAt: at(11)), .improved)
     }
 
     func testDraftsAndPublishedPieces() {
