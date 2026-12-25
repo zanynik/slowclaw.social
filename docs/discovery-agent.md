@@ -44,17 +44,30 @@ Discover exists to bring in what the owner's own thinking cannot produce:
    - `down`: do not bring this kind of thing again. Look at what the turned-down ones share.
    - `note`: the owner's own words on what they want. It outranks everything else here.
    - Not opened for two weeks: weak evidence that the pitch or the subject was wrong.
-2. **Decide whether to search.** The agent runs often; Discover should not grow every time. Search when
-   a journal or a note arrived since the last row in `discover_runs`, or when that row is more than
-   three hours old. Never add more than six finds in 24 hours. Otherwise go straight to ranking
-   (step 9), and only if something changed since the last one.
+2. **Decide whether to search.** The owner wants something new here several times a day. Search when a
+   journal or a note arrived since the last row in `discover_runs`, or when that row started more than
+   100 minutes ago (so every second hourly run, day and night). The limits are **twelve finds in 24
+   hours** and four in any six hours, which spreads them over the day. If a limit is reached, or it is
+   not time, go straight to ranking (step 9), and only if something changed since the last one.
+
+   Then count the finds of the last 24 hours by kind and **look for the kind that is furthest behind:**
+
+   | Kind | In 24 hours | What counts |
+   |---|---|---|
+   | News | at least 3 | `news`: something that happened in the last two weeks, best in the last few days |
+   | YouTube | at least 3 | `video` with a youtube.com address: a talk, a documentary, a good explainer, a maker showing their work |
+   | Articles | at least 3 | `article` or `essay`, readable in about 20 minutes |
+   | Papers | at most 1 | `paper`: only when no article, talk or interview by the same people says it as well |
+
+   These are aims, not quotas to fill with weak things: step 8 still decides. But when one kind stays
+   empty for a day, the search was too narrow. Try another idea or a neighbouring subject, not a lower bar.
 3. **Read the atlas:** every page (title, status, summary, parent, and `thinking`, which ends with the
    questions that are still open) and the latest snippets. Then read
    the journals changed since the newest `journals_until` (7 days back on the first run).
 4. **Choose two or three ideas** for today: ideas a recent entry touched, then ideas that are
    `building` or `exploring` and have had no find for longest. Parked and dead-end ideas only when a
-   recent entry goes back to them. If finds are piling up unopened (more
-   than nine), bring only what would go in the top three.
+   recent entry goes back to them. Go round the ideas: not the same one in two searches in a row
+   unless a new entry is about it. Unopened finds piling up are no reason to stop; ranking takes care of them.
 5. **For each, write down for yourself** (nowhere else): what the owner already knows and has read,
    what they keep asserting, what they are asking, and what they have not noticed is missing. The
    find must answer one line of that list. If you cannot say which, do not search yet.
@@ -74,8 +87,20 @@ Discover exists to bring in what the owner's own thinking cannot produce:
    **Then search the web,** usually two to four queries per idea, in the vocabulary of the field that studies the
    question rather than the owner's own words. Their word for a thing is often why they have not found
    it: people sharing a field without an owner is *commons governance*.
+
+   - **For news,** put the month and year in the query, use the search tool's `extended` mode, and look for
+     the event itself: something opened, closed, was decided, measured or tried.
+   - **For YouTube,** limit the search to `youtube.com` with the search tool's `allowed_domains`. An ordinary
+     search rarely shows videos. Prefer the channel of the people who made it over a re-upload.
 7. **Open every candidate** and read it. Never describe a page from its search result. Take facts,
    numbers, author and date from the page itself.
+
+   A YouTube page often cannot be fetched. Then check the video with
+   `https://www.youtube.com/oembed?format=json&url=<address>` (it gives the title and the channel, and fails
+   if the video is gone), and learn what is said from a transcript, the maker's own page or an article about
+   it. Search for the title to find these. Write in the `gist` only what you read there. If you find
+   nothing that tells you what is in the video, take another one. Leave `minutes` empty if you do not
+   know the length.
 8. **Keep only what passes all of these:**
    - *Specific:* it speaks to this idea, not to its general topic.
    - *New to the owner:* not in the atlas, the journals or earlier `finds`, and not the obvious first
@@ -83,21 +108,23 @@ Discover exists to bring in what the owner's own thinking cannot produce:
    - *From someone who knows:* the person who did the work, a serious publication, a careful essay.
      No listicles, press releases, content marketing or summaries of summaries.
    - *Lasting, or news that matters:* an article or a video should still be worth it next year. News
-     should be from the last month and change what one of the ideas can do, or show it being tried.
+     should be from the last two weeks and change what one of the ideas can do, or show it being tried.
    - *Open to read or watch,* without an account or a payment.
    - *Honest:* a `challenge` is the best version of the other side, and says where it also supports
      the owner.
-9. **Write at most two finds** a run, then **rank everything again.** Over a few days aim for a real
-   mix: articles and essays, news, and videos or podcasts, across roles and ideas, with a `challenge`
-   at least every second day. Look for the kind that is missing among the unopened ones. **Bringing
-   nothing is a good run.** Never fill up.
+9. **Write at most two finds** a run, then **rank everything again.** When you bring
+   two, make them two kinds on two ideas. Mix the roles too, with a `challenge` at least every second
+   day. A run that finds nothing good enough brings nothing. Never fill up.
 
-   Then set `rank` on every find that is not opened, turned down or deleted: 1 is what you would hand
-   the owner if they had time for one thing today. Weigh, in this order:
+   Then rank the finds that are not opened, turned down or deleted: 1 is what you would hand
+   the owner if they had time for one thing today. Give the best 15 a `rank` and set it to null on the rest,
+   which then follow below, newest first. The top five should hold at least one news item, one video and
+   one article whenever good ones are unopened. Weigh, in this order:
    1. what a note or the newest journals make urgent;
    2. how much it could change a decision on an idea they are `building` now;
    3. how surprising it is to them, given what they already know;
-   4. freshness, for news: it drops quickly once it is a week old;
+   4. freshness: something from today goes above an equal one from yesterday, and news drops quickly once
+      it is a week old;
    5. how long it has sat near the top without being opened: let it sink.
 
    Never put two of the same idea, or three of the same kind, in a row at the top. Change `updated_at`
