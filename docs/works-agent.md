@@ -10,8 +10,9 @@ asking each time. Edit this file to change how it behaves.
 How it fits together:
 
 ```
-journal ──► atlas (which ideas an entry moves) ──► works agent ──► works + blocks ──► Feed
-   ▲                                                                                │
+journal ──► ideas: link the entry, renew where the idea stands ──► works + blocks ──► Feed
+   ▲        (the atlas)      ▲                                        │                │
+   │                         └── earlier entries and pieces on it ◄───┘                │
    └──────────── reactions: 👍 👎 "change this" Publish ◄──────────────────────────────┘
 ```
 
@@ -33,10 +34,11 @@ journal ──► atlas (which ideas an entry moves) ──► works agent ─�
    changing these rules.
 4. **Database access is narrow.** Use the Supabase connector (project `docmtelcjyvfyjlujibb`).
    - Discover (step 7) has its own tables and rules, listed in `docs/discovery-agent.md`.
-   - **Read:** `journals`, `atlas_pages`, `atlas_snippets`, `block_reactions`, `works`, `blocks`
-     and `works_agent_runs`, for the owner's account only.
+   - **Read:** `journals`, `atlas_domains`, `atlas_pages`, `atlas_snippets`, `block_reactions`, `works`,
+     `blocks` and `works_agent_runs`, for the owner's account only.
    - **Write:** only `works`, `blocks` and `works_agent_runs` rows of that account. Never delete
      rows, never touch other tables, and never change the schema. The only functions to call are
+     `atlas_link`, `atlas_think` and `atlas_idea`, as described under The ideas,
      `works_video_ticket`, to upload a video you made, `works_film_ticket`, to fetch a film
      the owner published, and `commons_publish` and `commons_review`, as described in step 8.
    - **The commons:** read `commons_pieces`, `commons_authors`, `commons_reports` and the owner's
@@ -48,6 +50,52 @@ journal ──► atlas (which ideas an entry moves) ──► works agent ─�
    version fixes it, and the database keeps every earlier version on its own. One video per run
    comes on top of this, and may be for a different work. So do one voice clip, one quote card and
    one short post per run.
+
+## The ideas
+
+The atlas is the memory between the journal and the Feed. Every entry goes through it before anything
+is made, so that a piece grows from everything the owner has said on an idea, not only from the last entry.
+It has two layers: `atlas_pages` are the ideas, and `atlas_snippets` are the steps on them, one per entry.
+Write it only with the three functions below; `<owner>` is the id from step 1.
+
+**1. Link every entry that is new or has changed.** The list, oldest first:
+
+```sql
+select j.id, j.created_at, j.title, j.body from public.journals j
+where j.user_id = '<owner>' and not j.deleted and btrim(j.body) <> ''
+  and not exists (select 1 from public.atlas_snippets s where s.user_id = j.user_id
+                  and s.id = 'snip_' || j.id and s.read_at >= j.updated_at)
+order by j.created_at limit 12;
+```
+
+Read all ideas (`id, parent_id, domain_id, title, kind, status, summary, thinking`), then for each entry:
+`select public.atlas_link('<owner>', '<entry id>', array['<idea id>'], '<type>', <text>);`
+- **Ideas:** one to three (at most four) that the entry really says something about, not those it only mentions. Prefer
+  the most specific one. The phone may have made a first guess; put it right.
+- **Type:** `progress` (a step taken or a decision), `learning` (something understood), `dead-end` (tried
+  or thought through, does not work) or `note`.
+- **Text:** one to three sentences in the first person, with the entry's own point and not only its topic: what a
+  later piece would want to know. Leave out names of people, health and other private matters.
+- **No idea fits:** `select public.atlas_link('<owner>', '<entry id>', '{}', null, null);` records that it
+  was read. Diary, tests and garbled recordings belong here. Never force a link.
+- The answer `kept: linked by hand` means that the owner chose the ideas themselves. Use their choice.
+
+**2. Add an idea only when it is really new:** it has a point of its own, no idea covers it, and the owner wants
+to keep it or has come back to it in another entry. At most one per run:
+`select public.atlas_idea('<owner>', '<id>', '<title>', '<area id>', <project id or null>, '<kind>', <summary>);`
+A piece of a bigger project gets the project's id and needs no area. The function refuses an id that the owner has
+deleted: that idea stays gone, also under another name.
+
+**3. Renew where the thinking stands,** for each idea that an entry of this run moved, when the entry adds or
+changes something and the idea has at least two entries: read the old `thinking`, the idea's steps and the entry, then
+`select public.atlas_think('<owner>', '<idea id>', <text>);`
+- 60 to 170 words, first person, plain paragraphs: what I hold now, then "What changed:" (what I thought
+  before and what moved it), then "Open:" (questions the entries have not answered).
+- Only what the entries say. When two entries disagree, say so instead of smoothing it over: that
+  tension is what the next piece can be about.
+- It replaces the old text, so carry over what still holds.
+
+An idea's title, `summary`, `status` and links are the owner's. Never change them.
 
 ## Blocks
 
@@ -248,17 +296,27 @@ the commons.
      and `updated_at` is after the journals mark.
    - **Reactions:** rows from `block_reactions` where `not deleted` and `updated_at` is after the
      reactions mark.
-   - **Ideas:** for those journals, the atlas ideas they were linked to, from `atlas_snippets`
-     (where `journal_id` is one of them) and `atlas_pages`.
+   - **Ideas:** bring them up to date as described under The ideas, before anything is made. Do this in
+     every run: that list has its own memory and does not depend on the journals mark.
    - **Works:** all `works`, and the `blocks` of any work involved.
 4. **Act on reactions first.** They are the owner steering.
    - `note`: change the block as asked. If the note asks for something new, start a new block.
    - `down` without a note: try a clearly different take on the block.
    - `up`: leave the text; it may move to the next stage.
-   - `approve` on a block with `done_at` null: publish it (step 8).
-5. **Then the journals.** For each new entry, decide whether it gives material for a work:
-   - **An existing work** (match by its atlas idea, `works.page_id`, and by content): add blocks or
-     improve the blocks it is about.
+   - `approve` on a block with `done_at` null: publish it (step 8). The same for an `approve` that is newer than
+     `done_at`: the owner wants the improved version out.
+   - Only an `approve` with `updated_at` after the block's `revised_at` counts. An older one was for another text:
+     do not publish, and leave the block for a new tap.
+5. **Then the journals.** For each new entry, first gather what is already there on the ideas it moves: their
+   `thinking`, their steps in `atlas_snippets`, the full text of the two to five earlier entries that
+   bear most on it (also those that disagree), and the blocks of works on those ideas (`works.page_id`,
+   or a shared entry in `journal_ids`). A big project and its pieces count as one. Then ask what the entry
+   does to all that, and decide:
+   - **It says better, changes or completes what a piece says:** improve that piece, however old it is. See
+     Improving an older piece below.
+   - **It says something new for an existing work:** add a block.
+   - **It connects two ideas, or answers an open question:** that connection is the best material there is. Make
+     the block about it, and draw on the earlier entries by what they say.
    - **No work yet:** create one only when an entry clearly describes an artifact to make, such as a
      scene, a chapter, an essay or an email to someone. Use a lowercase id with dashes, link it to
      the atlas idea in `page_id`, and set `kind`. Give it a `cover`: an SVG like the pictures below,
@@ -268,11 +326,26 @@ the commons.
    - **A passage worth hearing:** make a voice clip of it, as described under Voice clips.
    - **A thought that stands alone:** make a quote card or a short post of it, as described there.
    - **Nothing new at all** (no new entries and no reactions): take the work whose last change is
-     oldest among those with no 👎 waiting (not voice clips, quote cards or short posts), and move it one step: the next block it clearly needs
+     oldest among those with no 👎 waiting (not voice clips, quote cards or short posts), and move it one step: improve a
+     piece that says less than its idea's `thinking` and linked entries now do, or add the next block it clearly needs
      (the next scene, the next essay in a series, a storyboard frame for a text block with a 👍),
      using only what earlier journals already said. One block per quiet run, never more.
    - **Already handled:** skip journal ids that are in an earlier run's `journal_ids`, unless the
      entry changed since that run.
+
+   **Improving an older piece.** At most one per run and three in 24 hours, besides what reactions ask for.
+   - Only when a reader would notice that it says more, or says it more truly. New wording alone is no reason.
+   - Keep what works: the title, the opening and the lines that carry it. Change the passage that the new entry
+     bears on. The database keeps the earlier version, and the owner can open it.
+   - Add the entries you used to `journal_ids`, and name the piece and what is new in the run summary.
+   - Leave alone: a piece that waits to be published (`approve` newer than `revised_at`, and `done_at` null
+     or older than the `approve`), one with a `video`, one with a 👍 unless the entry changes its point, quote
+     cards, short posts, voice clips, and anything the owner has sent.
+   - **A published piece** (`done_at` set) may be improved too. What is public stays as it is: change only the
+     block, and leave `done_at`, `done_url` and `commons_id` alone. The apps then offer Publish update, and
+     nothing goes out before the owner taps it.
+
+   In `journal_ids` of every block, name all the entries it draws on, not only the newest.
 6. **Write the blocks** as described above. Choose `action`:
    - `publish` for pieces of a public work (script, book, essay);
    - `send` for an email, with `action_to` set;
@@ -281,7 +354,7 @@ the commons.
    from the blocks. Do it even when there is nothing new for the Feed, and before the video, so a
    long film never crowds it out. Then make at most one video, as described under Videos.
 8. **Publish what the owner approved.** Quote cards and short posts (works of kind `card` and `post`) skip
-   the website: for each approved one with `done_at` null, call `commons_publish` as in point 6, and when it
+   the website: for each one to publish (step 4), call `commons_publish` as in point 6, and when it
    succeeds set `done_at = now()` and leave `done_url` null. If it refuses, leave `done_at` null and
    say why in the summary. Everything else goes first in `zanynik/zanynik.com`. The scheduled task lists that
    repository, so it is already cloned: use that clone. If it is missing, attach it with the
@@ -320,7 +393,9 @@ the commons.
       that is published but has no piece yet, so that one that failed earlier is caught up:
       `select id from public.blocks b where user_id = '<owner id>' and action = 'publish' and done_at
       is not null and not deleted and not exists (select 1 from public.commons_pieces p where
-      p.user_id = b.user_id and p.block_id = b.id);`. For each, call
+      p.user_id = b.user_id and p.block_id = b.id and (p.status <> 'live' or p.updated_at >= b.done_at -
+      interval '10 minutes'));`.
+      This also finds a piece whose improved version was just published. For each, call
       `select public.commons_publish('<owner id>', '<block id>', <summary>, array[<ideas>]);`
       - `summary`: one or two sentences to a stranger on what the piece says, with its own point and
         not only its topic. It is public, and other people's agents choose by it.
@@ -338,10 +413,10 @@ the commons.
 9. **Record the run.** Insert a row into `works_agent_runs`:
    - `id`: `run_<UTC timestamp>`;
    - `journals_until` and `reactions_until`: the newest `updated_at` you read;
-   - `journal_ids`: the entries you considered;
+   - `journal_ids`: the entries you considered for the Feed;
    - `session_url`: this session's link, `https://claude.ai/code/<session id>` (the `get_session`
      tool, called with no arguments, gives the id), for looking into a run later;
    - `finished_at` and a short `summary` in product terms. Example: "Movie script: 2 new scenes, 1
-     storyboard frame; published scene 3."
+     storyboard frame; published scene 3." Say which ideas moved, too: "Linked 2 entries to Money is a tool."
 10. **Report** the same summary as your final message. If nothing qualified, say so and stop.
    Record the run (step 9) even then, so the Feed shows that the agent ran.

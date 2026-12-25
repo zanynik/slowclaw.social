@@ -265,13 +265,15 @@ struct ReactionBar: View {
         .buttonStyle(.borderless)
         .font(.body)
         .sheet(isPresented: $writingNote) { NoteSheet(block: block) }
-        .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"?", isPresented: $confirmPublish, titleVisibility: .visible) {
+        .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"\(block.isPublished ? " again, as it is now" : "")?", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button("Publish") {
                 if block.clip == nil { works.approve(block) } else { voiceClips.publish(block) }
             }
         } message: {
             Text(block.clip != nil
                 ? "This clip, with your voice, is uploaded now. It goes to the commons on slowclaw.social, where anyone can play it, on the next run of your works agent. The rest of the recording stays on this iPhone."
+                : block.isPublished
+                ? "It was improved since you published it. On the next run of your works agent, this version takes the place of the public one."
                 : "It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
         }
         .confirmationDialog("Take this out of the commons?", isPresented: $confirmWithdraw, titleVisibility: .visible) {
@@ -307,8 +309,14 @@ struct ReactionBar: View {
                 }
             }
         case .publish:
+            let state = works.publishState(block)
             HStack(spacing: 14) {
                 share
+                if state == .improved, block.clip == nil {
+                    Button("Publish update") { confirmPublish = true }.buttonStyle(.bordered).font(.callout)
+                } else if state == .updating {
+                    Image(systemName: "clock").foregroundStyle(.secondary).accessibilityLabel("The update goes out soon")
+                }
                 if let url = block.commonsURL {
                     Menu {
                         Link(destination: url) { Label("Open in the commons", systemImage: "globe") }
@@ -321,7 +329,7 @@ struct ReactionBar: View {
                     Label("Published", systemImage: "checkmark.circle").foregroundStyle(.secondary)
                 } else if voiceClips.publishing.contains(block.id) {
                     ProgressView()
-                } else if works.approved(block.id), voiceClips.isUploaded(block) {
+                } else if state == .queued, voiceClips.isUploaded(block) {
                     Label("Publishing soon", systemImage: "clock").foregroundStyle(.secondary).font(.callout)
                 } else {
                     Button { confirmPublish = true } label: { Label("Publish", systemImage: "globe") }

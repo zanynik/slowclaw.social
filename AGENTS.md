@@ -37,7 +37,8 @@ Read `README.md` first.
   - `Journal/` — `JournalViews.swift`, `TodosView.swift` (one list; rows live in `space_items`, whose
     `space_id` and other kinds are leftovers of the journal spaces removed in 0.11).
   - `Atlas/` — `MiniLM.swift` (sentence embeddings on the phone), `Atlas.swift` (ideas, areas and linked entries; MiniLM shortlist, Apple
-    Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`.
+    Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`. The phone's links are a first guess: the
+    works agent corrects them and writes `thinking`, only through the `atlas_*` functions, and never changes links made by hand.
   - `Works/` — `Works.swift` (works, blocks, reactions; sync rows),
     `ProjectsView.swift` (Projects tab), `WorksViews.swift` (Feed tab, work reader, reactions, share/send/publish), `SVGRaster.swift`
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's

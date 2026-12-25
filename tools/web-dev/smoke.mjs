@@ -151,6 +151,7 @@ try {
   await page.click('.ideas li button:has-text("A reading group")');
   await page.waitForSelector('.path .step.progress');
   check('an idea shows its path', /every second week/.test(await page.locator('.path').innerText()));
+  check('an idea says where the thinking stands', /One loved page is enough\.\s+Open: who hosts\?/.test(await page.locator('.thinking').innerText()));
   check('only https links are shown', (await page.locator('.atlas .links a').count()) === 1);
   await page.click('.path button:has-text("Open")');
   await page.waitForSelector('.editor textarea');
@@ -192,6 +193,12 @@ try {
   await cloud.locator('.feed .block.card >> nth=0 >> button[title=Good]').click();
   await cloud.waitForSelector('.feed button.on[title=Good]');
   check('website: a reaction keeps the player', (await cloud.locator('.feed video').count()) === 1 && signs === 1);
+
+  check('website: only a published block that was improved since offers an update', (await cloud.locator('button:has-text("Publish update")').count()) === 1);
+  cloud.once('dialog', d => d.accept());
+  await cloud.click('#b-block_1 button:has-text("Publish update")');
+  await cloud.waitForSelector('#b-block_1 :text("Update goes out soon")');
+  check('website: a tap sends the update out', (await cloud.locator('button:has-text("Publish update")').count()) === 0);
 
   cloud.once('dialog', d => d.accept());
   await cloud.click('#b-block_4 button:has-text("Take out")');

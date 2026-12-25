@@ -71,6 +71,8 @@ struct AtlasPage: Codable, Identifiable, Hashable {
     var updatedAt: Date
     var deleted: Bool
     var dirty: Bool
+    /// Where the owner's thinking on it stands, written by the works agent from the entries. Never uploaded.
+    var thinking: String? = nil
 
     /// Links safe to open: https only.
     var safeLinks: [AtlasLink] { links.filter { $0.url.lowercased().hasPrefix("https://") && URL(string: $0.url) != nil } }
@@ -314,10 +316,13 @@ final class AtlasStore: ObservableObject {
     func map(_ j: Journal) async {
         let candidates = await shortlist(for: j.body)
         mapped[j.id] = j.updatedAt
-        // A link the user set by hand is kept as is.
-        if let existing = snippet(forJournal: j.id), existing.reflection == Self.manualMark { scheduleSave(); return }
+        // Links the user set by hand are kept as they are, also when they chose none.
+        let existing = snippets.first { $0.id == Self.snippetID(forJournal: j.id) }
+        if existing?.reflection == Self.manualMark { scheduleSave(); return }
         guard !candidates.isEmpty else { scheduleSave(); return }
         let choice = await AtlasAI.choose(journalTitle: j.title, body: j.body, candidates: candidates)
+        // A guess by rule never replaces a link that is there, which may be the works agent's.
+        if choice.byRule, existing?.deleted == false { scheduleSave(); return }
         let ids = choice.pageIDs.filter { id in candidates.contains { $0.page.id == id } }
         guard let current = journal(j.id), current.updatedAt == j.updatedAt else { return }
         let sid = Self.snippetID(forJournal: j.id)
@@ -342,7 +347,7 @@ final class AtlasStore: ObservableObject {
 
     func setLinksByHand(journal j: Journal, pageIDs: [String], type: SnippetType) {
         setLinks(journal: j, pageIDs: pageIDs, type: type)
-        updateSnippet(Self.snippetID(forJournal: j.id)) { $0.reflection = pageIDs.isEmpty ? "" : Self.manualMark }
+        updateSnippet(Self.snippetID(forJournal: j.id)) { $0.reflection = Self.manualMark }
     }
 
     private func journal(_ id: String) -> Journal? { Store.shared.journal(id) }
@@ -458,6 +463,8 @@ final class AtlasStore: ObservableObject {
 
     func applyRemote(page r: AtlasPage) {
         if let i = pages.firstIndex(where: { $0.id == r.id }) {
+            // The agent's part has no edit time of its own: it is always taken.
+            if pages[i].thinking != r.thinking { pages[i].thinking = r.thinking; scheduleSave() }
             guard r.updatedAt > pages[i].updatedAt else { return }
             pages[i] = r
         } else { pages.append(r) }
@@ -467,6 +474,12 @@ final class AtlasStore: ObservableObject {
     func applyRemote(snippet r: AtlasSnippet) {
         if let i = snippets.firstIndex(where: { $0.id == r.id }) {
             guard r.updatedAt > snippets[i].updatedAt else { return }
+            // A choice made by hand that still waits to be sent wins over the agent's.
+            if snippets[i].dirty, snippets[i].reflection == Self.manualMark, r.reflection != Self.manualMark {
+                snippets[i].updatedAt = max(Date(), r.updatedAt.addingTimeInterval(0.001))
+                scheduleSave()
+                return
+            }
             snippets[i] = r
         } else { snippets.append(r) }
         // Another device mapped this entry: no need to map it here.
@@ -491,7 +504,8 @@ final class AtlasStore: ObservableObject {
                                 "links": p.links.map { ["label": $0.label, "url": $0.url] },
                                 "created_at": CloudDates.format(p.createdAt), "updated_at": CloudDates.format(p.updatedAt),
                                 "deleted": p.deleted]
-        if let user { r["user_id"] = user }
+        // The agent's text goes to the local view, never up to the account.
+        if let user { r["user_id"] = user } else { r["thinking"] = p.thinking ?? "" }
         return r
     }
 
@@ -523,7 +537,8 @@ final class AtlasStore: ObservableObject {
                          title: r["title"] as? String ?? "", kind: r["kind"] as? String ?? "",
                          status: AtlasStatus(rawValue: r["status"] as? String ?? "") ?? .spark,
                          summary: r["summary"] as? String ?? "", links: links, createdAt: created, updatedAt: updated,
-                         deleted: r["deleted"] as? Bool ?? false, dirty: false)
+                         deleted: r["deleted"] as? Bool ?? false, dirty: false,
+                         thinking: (r["thinking"] as? String).flatMap { $0.isEmpty ? nil : $0 })
     }
 
     nonisolated static func snippet(from r: [String: Any]) -> AtlasSnippet? {
@@ -562,6 +577,7 @@ enum AtlasAI {
         var pageIDs: [String]
         var type: SnippetType
         var summary: String
+        var byRule = false
     }
 
     static func choose(journalTitle: String, body: String, candidates: [AtlasStore.Candidate]) async -> Choice {
@@ -605,6 +621,6 @@ enum AtlasAI {
     /// Without Apple Intelligence: link only the strongest match.
     static func rules(_ candidates: [AtlasStore.Candidate]) -> Choice {
         let strong = candidates.filter { $0.score >= AtlasStore.ruleThreshold }.prefix(1).map(\.page.id)
-        return Choice(pageIDs: strong, type: .note, summary: "")
+        return Choice(pageIDs: strong, type: .note, summary: "", byRule: true)
     }
 }
