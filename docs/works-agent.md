@@ -160,7 +160,7 @@ text), because they have no recording.
   than with text.
 
 **The block.** Put it in the work `voice-clips` (create it once: kind `video`, title "Voice clips",
-a cover, no `page_id`). `stage = 'video'`, `action = 'share'`, no `svg`, no `video`.
+a cover, no `page_id`). `stage = 'video'`, `action = 'publish'`, no `svg`, no `video`.
 - `title`: 3 to 7 words. It stands at the top of the clip, so make it a hook, not a label.
 - `body`: the passage as it is heard.
 - `journal_ids`: the entry.
@@ -174,9 +174,14 @@ a cover, no `page_id`). `stage = 'video'`, `action = 'share'`, no `svg`, no `vid
     music; for grief and other heavy things).
 
 A `note` on a clip block means: change the quotes, the title or the mood. The phone then makes the
-clip again. Clips are never published by you: rule 1 stands, and there is no file to publish.
-Set `action` to nothing but `share`, also when the owner asks for a clip on the website; say in the
-summary that this is not possible yet.
+clip again. Whenever you change a clip, also set `video = null` and `stage = 'video'`: an uploaded film
+of the old version must not be published.
+
+**Publishing a clip.** When the owner taps Publish, the phone uploads that one clip, which fills in
+`video`, and approves the block. From then on it is a block with a film: step 8 applies, and there is
+no `svg`, so save a clear frame from the clip as its `image` too. An approved clip block whose
+`video` is null has not been uploaded: do not publish it, and mention it in the summary. There is
+nothing to retry until the owner taps again.
 
 ## Steps
 

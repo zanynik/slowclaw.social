@@ -382,6 +382,31 @@ final class CloudSync: ObservableObject {
         try FileManager.default.moveItem(at: temporary, to: file)
     }
 
+    /// Uploads a voice clip the owner chose to publish. Returns a time that is after the upload by the
+    /// server's clock, because the server only publishes a film that is older than the tap.
+    func uploadClip(block id: String, file: URL) async throws -> Date {
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int ?? 0
+        guard size > 0, size < 50_000_000 else { throw CloudError(message: "This clip is too large to publish.") }
+        let answer = try await rest("POST", "rpc/works_clip_ticket", body: JSONSerialization.data(withJSONObject: ["p_block": id]))
+        guard let ticket = (try? JSONSerialization.jsonObject(with: answer, options: .fragmentsAllowed)) as? String else {
+            throw CloudError(message: "Could not upload the clip.")
+        }
+        var r = URLRequest(url: URL(string: Self.projectURL + "/functions/v1/works-video")!)
+        r.httpMethod = "POST"
+        r.timeoutInterval = 300
+        r.setValue(Self.publishableKey, forHTTPHeaderField: "apikey")
+        r.setValue(ticket, forHTTPHeaderField: "x-upload-ticket")
+        r.setValue("video/mp4", forHTTPHeaderField: "Content-Type")
+        let (_, response) = try await http.upload(for: r, fromFile: file)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw CloudError(message: "Could not upload the clip.") }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "GMT")
+        format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        let server = http.value(forHTTPHeaderField: "Date").flatMap(format.date(from:)) ?? Date()
+        return max(Date(), server.addingTimeInterval(2))
+    }
+
     private func pull(_ table: String, pageSize: Int = 500, apply: ([[String: Any]]) -> Void) async throws {
         var firstPage = true
         while true {

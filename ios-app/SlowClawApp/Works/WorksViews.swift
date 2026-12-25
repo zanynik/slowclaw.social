@@ -256,9 +256,13 @@ struct ReactionBar: View {
         .font(.body)
         .sheet(isPresented: $writingNote) { NoteSheet(block: block) }
         .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"?", isPresented: $confirmPublish, titleVisibility: .visible) {
-            Button("Publish") { works.approve(block) }
+            Button("Publish") {
+                if block.clip == nil { works.approve(block) } else { voiceClips.publish(block) }
+            }
         } message: {
-            Text("It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
+            Text(block.clip != nil
+                ? "This clip, with your voice, is uploaded now. It goes to the commons on slowclaw.social, where anyone can play it, on the next run of your works agent. The rest of the recording stays on this iPhone."
+                : "It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
         }
         .confirmationDialog("Take this out of the commons?", isPresented: $confirmWithdraw, titleVisibility: .visible) {
             Button("Take it out", role: .destructive) {
@@ -269,6 +273,10 @@ struct ReactionBar: View {
         } message: {
             Text("Its page goes away within a few hours. Copies elsewhere, such as your own website, stay.")
         }
+        .alert("Could not publish", isPresented: Binding(
+            get: { voiceClips.publishProblem?.block == block.id }, set: { if !$0 { voiceClips.publishProblem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(voiceClips.publishProblem?.message ?? "") }
         .alert("Could not take it out", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(problem ?? "") }
@@ -301,11 +309,14 @@ struct ReactionBar: View {
                     Link(destination: url) { Label("Published", systemImage: "checkmark.circle") }
                 } else if block.doneAt != nil {
                     Label("Published", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-                } else if works.approved(block.id) {
+                } else if voiceClips.publishing.contains(block.id) {
+                    ProgressView()
+                } else if works.approved(block.id), voiceClips.isUploaded(block) {
                     Label("Publishing soon", systemImage: "clock").foregroundStyle(.secondary).font(.callout)
                 } else {
                     Button { confirmPublish = true } label: { Label("Publish", systemImage: "globe") }
                         .buttonStyle(.borderedProminent)
+                        .disabled(block.clip != nil && voiceClips.files(for: block) == nil)
                 }
             }
         }

@@ -114,7 +114,7 @@ function piecePage(p, a, more) {
     body: `<article class="piece" data-piece="${p.id}">
 <h1>${esc(p.title)}</h1>
 <p class="muted">${byline(p, a)}</p>
-${film ? `<video controls playsinline preload="none" src="${esc(film)}"${p.picture ? ' poster="picture.png"' : ''}></video>`
+${film ? `<video controls playsinline preload="${p.picture ? 'none' : 'metadata'}" src="${esc(film)}"${p.picture ? ' poster="picture.png"' : ''}></video>`
     : p.picture ? `<img class="picture" src="picture.png" alt="${esc(p.caption)}" width="960" height="540">` : ''}
 ${prose(p)}
 <footer class="small muted">

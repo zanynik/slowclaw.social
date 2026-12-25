@@ -480,6 +480,24 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertEqual(VoiceClipStore.fileName("?!"), "Voice clip")
     }
 
+    @MainActor
+    func testAClipCountsAsPublishedOnlyOnceUploaded() {
+        var row: [String: Any] = ["id": "b1", "work_id": "voice-clips", "stage": "video", "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        XCTAssertEqual(WorksStore.block(from: row).map(VoiceClipStore.shared.isUploaded), true)
+        row["clip"] = ["journal_id": "j1", "quotes": ["One two three"], "mood": "warm"]
+        XCTAssertEqual(WorksStore.block(from: row).map(VoiceClipStore.shared.isUploaded), false)
+        row["video"] = "00000000-0000-4000-8000-000000000001/b1-0a1b2c.mp4"
+        XCTAssertEqual(WorksStore.block(from: row).map(VoiceClipStore.shared.isUploaded), true)
+    }
+
+    func testTheLongestClipCanStillBeUploaded() {
+        for length in [5.0, 30, 60, 102.5] {
+            // Pictures may run a fifth over their target; sound is 160 kbit/s.
+            let bytes = (Double(ClipRenderer.bitRate(length: length)) * 1.2 + 160_000) * length / 8
+            XCTAssertLessThan(bytes, 50_000_000)
+        }
+    }
+
     func testMusicLoopsWithoutAStepAndIsBundled() throws {
         for mood in ClipMood.allCases where mood != .none {
             let music = try XCTUnwrap(ClipAudio.music(mood), mood.rawValue)

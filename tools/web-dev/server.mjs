@@ -61,7 +61,7 @@ const data = {
       done_at: null, done_url: null, commons_id: '"><b>', journal_ids: [] }, 6), revised_at: ago(6) },
     { ...row({ id: 'block_3', work_id: 'work_notes', parent_id: null, position: 1, title: 'Why four chairs', stage: 'video',
       clip: { journal_id: 'journal_3', quotes: ['Four chairs are enough to begin with.'], mood: 'warm' },
-      body: 'Four chairs are enough to begin with.', history: [], image: null, svg: null, caption: '', action: 'share', action_to: '',
+      body: 'Four chairs are enough to begin with.', history: [], image: null, svg: null, caption: '', action: 'publish', action_to: '',
       done_at: null, done_url: null, journal_ids: ['journal_3'] }, 7), revised_at: ago(7) },
   ],
   block_reactions: [],

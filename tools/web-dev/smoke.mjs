@@ -107,6 +107,8 @@ try {
   check('phone view: says where to watch a video, and drops an unsafe one', (await page.locator('.feed :text("This scene has a video")').count()) === 1
     && (await page.locator('.feed video, .feed .clip').count()) === 0);
   check('a voice clip says where to hear it', (await page.locator('.feed :text("A clip in your own voice")').count()) === 1);
+  check('a voice clip is published from the phone only', (await page.locator('#b-block_3').count()) === 1
+    && (await page.locator('#b-block_3 .reactions button.primary').count()) === 0);
   await page.click('.feed .block.card >> nth=0 >> button.link.small.muted');
   await page.waitForSelector('.feed.work details');
   check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');

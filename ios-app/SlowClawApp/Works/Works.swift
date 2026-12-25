@@ -321,6 +321,13 @@ final class WorksStore: ObservableObject {
         changed()
     }
 
+    /// Publishes a voice clip: the tap uploads this one finished clip, and then counts as the approval.
+    func publishClip(_ b: Block, file: URL) async throws {
+        let time = try await CloudSync.shared.uploadClip(block: b.id, file: file)
+        add(.approve, block: b, at: time)
+        changed()
+    }
+
     /// Takes the block's piece out of the commons. The server confirms before anything changes here.
     func withdraw(_ b: Block) async throws {
         guard let piece = b.commonsID else { return }
@@ -329,8 +336,7 @@ final class WorksStore: ObservableObject {
         scheduleSave()
     }
 
-    private func add(_ kind: ReactionKind, block b: Block, note: String = "") {
-        let now = Date()
+    private func add(_ kind: ReactionKind, block b: Block, note: String = "", at now: Date = Date()) {
         reactions.append(BlockReaction(id: newID("react"), blockID: b.id, workID: b.workID, kind: kind, note: note,
                                        createdAt: now, updatedAt: now, deleted: false, dirty: true))
     }

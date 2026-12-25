@@ -171,7 +171,7 @@ enum ClipRenderer {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 5_000_000],
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitRate(length: picture.length)],
         ])
         input.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -219,6 +219,9 @@ enum ClipRenderer {
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? Problem.video }
     }
+
+    /// Long clips get a little less, so that every clip stays under the 50 MB limit for publishing.
+    static func bitRate(length: Double) -> Int { min(5_000_000, Int(36_000_000 * 8 / max(length, 1))) }
 
     /// Puts the sound under the pictures without encoding either again.
     private static func combine(video: URL, audio: URL, to url: URL) async throws {

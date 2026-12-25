@@ -21,7 +21,7 @@ audio stays on the phone                      owner-only RLS                  st
 - **No server-side AI.** Cleanup, titles and to-dos use Apple's on-device
   Foundation Models (iOS 26, Apple Intelligence). Without it the app falls back to simple
   rules and still works.
-- **Audio is never uploaded.** Only text syncs, which keeps the
+- **Recordings are never uploaded.** Only text syncs, and a voice clip you tap Publish on, which keeps the
   Supabase project comfortably on the free tier.
 - **Last edit wins.** Each row carries `updated_at`; the database ignores older writes.
 
@@ -57,7 +57,8 @@ Works and blocks are read-only in the apps; your reactions are the only thing th
 **Voice clips** are short podcast-style pieces of your recordings, in your own voice. When an entry holds a
 passage worth hearing by itself, or you say "make a clip of this", the agent names the passage and a
 mood. Your iPhone cuts it from the recording, shortens long silences, adds soft music and shows the words
-as you say them. Share it as a vertical video or as audio only. The recording never leaves the phone.
+as you say them. Share it as a vertical video or as audio only. **Publish** uploads that one clip
+and puts it on zanynik.com and in the commons; the recording itself never leaves the phone.
 
 **Projects** shows each work as a thumbnail with its title, grouped by the top idea it belongs
 to (for example The Moneyless World → the movie script and the book). The top of the Feed shows when

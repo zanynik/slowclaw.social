@@ -821,6 +821,7 @@ function reactionBar(b) {
     mail ? h('a', { class: 'button', href: mail }, 'Send') : null,
     b.action === 'publish' ? (done ? h('a', { href: done, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓')
       : b.done_at ? h('span', { class: 'muted small' }, 'Published ✓')
+      : b.clip && !safeClip(b.video) ? null
       : approved ? h('span', { class: 'muted small' }, 'Publishing soon')
       : h('button', { class: 'primary', onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '”? It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish')) : null);
 }
@@ -833,7 +834,7 @@ function blockCard(b, inFeed) {
       w.title + ' · ' + ({ text: 'Text', image: 'Picture', '3d': '3D', video: 'Video' }[b.stage] || b.stage) + ' · ' + dayLabel(changedAt(b)) + ' →') : null,
     b.title ? h('h2', {}, b.title) : null,
     safeClip(b.video) ? clipView(b, picture) : picture,
-    b.clip ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play and share it in the iPhone app: the recording never leaves the phone.') : null,
+    b.clip && !safeClip(b.video) ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play, share and publish it in the iPhone app: the recording is only there.') : null,
     b.body ? blockText(b) : null,
     b.caption ? h('p', { class: 'muted small caption' }, b.caption) : null,
     !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
