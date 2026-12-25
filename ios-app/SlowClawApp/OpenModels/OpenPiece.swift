@@ -5,7 +5,24 @@ enum OpenKind: String, CaseIterable {
     case piece, card, post, clip
 
     /// Pieces of one kind share a work. The colon keeps the ids apart from the agent's.
+    /// On a phone-only account each idea has a work of its own, so that Projects can show them under it.
     var workID: String { Block.openPrefix + rawValue }
+    func workID(idea: String?) -> String { idea.map { workID + ":" + $0 } ?? workID }
+
+    init?(workID: String) {
+        guard workID.hasPrefix(Block.openPrefix) else { return nil }
+        self.init(rawValue: String(workID.dropFirst(Block.openPrefix.count).prefix { $0 != ":" }))
+    }
+
+    /// "Writing a short post…"
+    var doing: String {
+        switch self {
+        case .piece: return "Writing a piece…"
+        case .card: return "Making a quote card…"
+        case .post: return "Writing a short post…"
+        case .clip: return "Picking a voice clip…"
+        }
+    }
     var workTitle: String {
         switch self {
         case .piece: return "Pieces"
@@ -45,7 +62,8 @@ enum OpenPrompt {
     - Plain and concrete. No truisms, no advice nobody asked for, no hashtags, no emoji, no sales talk.
     """
 
-    static func decide(_ kinds: [OpenKind]) -> String {
+    /// `new`: someone who has just started and would otherwise look at an empty Feed.
+    static func decide(_ kinds: [OpenKind], new: Bool = false) -> String {
         var forms: [String] = []
         if kinds.contains(.piece) { forms.append("piece: a passage, a short essay, a scene or an email, when the entry says something new that carries 100 to 350 words, or connects two ideas, or answers an open question") }
         if kinds.contains(.card) { forms.append("card: one line of 5 to 25 words that lands in one breath and that a stranger understands") }
@@ -55,7 +73,7 @@ enum OpenPrompt {
         \n
         First decide whether anything should be made at all. Most entries need nothing: diary, plans for the day, tests \
         of the recorder and garbled recordings give nothing. A stranger must learn something, see something differently or \
-        feel caught. When in doubt, make nothing.
+        feel caught. \(new ? "This person has just started and has nothing yet: when the entry holds a thought of their own, make the one or two strongest things from it." : "When in doubt, make nothing.")
         The forms:
         - \(forms.joined(separator: "\n- "))
         Use one thought for one form only, and each form at most once. Do not repeat what was already made.

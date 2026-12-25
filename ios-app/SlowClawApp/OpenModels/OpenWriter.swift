@@ -4,6 +4,8 @@ import UIKit
 /// The open-model half of the Feed, on trial beside the works agent: after an entry is ready, this phone gathers
 /// what belongs to it, asks the sealed model whether anything is worth making, has it written, and keeps the result
 /// here. Nothing it makes is synced. It works only while the app is open, or for a moment after.
+/// On a phone-only account it is the only writer, and it also keeps the ideas: each entry first updates the map, and
+/// pieces are then written with only the ideas the entry touches.
 @MainActor
 final class OpenWriter: ObservableObject {
     static let shared = OpenWriter()
@@ -24,6 +26,9 @@ final class OpenWriter: ObservableObject {
         }
     }
     @Published private(set) var status: String?
+    @Published private(set) var working = false
+    /// A question the last entry left open, to talk about next.
+    @Published private(set) var question: String?
     @Published private(set) var rewriting: Set<String> = []
     /// Entries written after this are read. The comparison counts from here, too.
     @Published private(set) var since: Date?
@@ -32,32 +37,40 @@ final class OpenWriter: ObservableObject {
     private var tries: [String: Int] = [:]
     private var work: Task<Void, Never>?
 
+    /// The open model keeps the idea map, not Apple Intelligence.
+    var mapsIdeas: Bool { enabled && CloudSync.shared.phoneOnly }
+
     private init() {
         let d = UserDefaults.standard
+        question = d.string(forKey: "slowclaw.open.question")
         enabled = d.bool(forKey: "slowclaw.open.enabled")
         since = (d.object(forKey: "slowclaw.open.since") as? Double).map(Date.init(timeIntervalSince1970:))
         read = d.dictionary(forKey: "slowclaw.open.read") as? [String: Int] ?? [:]
     }
 
-    nonisolated static func shouldRead(_ j: Journal, since: Date, length: Int?) -> Bool {
+    nonisolated static func shouldRead(_ j: Journal, since: Date, length: Int?, words: Int = 25) -> Bool {
         guard j.status == .ready, j.organized, !j.deleted, j.createdAt >= since,
-              j.body.split(whereSeparator: \.isWhitespace).count >= 25 else { return false }
+              j.body.split(whereSeparator: \.isWhitespace).count >= words else { return false }
         return length.map { j.body.count > $0 + 400 } ?? true
     }
 
     private func next() -> Journal? {
         guard let since else { return nil }
         return Store.shared.visibleJournals.last {
-            Self.shouldRead($0, since: since, length: read[$0.id]) && !AtlasStore.shared.needsMapping($0) && tries[$0.id, default: 0] < 3
+            Self.shouldRead($0, since: since, length: read[$0.id], words: mapsIdeas ? 12 : 25) && !AtlasStore.shared.needsMapping($0) && tries[$0.id, default: 0] < 3
         }
     }
 
     /// Reads what is new, one entry at a time. Safe to call at any moment.
     func kick() {
-        guard enabled, work == nil, CloudSync.shared.signedIn, next() != nil else { return }
+        guard enabled, work == nil, CloudSync.shared.signedIn else { return }
+        guard next() != nil else { OpenDiscover.shared.kick(); return }
+        working = true
         work = Task {
             await holdingTheApp { await self.drain() }
             work = nil
+            working = false
+            OpenDiscover.shared.kick()
         }
     }
 
@@ -81,7 +94,7 @@ final class OpenWriter: ObservableObject {
 
     /// iOS gives about half a minute after the app is left, enough for most entries. What does not finish is
     /// read again the next time.
-    private func holdingTheApp(_ job: @escaping @MainActor () async -> Void) async {
+    func holdingTheApp(_ job: @escaping @MainActor () async -> Void) async {
         var id = UIBackgroundTaskIdentifier.invalid
         id = UIApplication.shared.beginBackgroundTask(withName: "open model") {
             UIApplication.shared.endBackgroundTask(id)
@@ -93,24 +106,50 @@ final class OpenWriter: ObservableObject {
 
     // MARK: - Making
 
+    /// The first step on a phone-only account: what the entry does to the ideas.
+    private func updateIdeas(from j: Journal) async throws {
+        let atlas = AtlasStore.shared
+        guard mapsIdeas, !atlas.isMapped(j) else { return }
+        status = "Connecting it to your ideas…"
+        let material = Self.entry(j) + "\n\n" + (await atlas.outline(near: j.body))
+        let reply = try await SealedAI.shared.ask(rules: IdeaPrompt.rules, material: material, effort: "high")
+        guard let answer = IdeaPrompt.answer(reply) else { throw SealedAI.Problem(message: "The open model's answer could not be read.") }
+        // The entry may have been edited or deleted meanwhile.
+        guard enabled, let now = Store.shared.journal(j.id), !now.deleted, now.updatedAt == j.updatedAt else { return }
+        atlas.apply(answer, to: j)
+        ask(answer.question)
+    }
+
+    func ask(_ text: String?) {
+        question = text.flatMap { $0.isEmpty ? nil : $0 }
+        UserDefaults.standard.set(question, forKey: "slowclaw.open.question")
+    }
+
     private func make(from j: Journal) async throws {
+        try await updateIdeas(from: j)
         let works = WorksStore.shared
         let day = Date().addingTimeInterval(-86_400)
         let kinds = OpenKind.allCases.filter { k in
-            works.blocks.filter { $0.workID == k.workID && $0.createdAt > day }.count < k.daily && (k != .clip || Self.hasRecording(j))
+            works.blocks.filter { $0.isOpen && OpenKind(workID: $0.workID) == k && $0.createdAt > day }.count < k.daily && (k != .clip || Self.hasRecording(j))
         }
         guard !kinds.isEmpty else { return }
         let material = await material(for: j)
-        let first = try await SealedAI.shared.ask(rules: OpenPrompt.decide(kinds), material: material, effort: "high")
+        status = "Deciding what to make…"
+        let new = mapsIdeas && works.blocks.filter { $0.isOpen && !$0.deleted }.count < 3
+        let first = try await SealedAI.shared.ask(rules: OpenPrompt.decide(kinds, new: new), material: material, effort: "high")
         guard let plans = OpenPrompt.plans(first, allowed: kinds) else { throw SealedAI.Problem(message: "The open model's answer could not be read.") }
         var made: [(OpenKind, OpenPrompt.Draft)] = []
         for plan in plans {
+            status = plan.kind.doing
             let request = material + "\n\nMake this: \(plan.kind.rawValue). The thought: \(plan.point)"
             if let d = try await write(plan.kind, request: request, entry: j.body) { made.append((plan.kind, d)) }
         }
         // Saved together at the end, so that an interrupted entry leaves nothing half made.
         guard enabled, let now = Store.shared.journal(j.id), !now.deleted else { return }
-        for (kind, d) in made { works.saveOpen(block(kind, d, id: Block.openPrefix + UUID().uuidString.lowercased(), journal: j.id), kind: kind) }
+        let idea = mapsIdeas ? AtlasStore.shared.snippet(forJournal: j.id)?.pageIDs.first : nil
+        for (kind, d) in made {
+            works.saveOpen(block(kind, d, id: Block.openPrefix + UUID().uuidString.lowercased(), workID: kind.workID(idea: idea), journal: j.id), kind: kind, idea: idea)
+        }
         VoiceClipStore.shared.prepareNewest()
     }
 
@@ -123,10 +162,10 @@ final class OpenWriter: ObservableObject {
         return nil
     }
 
-    private func block(_ kind: OpenKind, _ d: OpenPrompt.Draft, id: String, journal: String) -> Block {
+    private func block(_ kind: OpenKind, _ d: OpenPrompt.Draft, id: String, workID: String, journal: String) -> Block {
         let now = Date()
         let svg = kind == .card ? OpenCard.svg(d.body, mood: d.mood, seed: id + d.body).flatMap { SVGCheck.isSafe($0) ? $0 : nil } : nil
-        return Block(id: id, workID: kind.workID, parentID: nil, position: now.timeIntervalSince1970, title: d.title,
+        return Block(id: id, workID: workID, parentID: nil, position: now.timeIntervalSince1970, title: d.title,
                      stage: kind == .clip ? .video : svg != nil ? .image : .text, body: d.body, revisedAt: now, history: [],
                      image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [journal],
                      createdAt: now, updatedAt: now, deleted: false, svg: svg, video: nil,
@@ -135,7 +174,7 @@ final class OpenWriter: ObservableObject {
 
     /// A note on an open-model piece: it is changed right away, here.
     func rewrite(_ b: Block, note: String) {
-        guard b.isOpen, let kind = OpenKind.allCases.first(where: { $0.workID == b.workID }), !rewriting.contains(b.id),
+        guard b.isOpen, let kind = OpenKind(workID: b.workID), !rewriting.contains(b.id),
               let journal = b.journalIDs.first, let j = Store.shared.journal(journal), !j.deleted else { return }
         rewriting.insert(b.id)
         Task {
@@ -146,10 +185,13 @@ final class OpenWriter: ObservableObject {
                     guard let d = try await self.write(kind, request: request, entry: j.body) else {
                         throw SealedAI.Problem(message: "The change did not work out. Try saying it another way.")
                     }
-                    var new = self.block(kind, d, id: b.id, journal: journal)
+                    var new = self.block(kind, d, id: b.id, workID: b.workID, journal: journal)
                     new.createdAt = b.createdAt
                     new.position = b.position
                     new.history = b.versions.suffix(30)
+                    // The public copy stays as it was until the next tap on Publish.
+                    new.commonsID = b.commonsID
+                    new.doneAt = b.doneAt
                     WorksStore.shared.saveOpen(new, kind: kind)
                     self.status = nil
                 } catch { self.status = error.localizedDescription }
@@ -163,14 +205,19 @@ final class OpenWriter: ObservableObject {
         }
     }
 
+    private static func entry(_ j: Journal) -> String {
+        "<entry date=\"\(j.createdAt.formatted(.iso8601.year().month().day()))\">\n\(j.title)\n\n\(j.body.prefix(24_000))\n</entry>"
+    }
+
     /// The entry, the ideas it touches with where the thinking stands, a few earlier entries on them, and what the
     /// open model already made. Claude's pieces are left out, so that neither side copies the other.
     private func material(for j: Journal) async -> String {
         let atlas = AtlasStore.shared, store = Store.shared
         var ids = atlas.snippet(forJournal: j.id)?.pageIDs ?? []
-        for c in await atlas.shortlist(for: j.body, limit: 3) where !ids.contains(c.page.id) { ids.append(c.page.id) }
+        // The open model has already said which ideas the entry moves; otherwise the nearest ones come along.
+        if !mapsIdeas || ids.isEmpty { for c in await atlas.shortlist(for: j.body, limit: 3) where !ids.contains(c.page.id) { ids.append(c.page.id) } }
         let pages = ids.prefix(4).compactMap { atlas.page($0) }
-        var parts = ["<entry date=\"\(j.createdAt.formatted(.iso8601.year().month().day()))\">\n\(j.title)\n\n\(j.body.prefix(24_000))\n</entry>"]
+        var parts = [Self.entry(j)]
         for p in pages {
             parts.append("<idea title=\"\(p.title)\">\n\(p.summary)\n\(p.thinking.map { "Where the thinking stands: " + $0 } ?? "")\n</idea>")
         }

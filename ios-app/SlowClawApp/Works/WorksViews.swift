@@ -4,20 +4,32 @@ import SwiftUI
 struct FeedView: View {
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var cloud: CloudSync
+    @ObservedObject private var writer = OpenWriter.shared
 
     var body: some View {
         NavigationStack {
             Group {
                 if works.feed.isEmpty {
-                    ContentUnavailableView {
-                        Label("Nothing made yet", systemImage: "sparkles")
-                    } description: {
-                        Text("Keep journaling. When your journal turns into something real, like a scene, a passage or a picture, it appears here, ready to share.")
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            OpenStatus()
+                            if cloud.syncs || writer.mapsIdeas {
+                                ContentUnavailableView {
+                                    Label("Nothing made yet", systemImage: "sparkles")
+                                } description: {
+                                    Text("Keep journaling. When your journal turns into something real, like a scene, a passage or a picture, it appears here, ready to share.")
+                                }
+                            } else {
+                                SetUpFeed()
+                            }
+                        }
+                        .padding()
                     }
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 14) {
                             AgentStatus()
+                            OpenStatus()
                             ForEach(works.feed) { b in
                                 BlockCard(block: b, inFeed: true)
                             }
@@ -27,7 +39,7 @@ struct FeedView: View {
                 }
             }
             .navigationTitle("Feed")
-            .refreshable { await cloud.sync() }
+            .refreshable { await cloud.sync(); writer.kick() }
         }
         .onDisappear { works.markLooked() }
     }
@@ -222,7 +234,7 @@ struct BlockCard: View {
 
 extension BlockCard {
     /// Who made it. Only told apart once the open model is on trial.
-    private var source: PieceSource? { writer.since == nil ? nil : block.isOpen ? .open : .claude }
+    private var source: PieceSource? { writer.since == nil || CloudSync.shared.phoneOnly ? nil : block.isOpen ? .open : .claude }
     private var isCard: Bool { works.isCard(block) }
 
     /// The block's picture, or a grey frame while it is drawn (or when a video has no picture).
@@ -279,6 +291,7 @@ struct ReactionBar: View {
     @State private var confirmPublish = false
     @State private var confirmWithdraw = false
     @State private var problem: String?
+    @State private var publishingOpen = false
 
     var body: some View {
         let thumb = works.thumb(for: block.id)
@@ -299,6 +312,7 @@ struct ReactionBar: View {
         .buttonStyle(.borderless)
         .font(.body)
         .sheet(isPresented: $writingNote) { NoteSheet(block: block) }
+        .sheet(isPresented: $publishingOpen) { PublishSheet(block: block) }
         .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"\(block.isPublished ? " again, as it is now" : "")?", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button("Publish") {
                 if block.clip == nil { works.approve(block) } else { voiceClips.publish(block) }
@@ -333,7 +347,10 @@ struct ReactionBar: View {
         case .none:
             EmptyView()
         case .share:
-            share
+            HStack(spacing: 14) {
+                share
+                if block.isOpen, block.clip == nil { openPublish }
+            }
         case .send:
             HStack(spacing: 14) {
                 share
@@ -352,11 +369,7 @@ struct ReactionBar: View {
                     Image(systemName: "clock").foregroundStyle(.secondary).accessibilityLabel("The update goes out soon")
                 }
                 if let url = block.commonsURL {
-                    Menu {
-                        Link(destination: url) { Label("Open in the commons", systemImage: "globe") }
-                        if let own = block.safeDoneURL { Link(destination: own) { Label("Open on \(own.host() ?? "the web")", systemImage: "safari") } }
-                        Button(role: .destructive) { confirmWithdraw = true } label: { Label("Take out of the commons", systemImage: "minus.circle") }
-                    } label: { Label("Published", systemImage: "checkmark.circle") }
+                    published(url)
                 } else if let url = block.safeDoneURL {
                     Link(destination: url) { Label("Published", systemImage: "checkmark.circle") }
                 } else if block.doneAt != nil {
@@ -371,6 +384,26 @@ struct ReactionBar: View {
                         .disabled(block.clip != nil && voiceClips.files(for: block) == nil)
                 }
             }
+        }
+    }
+
+    private func published(_ url: URL) -> some View {
+        Menu {
+            Link(destination: url) { Label("Open in the commons", systemImage: "globe") }
+            if let own = block.safeDoneURL { Link(destination: own) { Label("Open on \(own.host() ?? "the web")", systemImage: "safari") } }
+            Button(role: .destructive) { confirmWithdraw = true } label: { Label("Take out of the commons", systemImage: "minus.circle") }
+        } label: { Label("Published", systemImage: "checkmark.circle") }
+    }
+
+    /// A piece made on this phone goes out from this phone, right after the tap.
+    @ViewBuilder private var openPublish: some View {
+        if let url = block.commonsURL {
+            if let doneAt = block.doneAt, block.revisedAt > doneAt {
+                Button("Publish update") { publishingOpen = true }.buttonStyle(.bordered).font(.callout)
+            }
+            published(url)
+        } else {
+            Button { publishingOpen = true } label: { Label("Publish", systemImage: "globe") }.buttonStyle(.borderedProminent)
         }
     }
 

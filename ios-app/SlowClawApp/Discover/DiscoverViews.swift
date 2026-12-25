@@ -20,6 +20,8 @@ enum DiscoverFilter: Hashable {
 struct DiscoverView: View {
     @EnvironmentObject private var discover: DiscoverStore
     @EnvironmentObject private var cloud: CloudSync
+    @ObservedObject private var writer = OpenWriter.shared
+    @ObservedObject private var looker = OpenDiscover.shared
     @State private var filter: DiscoverFilter = .all
     @State private var reading: Find?
     @State private var openedAt: Date?
@@ -38,6 +40,7 @@ struct DiscoverView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
+                    if cloud.phoneOnly, let s = looker.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
                     if discover.visible.isEmpty {
                         empty
                     } else {
@@ -67,7 +70,7 @@ struct DiscoverView: View {
                         .accessibilityLabel("History")
                 }
             }
-            .refreshable { await cloud.sync() }
+            .refreshable { await cloud.sync(); writer.kick() }
             .sheet(item: $reading, onDismiss: finishReading) { f in
                 if let url = f.link { SafariView(url: url).ignoresSafeArea() }
             }
@@ -123,12 +126,14 @@ struct DiscoverView: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if cloud.signedIn {
+        if writer.mapsIdeas {
+            ContentUnavailableView("Nothing found yet", systemImage: "sparkle.magnifyingglass",
+                                   description: Text("Once a journal has given you a first idea, pieces by others, articles, news and videos that suit it arrive here."))
+        } else if !cloud.syncs {
+            SetUpFeed()
+        } else {
             ContentUnavailableView("Nothing found yet", systemImage: "sparkle.magnifyingglass",
                                    description: Text("Every few hours, articles, news and videos from the outside world arrive here, the most important on top: what your ideas are missing, where they could go next, and good reasons to think again."))
-        } else {
-            ContentUnavailableView("Turn on sync", systemImage: "arrow.triangle.2.circlepath.icloud",
-                                   description: Text("Discover follows the ideas in your atlas. Turn on sync in Settings so your agent can bring you things."))
         }
     }
 }
@@ -247,6 +252,7 @@ struct DiscoverStatus: View {
                 Text("Last looked \(run.startedAt.formatted(.relative(presentation: .named)))").font(.footnote.weight(.semibold))
                 if !run.summary.isEmpty { Text(run.summary).font(.footnote).foregroundStyle(.secondary) }
                 if !run.searches.isEmpty {
+                    // Every query, word for word, as it left.
                     DisclosureGroup("Searches sent to the web (\(run.searches.count))") {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(run.searches, id: \.self) { Text("“\($0)”") }
@@ -277,7 +283,7 @@ struct FindNoteSheet: View {
                 Section {
                     SpokenNoteField(prompt: "More like this, less of that, or what you already know", text: $text, spoken: spoken)
                 } footer: {
-                    Text("Your agent reads this before it looks again.")
+                    Text(CloudSync.shared.phoneOnly ? "This is read before the next look." : "Your agent reads this before it looks again.")
                 }
                 let notes = discover.reactions(for: find.id).filter { $0.kind == .note }
                 if !notes.isEmpty {

@@ -122,8 +122,8 @@ struct JournalListView: View {
                 Button("Delete entry", role: .destructive) { store.deleteJournal(j.id) }
                 Button("Keep", role: .cancel) {}
             } message: { j in
-                Text(j.audioPath == nil ? "“\(j.displayTitle)” will be removed from this iPhone and from sync."
-                                        : "“\(j.displayTitle)” and its recording will be removed from this iPhone and from sync.")
+                Text(j.audioPath == nil ? "“\(j.displayTitle)” will be removed from this iPhone\(CloudSync.shared.syncs ? " and from sync" : "")."
+                                        : "“\(j.displayTitle)” and its recording will be removed from this iPhone\(CloudSync.shared.syncs ? " and from sync" : "").")
             }
         }
     }
@@ -324,8 +324,8 @@ struct JournalDetailView: View {
                     Button("Delete entry", role: .destructive) { store.deleteJournal(journalID); dismiss() }
                     Button("Keep", role: .cancel) {}
                 } message: {
-                    Text(j.audioPath == nil ? "It will be removed from this iPhone and from sync."
-                                            : "The entry and its recording will be removed from this iPhone and from sync.")
+                    Text(j.audioPath == nil ? "It will be removed from this iPhone\(CloudSync.shared.syncs ? " and from sync" : "")."
+                                            : "The entry and its recording will be removed from this iPhone\(CloudSync.shared.syncs ? " and from sync" : "").")
                 }
                 .onAppear {
                     guard !loaded else { return }

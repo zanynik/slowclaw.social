@@ -84,6 +84,22 @@ your iPhone after you journal or open the app, reads the same entries, and makes
 - What it makes, and your thumbs and notes on it, stay on the iPhone. It can be shared, but not published yet.
 - Settings counts pieces and thumbs for both.
 
+### For friends: a Feed without the cloud
+
+Someone new gets three short screens and an invite code instead of a sign-up form. The app makes an account from the
+phone's own key, and **that account never syncs**: journals, ideas, the Feed and Discover stay on the iPhone.
+
+1. A new entry first updates the ideas (`IdeaPrompt`): links, sometimes a new idea, where the thinking stands, and one
+   question to carry on from. Then pieces are written from the entry and only the ideas it touches (`OpenWriter`).
+2. Discover (`OpenDiscover`) reads the whole public list of the commons and matches it here. Up to three times a week it also searches
+   the web. The request that searches holds only general subjects, never an entry or an idea, and every search is shown.
+3. Publish shows what becomes public, warns about private details, and sends only that piece (`commons_publish_mine`).
+4. The works agent does not work for these accounts. Films, the website and the local view are not part of them.
+
+Invite codes are rows in `sealed_ai_invites`: `seats`, requests a day, searches a week and a sum per month for each person.
+**Settings → Delete my account** removes everything the server has (`account-delete`). What the app promises is on
+[slowclaw.social/privacy](https://slowclaw.social/privacy/); change that page when any of this changes.
+
 ### The commons
 
 The commons holds what people published from SlowClaw. **Published pieces travel, journals never do.**

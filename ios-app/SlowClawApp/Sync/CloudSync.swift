@@ -4,6 +4,7 @@ import Security
 
 /// Text-only sync with Supabase (journals, to-dos, ideas, reactions). Audio never
 /// leaves the phone. Last edit wins per record; the server rejects older writes.
+/// An account can also be phone-only: then nothing syncs, and it only opens the sealed AI and the commons.
 @MainActor
 final class CloudSync: ObservableObject {
     static let shared = CloudSync()
@@ -18,6 +19,9 @@ final class CloudSync: ObservableObject {
         var expires: Double
         var userID: String
         var email: String
+        /// Set for an account whose journals stay on the phone. It is kept with the session, in the Keychain, because the
+        /// session outlives the app's settings when the app is deleted and installed again.
+        var phoneOnly: Bool? = nil
     }
 
     @Published private(set) var session: Session?
@@ -54,6 +58,9 @@ final class CloudSync: ObservableObject {
     }
 
     var signedIn: Bool { session != nil }
+    /// Journals go to the cloud only when this is true.
+    var syncs: Bool { session != nil && session?.phoneOnly != true }
+    var phoneOnly: Bool { session?.phoneOnly == true }
 
     /// Accounts created from the phone's Nostr key have a placeholder email.
     var accountLabel: String {
@@ -148,6 +155,28 @@ final class CloudSync: ObservableObject {
         await sync()
     }
 
+    /// Signs in with the phone's key and keeps everything here: nothing is marked for upload, and `sync` sends nothing.
+    func signInPrivately() async throws {
+        let v = try await function("cloud-login", ["action": "login", "nonce": Hex.random(32)], nostr: true)
+        try adopt(v, fallbackEmail: "", phoneOnly: true)
+    }
+
+    /// Opens the sealed AI for this account with an invite code.
+    func join(code: String) async throws {
+        guard try await value("sealed_ai_join", ["p_code": code]) as? Bool == true else {
+            throw CloudError(message: "That code does not work. Check it with the person who invited you.")
+        }
+    }
+
+    /// Deletes the account and everything the server holds for it. What is on this iPhone stays.
+    func deleteAccount() async throws {
+        let s = try await validSession()
+        _ = try await function("account-delete", ["confirm": "DELETE"], bearer: s.access)
+        OpenWriter.shared.enabled = false
+        WorksStore.shared.accountDeleted()
+        signOut()
+    }
+
     private var linkedKey: String { "slowclaw.nostr.linked-account" }
 
     /// Ties the phone's key to the signed-in account so browsers can be signed in by QR.
@@ -166,7 +195,7 @@ final class CloudSync: ObservableObject {
     /// checking the key's signature, and the phone seals it with the key from the QR code
     /// so the relay only ever sees ciphertext.
     func approveBrowser(id: String, key: String) async throws {
-        guard signedIn else { throw CloudError(message: "Turn on sync first (Settings → Sync), then scan again.") }
+        guard syncs else { throw CloudError(message: "Turn on sync first (Settings → Sync), then scan again.") }
         UserDefaults.standard.removeObject(forKey: linkedKey)
         await linkIdentity()
         let current = try await validSession()
@@ -201,7 +230,7 @@ final class CloudSync: ObservableObject {
         status = nil
     }
 
-    private func adopt(_ v: [String: Any], fallbackEmail: String) throws {
+    private func adopt(_ v: [String: Any], fallbackEmail: String, phoneOnly: Bool = false) throws {
         guard let access = v["access_token"] as? String, let refresh = v["refresh_token"] as? String else {
             throw CloudError(message: "Sign-in did not return a session.")
         }
@@ -209,7 +238,7 @@ final class CloudSync: ObservableObject {
         guard let id = user?["id"] as? String else { throw CloudError(message: "Sign-in returned no account.") }
         let expiresIn = (v["expires_in"] as? NSNumber)?.doubleValue ?? 3600
         let s = Session(access: access, refresh: refresh, expires: Date().timeIntervalSince1970 + expiresIn,
-                        userID: id, email: (user?["email"] as? String) ?? fallbackEmail)
+                        userID: id, email: (user?["email"] as? String) ?? fallbackEmail, phoneOnly: phoneOnly ? true : nil)
         if let old = session, old.userID != s.userID { resetCursors() }
         try saveSession(s)
     }
@@ -248,6 +277,11 @@ final class CloudSync: ObservableObject {
         do {
             v = try await authRequest(path: "/auth/v1/token?grant_type=refresh_token", body: ["refresh_token": s.refresh])
         } catch let error as CloudError where error.rejected {
+            // A phone-only account has no password to ask for: its key signs in again.
+            if old.phoneOnly == true {
+                try await signInPrivately()
+                if let session { return session }
+            }
             // The refresh token was revoked or already used: the session cannot recover.
             signOut()
             throw CloudError(message: "Signed out. Please sign in again to keep syncing.")
@@ -317,6 +351,24 @@ final class CloudSync: ObservableObject {
         if String(decoding: data, as: UTF8.self) == "false" { throw CloudError(message: "Nothing was changed. Pull to refresh and try again.") }
     }
 
+    /// Calls a database function and returns its answer.
+    func value(_ name: String, _ arguments: [String: Any]) async throws -> Any? {
+        let data = try await rest("POST", "rpc/" + name, body: try JSONSerialization.data(withJSONObject: arguments))
+        return try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
+    }
+
+    /// The newest pieces in the commons. The whole list is read, so the server never learns what suits whom.
+    func commonsPieces() async throws -> [[String: Any]] {
+        let data = try await rest("GET", "commons_pieces?select=id,author,title,kind,summary,ideas,published_at,commons_authors(name)&status=eq.live&order=published_at.desc&limit=200")
+        return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+    }
+
+    /// The owner's page in the commons; null until something is there.
+    private func readMyPage() async {
+        guard let answer = try? await rest("POST", "rpc/commons_my_page", body: Data("{}".utf8)) else { return }
+        WorksStore.shared.authorID = (try? JSONSerialization.jsonObject(with: answer, options: .fragmentsAllowed)) as? String
+    }
+
     // MARK: - Sync
 
     private func cursorKey(_ table: String) -> String { "slowclaw.sync.cursor.\(table)" }
@@ -326,7 +378,7 @@ final class CloudSync: ObservableObject {
     }
 
     func schedulePush() {
-        guard signedIn else { return }
+        guard syncs else { return }
         pushTask?.cancel()
         pushTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -337,7 +389,11 @@ final class CloudSync: ObservableObject {
     }
 
     func sync() async {
-        guard signedIn, !syncing else { return }
+        if phoneOnly {
+            await readMyPage()
+            return
+        }
+        guard syncs, !syncing else { return }
         syncing = true
         defer { syncing = false }
         // Accounts signed in before keys existed get linked once, quietly.
@@ -370,10 +426,7 @@ final class CloudSync: ObservableObject {
                let rows = (try? JSONSerialization.jsonObject(with: runs)) as? [[String: Any]] {
                 for r in rows { if let x = WorksStore.run(from: r) { works.applyRemote(run: x) } }
             }
-            // The owner's page in the commons; null until something is there.
-            if let answer = try? await rest("POST", "rpc/commons_my_page", body: Data("{}".utf8)) {
-                works.authorID = (try? JSONSerialization.jsonObject(with: answer, options: .fragmentsAllowed)) as? String
-            }
+            await readMyPage()
             // Discover never holds up the journals: an account without its tables still syncs.
             let discover = DiscoverStore.shared
             try? await pull("finds") { rows in for r in rows { if let f = DiscoverStore.find(from: r) { discover.applyRemote(find: f) } } }
@@ -457,7 +510,7 @@ final class CloudSync: ObservableObject {
     }
 
     private func push() async throws {
-        guard let s = session else { return }
+        guard syncs, let s = session else { return }
         let journals = store.dirtyJournals
         let items = store.dirtyItems
         try await upsert("journals", journals.map { Self.row(from: $0, user: s.userID) })

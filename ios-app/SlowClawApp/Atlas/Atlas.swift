@@ -307,6 +307,8 @@ final class AtlasStore: ObservableObject {
     /// True when a ready journal has changed since it was mapped (new ones automatically,
     /// older ones only once the user asks).
     func needsMapping(_ j: Journal) -> Bool {
+        // On a phone-only account with a Feed, the open model does this (`apply`), before it makes anything.
+        guard !OpenWriter.shared.mapsIdeas else { return false }
         guard j.status == .ready, !j.deleted, !visiblePages.isEmpty, !j.body.isEmpty else { return false }
         if let at = mapped[j.id] { return j.updatedAt > at.addingTimeInterval(1) }
         return j.createdAt >= autoSince
@@ -340,6 +342,52 @@ final class AtlasStore: ObservableObject {
                                          reflection: "", at: j.createdAt, createdAt: now, updatedAt: now, deleted: false, dirty: true))
             changed()
         }
+    }
+
+    /// True when an entry has been put on the map as it is now.
+    func isMapped(_ j: Journal) -> Bool { mapped[j.id].map { j.updatedAt <= $0.addingTimeInterval(1) } ?? false }
+
+    /// Puts what the open model said about an entry on the map: its links, a new idea, its step, and where the thinking
+    /// stands. An idea's title, summary and status are the owner's, and so are links made by hand.
+    func apply(_ a: IdeaPrompt.Answer, to j: Journal) {
+        let id = Self.snippetID(forJournal: j.id)
+        if snippets.first(where: { $0.id == id })?.reflection != Self.manualMark {
+            var ids = Array(a.links.filter { page($0) != nil }.prefix(4))
+            if let new = a.new {
+                if let same = pages.first(where: { $0.title.localizedCaseInsensitiveCompare(new.title) == .orderedSame }) {
+                    // An idea the owner deleted stays gone.
+                    if !same.deleted, !ids.contains(same.id) { ids.append(same.id) }
+                } else {
+                    let area = new.area.isEmpty ? nil : visibleDomains.first { $0.title.localizedCaseInsensitiveCompare(new.area) == .orderedSame } ?? addDomain(title: new.area)
+                    ids.append(addPage(title: new.title, domainID: area?.id, summary: new.summary).id)
+                }
+            }
+            setLinks(journal: j, pageIDs: ids, type: a.type)
+            if !ids.isEmpty { updateSnippet(id) { $0.text = a.step.isEmpty ? Self.excerpt(j.body) : a.step } }
+        }
+        for (idea, text) in a.thinking {
+            guard path(of: idea).count >= 2, let i = pages.firstIndex(where: { $0.id == idea && !$0.deleted }) else { continue }
+            pages[i].thinking = text
+        }
+        mapped[j.id] = j.updatedAt
+        changed()
+    }
+
+    /// The map as the open model reads it: the ideas nearest to a text with their last steps, the others in one line.
+    func outline(near text: String?, full: Int = 8, limit: Int = 60) async -> String {
+        var near: [AtlasPage] = []
+        if let text { near = await shortlist(for: text, limit: full).map(\.page) }
+        let latest = Dictionary(uniqueKeysWithValues: visiblePages.map { ($0.id, path(of: $0.id).first?.at ?? $0.createdAt) })
+        let rest = visiblePages.filter { p in !near.contains { $0.id == p.id } }.sorted { latest[$0.id]! > latest[$1.id]! }
+        near += rest.prefix(max(0, full - near.count))
+        let lines = near.map { p in
+            "\(p.id) | \(domain(p.domainID)?.title ?? "") | \(p.title) | \(p.summary)"
+                + path(of: p.id).prefix(5).map { "\n  step \($0.at.formatted(.iso8601.year().month().day())): \($0.text)" }.joined()
+                + (p.thinking.map { "\n  thinking: " + $0 } ?? "")
+        }
+        let others = rest.filter { p in !near.contains { $0.id == p.id } }.prefix(max(0, limit - near.count))
+            .map { "\($0.id) | \(domain($0.domainID)?.title ?? "") | \($0.title) | \($0.summary.prefix(160))" }
+        return "<ideas>\n" + (lines + others).joined(separator: "\n") + "\n</ideas>"
     }
 
     /// Marks a snippet whose links the user chose, so remapping leaves it alone.

@@ -243,8 +243,8 @@ final class WorksStore: ObservableObject {
 
     // MARK: - Queries
 
-    /// The works agent's works. Those of the open model are only in the Feed.
-    var visibleWorks: [Work] { works.filter { !$0.deleted && !$0.id.hasPrefix(Block.openPrefix) }.sorted { $0.updatedAt > $1.updatedAt } }
+    /// The works agent's works. Those of the open model are only in the Feed, unless it is the only one at work.
+    var visibleWorks: [Work] { works.filter { !$0.deleted && (CloudSync.shared.phoneOnly || !$0.id.hasPrefix(Block.openPrefix)) }.sorted { $0.updatedAt > $1.updatedAt } }
 
     func work(_ id: String?) -> Work? {
         guard let id else { return nil }
@@ -422,13 +422,31 @@ final class WorksStore: ObservableObject {
     }
 
     /// Puts a piece the open model made on this phone into the Feed, or replaces it. It is never synced.
-    func saveOpen(_ b: Block, kind: OpenKind) {
+    func saveOpen(_ b: Block, kind: OpenKind, idea: String? = nil) {
         guard b.isOpen else { return }
-        if work(kind.workID) == nil {
-            works.append(Work(id: kind.workID, pageID: nil, title: kind.workTitle, kind: kind.workKind, summary: "Made on this iPhone with an open model.",
+        if work(b.workID) == nil {
+            works.append(Work(id: b.workID, pageID: idea, title: kind.workTitle, kind: kind.workKind, summary: "Made on this iPhone with an open model.",
                               publishedURL: nil, createdAt: b.createdAt, updatedAt: b.createdAt, deleted: false))
         }
         if let i = blocks.firstIndex(where: { $0.id == b.id }) { blocks[i] = b } else { blocks.append(b) }
+        scheduleSave()
+    }
+
+    /// A piece made on this phone is in the commons now.
+    func published(_ id: String, as piece: String) {
+        guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
+        blocks[i].commonsID = piece
+        blocks[i].doneAt = Date()
+        scheduleSave()
+    }
+
+    /// The account is gone, and with it everything it had published in the commons.
+    func accountDeleted() {
+        for i in blocks.indices where blocks[i].commonsID != nil {
+            blocks[i].commonsID = nil
+            if blocks[i].doneURL == nil { blocks[i].doneAt = nil }
+        }
+        authorID = nil
         scheduleSave()
     }
 

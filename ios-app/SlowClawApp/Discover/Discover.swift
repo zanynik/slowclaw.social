@@ -253,6 +253,11 @@ final class DiscoverStore: ObservableObject {
         guard let piece = f.commonsID else { return }
         try await CloudSync.shared.call("commons_mute", ["p_piece": piece])
         if let i = finds.firstIndex(where: { $0.id == f.id }) { finds[i].deleted = true }
+        if CloudSync.shared.phoneOnly {
+            // These finds are only here, so their other pieces are taken out here.
+            OpenDiscover.shared.mute(piece: piece)
+            for i in finds.indices where finds[i].commonsID != nil && finds[i].author == f.author { finds[i].deleted = true }
+        }
         scheduleSave()
         await CloudSync.shared.sync()
     }
@@ -266,6 +271,13 @@ final class DiscoverStore: ObservableObject {
     private func changed() {
         scheduleSave()
         onLocalChange?()
+    }
+
+    /// What this phone found by itself (`OpenDiscover`), on a phone-only account.
+    func addOpen(_ found: [Find], run: DiscoverRun) {
+        finds.append(contentsOf: found)
+        runs = Array(([run] + runs).prefix(5))
+        scheduleSave()
     }
 
     // MARK: - Sync

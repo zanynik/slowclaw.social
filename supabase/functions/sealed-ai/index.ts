@@ -5,6 +5,8 @@
 import {admin,optional,Problem,user} from '../_shared/http.ts';
 
 const MODEL='glm-5-3',MAX_BODY=600_000,MAX_OUTPUT=20_000;
+/** The second is the one that searches the web, which has a limit of its own. */
+const PATHS=new Set(['/v1/chat/completions','/v1/responses']);
 
 /** The sealed machine the app has checked. Only Tinfoil's own: the API key goes there. */
 export function enclaveOrigin(value:string|null):string{
@@ -17,7 +19,7 @@ export function enclaveOrigin(value:string|null):string{
 export function usage(header:string|null){
  const m=new Map((header||'').split(',').map(x=>x.split('=',2).map(y=>y.trim()) as [string,string]));
  const n=(k:string)=>{const v=Number(m.get(k));return Number.isFinite(v)&&v>0?v:0;};
- return {prompt:Math.round(n('prompt')),completion:Math.round(n('completion')),cost:n('cost_usd')};
+ return {prompt:Math.round(n('prompt')),completion:Math.round(n('completion')),cost:n('cost_usd'),searched:n('web_search_calls')>0};
 }
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 
@@ -50,7 +52,7 @@ async function handle(req:Request):Promise<Response>{
   const left=optional(await db.rpc('sealed_ai_left',{p_user:uid})) as number|null;
   return json({access:left!==null,left:left??0,ready:!!key});
  }
- if(req.method!=='POST'||path!=='/v1/chat/completions')throw new Problem('NOT_FOUND',404);
+ if(req.method!=='POST'||!PATHS.has(path))throw new Problem('NOT_FOUND',404);
  if(!key)throw new Problem('KEY_MISSING',503);
  // Without this header the request is not locked. Refuse it, so readable text never passes through.
  const locked=req.headers.get('Ehbp-Encapsulated-Key');
@@ -59,14 +61,15 @@ async function handle(req:Request):Promise<Response>{
  if(Number(req.headers.get('Content-Length')||0)>MAX_BODY)throw new Problem('REQUEST_TOO_LARGE',413);
  const sealed=new Uint8Array(await req.arrayBuffer());
  if(sealed.length>MAX_BODY)throw new Problem('REQUEST_TOO_LARGE',413);
- if(!optional(await db.rpc('sealed_ai_take',{p_user:uid})))throw new Problem('LIMIT_REACHED',429);
+ const search=path==='/v1/responses';
+ if(!optional(await db.rpc('sealed_ai_take',{p_user:uid,p_search:search})))throw new Problem('LIMIT_REACHED',429);
  const r=await fetch(origin+path,{method:'POST',redirect:'error',body:sealed,signal:AbortSignal.timeout(140_000),headers:{
   'Content-Type':'application/json','Authorization':'Bearer '+key,'Ehbp-Encapsulated-Key':locked,
   // The sealed machine enforces these three against what is inside the locked request.
-  'X-Tinfoil-Model':MODEL,'X-Tinfoil-Max-Output-Tokens':String(MAX_OUTPUT),'X-Tinfoil-Completion-Count':'1',
+  'X-Tinfoil-Model':MODEL,'X-Tinfoil-Max-Output-Tokens':String(MAX_OUTPUT),...(search?{}:{'X-Tinfoil-Completion-Count':'1'}),
   'X-Tinfoil-Request-Usage-Metrics':'true'}});
  const spent=usage(r.headers.get('X-Tinfoil-Usage-Metrics'));
- if(spent.cost||spent.prompt)await db.rpc('sealed_ai_record',{p_user:uid,p_prompt:spent.prompt,p_completion:spent.completion,p_cost:spent.cost});
+ if(spent.cost||spent.prompt)await db.rpc('sealed_ai_record',{p_user:uid,p_prompt:spent.prompt,p_completion:spent.completion,p_cost:spent.cost,p_search:spent.searched&&!search});
  const h=new Headers({'Content-Type':r.headers.get('Content-Type')||'application/json','Cache-Control':'no-store'});
  const nonce=r.headers.get('Ehbp-Response-Nonce');
  if(nonce)h.set('Ehbp-Response-Nonce',nonce);
