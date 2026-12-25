@@ -59,6 +59,10 @@ const data = {
     { ...row({ id: 'block_2', work_id: 'work_script', parent_id: null, position: 2, title: 'Scene 2: the page', stage: 'text', video: 'https://example.com/a.mp4',
       body: 'A guest reads her page aloud.', history: [], image: 'data:image/svg+xml;base64,PHN2Zz4=', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><rect width="10" height="10"/></svg>', caption: '', action: 'share', action_to: '',
       done_at: null, done_url: null, commons_id: '"><b>', journal_ids: [] }, 6), revised_at: ago(6) },
+    { ...row({ id: 'block_3', work_id: 'work_notes', parent_id: null, position: 1, title: 'Why four chairs', stage: 'video',
+      clip: { journal_id: 'journal_3', quotes: ['Four chairs are enough to begin with.'], mood: 'warm' },
+      body: 'Four chairs are enough to begin with.', history: [], image: null, svg: null, caption: '', action: 'share', action_to: '',
+      done_at: null, done_url: null, journal_ids: ['journal_3'] }, 7), revised_at: ago(7) },
   ],
   block_reactions: [],
   finds: [

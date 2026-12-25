@@ -12,7 +12,8 @@ Read `README.md` first.
    daily use.
 3. **On-device AI only.** Use Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based
    fallback. Do not add server-side model calls or API keys.
-4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too.
+4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too. Voice clips are cut and
+   rendered on the phone, and leave it only through the owner's share sheet.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr. Only a piece whose owner
@@ -42,6 +43,10 @@ Read `README.md` first.
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions.
+  - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage and a mood (`blocks.clip`);
+    `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
+    and music, `ClipRenderer.swift` draws the video, `VoiceClipStore.swift` makes them one at a time and shows
+    them. `Music/` is made by `tools/clip-music/make.py`.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
     `DiscoverViews.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
     writes reactions. See `docs/discover.md`.

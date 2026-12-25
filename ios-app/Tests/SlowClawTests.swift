@@ -1,3 +1,5 @@
+import AVFoundation
+import UIKit
 import XCTest
 @testable import SlowClaw
 
@@ -393,5 +395,123 @@ final class SpokenNoteTests: XCTestCase {
     func testSpokenWordsGoAfterWhatWasTyped() {
         XCTAssertEqual(SpokenNote.adding("Make it shorter.", to: "  "), "Make it shorter.")
         XCTAssertEqual(SpokenNote.adding("Make it shorter.", to: "Good start. "), "Good start.\n\nMake it shorter.")
+    }
+}
+
+// MARK: - Voice clips
+
+final class VoiceClipTests: XCTestCase {
+    /// One word every 0.4 s, with a pause of `gap` seconds before the word at `pauseAt`.
+    private func spoken(_ text: String, pauseAt: Int = -1, gap: Double = 0) -> TimedTranscript {
+        var t = 0.5
+        let words = text.split(separator: " ").enumerated().map { i, w -> TimedTranscript.Word in
+            if i == pauseAt { t += gap }
+            defer { t += 0.4 }
+            return .init(text: String(w), start: t, end: t + 0.3)
+        }
+        return TimedTranscript(text: text, words: words)
+    }
+
+    func testFindsACleanedPassage() throws {
+        let t = spoken("so um yeah the garden is um a place where nobody hurries you know and that is why I go there")
+        // Fillers are gone, one word is spelled differently, and there is punctuation.
+        let m = try XCTUnwrap(ClipAligner.find("The garden is a place where nobody hurrys, and that is why I go there.", in: t))
+        XCTAssertEqual(m.spoken.first, 3)
+        XCTAssertEqual(m.spoken.last, 20)
+        XCTAssertEqual(m.words.first, "The")
+        XCTAssertEqual(m.words.last, "there.")
+        XCTAssertNil(ClipAligner.find("An entirely different sentence about trains and boats", in: t))
+    }
+
+    func testCutsFollowTheOrderAskedFor() throws {
+        let t = spoken("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen")
+        let p = try ClipPlan.make(["nine ten eleven twelve thirteen", "one two three four five"], transcript: t, duration: 8)
+        XCTAssertEqual(p.cuts.count, 2)
+        XCTAssertGreaterThan(p.cuts[0].start, p.cuts[1].end)
+        XCTAssertEqual(p.words.map(\.text).first, "nine")
+        XCTAssertEqual(p.words.last?.text, "five")
+        XCTAssertEqual(p.words.map(\.start), p.words.map(\.start).sorted())
+        XCTAssertLessThan(try XCTUnwrap(p.words.last).start, p.length)
+        XCTAssertThrowsError(try ClipPlan.make(["one two three"], transcript: t, duration: 8)) { XCTAssertEqual($0 as? ClipPlan.Problem, .tooShort) }
+    }
+
+    func testLongSilencesAreShortened() throws {
+        let t = spoken("one two three four five six seven eight nine ten", pauseAt: 5, gap: 3)
+        let plain = try ClipPlan.make([t.text], transcript: t, duration: 9)
+        let p = try ClipPlan.make([t.text], transcript: t, duration: 9, quiet: [.init(start: 2.4, end: 5.5)])
+        XCTAssertEqual(p.cuts.count, 2)
+        XCTAssertEqual(plain.length - p.length, 2.5, accuracy: 0.01)
+        XCTAssertEqual(plain.words[6].start - p.words[6].start, 2.5, accuracy: 0.01)
+    }
+
+    func testPagesKeepEveryWord() {
+        let words = "A first short sentence is here. Then comes a much longer one, which goes on for a while, and it needs more than one page to be read in comfort by anybody. The end."
+            .split(separator: " ").enumerated().map { ClipPlan.Word(text: String($1), start: Double($0)) }
+        let pages = ClipPlan.pages(words)
+        XCTAssertEqual(pages.flatMap { $0 }, words)
+        XCTAssertEqual(pages.first?.last?.text, "here.")
+        XCTAssertTrue(pages.allSatisfy { $0.reduce(0) { $0 + $1.text.count + 1 } <= 91 })
+    }
+
+    func testClipRows() {
+        var row: [String: Any] = ["id": "b1", "work_id": "voice-clips", "stage": "video", "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z",
+                                  "clip": ["journal_id": "j1", "quotes": ["One two three"], "mood": "warm"]]
+        let b = WorksStore.block(from: row)
+        XCTAssertEqual(b?.clip, ClipSpec(journalID: "j1", quotes: ["One two three"], mood: .warm))
+        XCTAssertEqual(b.flatMap { ClipSpec(row: WorksStore.row(from: $0)["clip"]) }, b?.clip)
+        row["clip"] = ["journal_id": "j1", "quotes": [String]()]
+        XCTAssertNotNil(WorksStore.block(from: row))
+        XCTAssertNil(WorksStore.block(from: row)?.clip)
+        XCTAssertEqual(VoiceClipStore.fileName("What is a day/for? "), "What is a dayfor")
+        XCTAssertEqual(VoiceClipStore.fileName("?!"), "Voice clip")
+    }
+
+    func testMusicLoopsWithoutAStepAndIsBundled() throws {
+        for mood in ClipMood.allCases where mood != .none {
+            let music = try XCTUnwrap(ClipAudio.music(mood), mood.rawValue)
+            XCTAssertEqual(music.count, 2)
+            XCTAssertGreaterThan(music[0].count, 30 * 48_000)
+        }
+        let long = ClipAudio.loop([Float](repeating: 0.5, count: 5 * 48_000), length: 11 * 48_000)
+        XCTAssertEqual(long.count, 11 * 48_000)
+        XCTAssertTrue(long.allSatisfy { abs($0 - 0.5) < 0.001 })
+    }
+
+    /// The whole way: a recording with a long silence becomes a video with sound, a sound file and a still.
+    func testRendersAClip() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let t = spoken("one two three four five six seven eight nine ten", pauseAt: 5, gap: 3)
+        let rate = 24_000.0
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(9 * rate)))
+        buffer.frameLength = buffer.frameCapacity
+        let samples = try XCTUnwrap(buffer.floatChannelData)[0]
+        for i in 0..<Int(buffer.frameLength) {
+            let s = Double(i) / rate
+            samples[i] = t.words.contains { s >= $0.start && s < $0.end } ? Float(0.05 * sin(2 * .pi * 220 * s)) : 0
+        }
+        let recording = folder.appendingPathComponent("recording.caf")
+        try AVAudioFile(forWriting: recording, settings: format.settings).write(from: buffer)
+
+        let spec = ClipSpec(journalID: "j1", quotes: [t.text], mood: .calm)
+        let files = try await ClipRenderer.render(spec, title: "Counting", recording: recording, transcript: t, folder: folder, name: "Counting")
+        let video = AVURLAsset(url: files.video), audio = AVURLAsset(url: files.audio)
+        let pictures = try await video.loadTracks(withMediaType: .video), sound = try await video.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(pictures.count, 1)
+        XCTAssertEqual(sound.count, 1)
+        let size = try await pictures[0].load(.naturalSize)
+        XCTAssertEqual(size, ClipPicture.size)
+        // Ten words with the silence shortened to 0.6 s, plus the music before and after.
+        let expected = 4.2 + 0.6 + ClipAudio.intro + ClipAudio.outro
+        let length = try await video.load(.duration).seconds, heard = try await audio.load(.duration).seconds
+        XCTAssertEqual(length, expected, accuracy: 0.5)
+        XCTAssertEqual(heard, length, accuracy: 0.2)
+        XCTAssertNotNil(UIImage(contentsOfFile: files.still.path))
+        // The quiet recording was brought up to a normal level.
+        let mixed = try ClipAudio.read(files.audio)
+        XCTAssertGreaterThan(ClipAudio.speechLevel(ClipAudio.levels(mixed)), 0.1)
+        XCTAssertLessThanOrEqual(mixed.map(abs).max() ?? 1, 1)
     }
 }

@@ -831,6 +831,7 @@ function blockCard(b, inFeed) {
       w.title + ' · ' + ({ text: 'Text', image: 'Picture', '3d': '3D', video: 'Video' }[b.stage] || b.stage) + ' · ' + dayLabel(changedAt(b)) + ' →') : null,
     b.title ? h('h2', {}, b.title) : null,
     safeClip(b.video) ? clipView(b, picture) : picture,
+    b.clip ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play and share it in the iPhone app: the recording never leaves the phone.') : null,
     b.body ? blockText(b) : null,
     b.caption ? h('p', { class: 'muted small caption' }, b.caption) : null,
     !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
