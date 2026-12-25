@@ -139,6 +139,9 @@ struct FindCard: View {
     let find: Find
     let open: () -> Void
     let note: () -> Void
+    @State private var reporting = false
+    @State private var blocking = false
+    @State private var message: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -169,6 +172,21 @@ struct FindCard: View {
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemBackground)))
+        .confirmationDialog("What is wrong with this piece?", isPresented: $reporting, titleVisibility: .visible) {
+            ForEach(ReportReason.allCases) { reason in
+                Button(reason.label) { run { try await discover.report(find, reason) } }
+            }
+        } message: { Text("It is hidden for you and reviewed.") }
+        .confirmationDialog("Block \(find.author.isEmpty ? "this author" : find.author)?", isPresented: $blocking, titleVisibility: .visible) {
+            Button("Block", role: .destructive) { run { try await discover.blockAuthor(find) } }
+        } message: { Text("You will not see anything of theirs in Discover again.") }
+        .alert("That did not go through", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(message ?? "") }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        Task { do { try await work() } catch { message = error.localizedDescription } }
     }
 
     private var why: some View {
@@ -194,6 +212,13 @@ struct FindCard: View {
                 .accessibilityLabel("Not for me")
             Button(action: note) { Image(systemName: "text.bubble") }
                 .accessibilityLabel("Say what you would rather see")
+            if find.commonsID != nil {
+                Menu {
+                    Button { reporting = true } label: { Label("Report this piece", systemImage: "flag") }
+                    Button(role: .destructive) { blocking = true } label: { Label("Block the author", systemImage: "person.slash") }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("Report or block")
+            }
             if let link = find.link { ShareLink(item: link) { Image(systemName: "square.and.arrow.up") } }
             Spacer()
             Button(find.format.verb, action: open).buttonStyle(.borderedProminent)

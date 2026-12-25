@@ -7,7 +7,6 @@ import Accelerate
 /// with (`minilm.py`), so what was measured there is what the phone computes. A unit test
 /// checks the vectors against golden values exported from that prototype.
 final class MiniLM: @unchecked Sendable {
-    static let dimension = 384
     private static let lock = NSLock()
     nonisolated(unsafe) private static var loaded: MiniLM?
 

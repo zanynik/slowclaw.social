@@ -23,48 +23,6 @@ struct TimedTranscript: Codable, Sendable {
         }
         return true
     }
-
-    /// Returns nil for absent or ambiguous text, including repeated quotes.
-    func matchingWords(_ excerpt: String) -> ClosedRange<Int>? {
-        func tokens(_ text: String) -> [String] {
-            text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
-        }
-        let query = tokens(excerpt)
-        let indexed = words.enumerated().flatMap { index, word in tokens(word.text).map { ($0, index) } }
-        guard !query.isEmpty, query.count <= indexed.count else { return nil }
-        var found: ClosedRange<Int>?
-        for start in 0...(indexed.count - query.count) {
-            guard indexed[start..<(start + query.count)].map({ $0.0 }) == query else { continue }
-            if found != nil { return nil }
-            found = indexed[start].1...indexed[start + query.count - 1].1
-        }
-        return found
-    }
-
-    func clip(_ selection: ClosedRange<Int>, audioDuration: Double) -> Clip? {
-        guard valid, words.indices.contains(selection.lowerBound), words.indices.contains(selection.upperBound),
-              audioDuration.isFinite, audioDuration > 0 else { return nil }
-        let selected = Array(words[selection])
-        let start = max(0, selected[0].start - 0.08)
-        let end = min(audioDuration, selected.last!.end + 0.12)
-        guard end > start, end - start <= 90, selected.last!.end <= audioDuration + 0.1 else { return nil }
-        return Clip(start: start, end: end, words: selected.map { Word(text: $0.text, start: $0.start - start, end: min(end, $0.end) - start) })
-    }
-
-    struct Clip: Sendable {
-        let start: Double
-        let end: Double
-        let words: [Word]
-        var duration: Double { end - start }
-        /// Short pages keep captions legible without tiny text or a scrolling wall.
-        func page(at time: Double) -> (words: [Word], active: Int?) {
-            let index = words.lastIndex(where: { $0.start <= time }) ?? 0
-            let pageStart = (index / 6) * 6
-            let page = Array(words[pageStart..<min(pageStart + 6, words.count)])
-            let active = page.firstIndex { time >= $0.start && time < $0.end }
-            return (page, active)
-        }
-    }
 }
 
 enum TimedTranscriptStore {

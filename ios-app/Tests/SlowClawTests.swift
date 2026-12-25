@@ -142,6 +142,20 @@ final class DiscoverTests: XCTestCase {
         XCTAssertNil(DiscoverStore.find(from: row(["url": "http://example.com"]))?.link)
     }
 
+    func testAFindFromTheCommonsKeepsItsPiece() throws {
+        let f = try XCTUnwrap(DiscoverStore.find(from: row(["commons_id": "four-chairs-0a1b2c"])))
+        XCTAssertEqual(f.commonsID, "four-chairs-0a1b2c")
+        XCTAssertEqual(DiscoverStore.row(from: f)["commons_id"] as? String, "four-chairs-0a1b2c")
+        XCTAssertNil(DiscoverStore.find(from: row())?.commonsID)
+    }
+
+    func testCommonsPagesHaveSafeAddresses() {
+        XCTAssertEqual(Commons.page("four-chairs-0a1b2c")?.absoluteString, "https://slowclaw.social/commons/four-chairs-0a1b2c/")
+        XCTAssertNil(Commons.page("../secret"))
+        XCTAssertNil(Commons.page(""))
+        XCTAssertNil(Commons.page(nil))
+    }
+
     func testRankedFindsComeFirst() {
         let finds = [row(["id": "new"]), row(["id": "second", "rank": 2]),
                      row(["id": "old", "created_at": "2026-12-01T10:00:00Z"]), row(["id": "first", "rank": 1])]

@@ -233,6 +233,8 @@ struct ReactionBar: View {
     let block: Block
     @State private var writingNote = false
     @State private var confirmPublish = false
+    @State private var confirmWithdraw = false
+    @State private var problem: String?
 
     var body: some View {
         let thumb = works.thumb(for: block.id)
@@ -256,8 +258,20 @@ struct ReactionBar: View {
         .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"?", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button("Publish") { works.approve(block) }
         } message: {
-            Text("It goes out on the next run of your works agent, usually within a few hours.")
+            Text("It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
         }
+        .confirmationDialog("Take this out of the commons?", isPresented: $confirmWithdraw, titleVisibility: .visible) {
+            Button("Take it out", role: .destructive) {
+                Task {
+                    do { try await works.withdraw(block) } catch { problem = error.localizedDescription }
+                }
+            }
+        } message: {
+            Text("Its page goes away within a few hours. Copies elsewhere, such as your own website, stay.")
+        }
+        .alert("Could not take it out", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(problem ?? "") }
     }
 
     @ViewBuilder private var primary: some View {
@@ -277,7 +291,13 @@ struct ReactionBar: View {
         case .publish:
             HStack(spacing: 14) {
                 share
-                if let url = block.safeDoneURL {
+                if let url = block.commonsURL {
+                    Menu {
+                        Link(destination: url) { Label("Open in the commons", systemImage: "globe") }
+                        if let own = block.safeDoneURL { Link(destination: own) { Label("Open on \(own.host() ?? "the web")", systemImage: "safari") } }
+                        Button(role: .destructive) { confirmWithdraw = true } label: { Label("Take out of the commons", systemImage: "minus.circle") }
+                    } label: { Label("Published", systemImage: "checkmark.circle") }
+                } else if let url = block.safeDoneURL {
                     Link(destination: url) { Label("Published", systemImage: "checkmark.circle") }
                 } else if block.doneAt != nil {
                     Label("Published", systemImage: "checkmark.circle").foregroundStyle(.secondary)
