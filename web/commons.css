@@ -1,0 +1,38 @@
+/* The public pages of the commons, built by tools/commons/build.mjs. Colours come from style.css. */
+.commons { max-width: 720px; margin: 0 auto; padding: 0 20px 80px; }
+.commons header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 22px 0; border-bottom: 1px solid var(--line); }
+.commons header a { text-decoration: none; color: var(--muted); }
+.commons header a.home { color: var(--text); font-weight: 700; }
+.commons header nav { display: flex; gap: 18px; font-size: 14px; }
+.commons header a:hover { color: var(--accent); }
+.commons main { padding: 36px 0 0; max-width: none; }
+.commons h1, .commons .pieces h2 { font-family: Georgia, "Iowan Old Style", serif; font-weight: 600; }
+.commons h1 { font-size: clamp(30px, 6vw, 40px); line-height: 1.15; margin: 0 0 10px; text-wrap: balance; }
+.lead { color: var(--muted); margin: 0 0 28px; }
+
+.pieces { list-style: none; margin: 0; padding: 0; }
+.pieces li { display: grid; grid-template-columns: 200px 1fr; gap: 22px; align-items: start; padding: 24px 0; border-top: 1px solid var(--line); }
+.pieces li > div:only-child { grid-column: 1 / -1; }
+.pieces img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.pieces h2 { font-size: 22px; line-height: 1.25; margin: 0 0 6px; }
+.pieces h2 a { color: inherit; text-decoration: none; }
+.pieces h2 a:hover { color: var(--accent); }
+.pieces p { margin: 0 0 6px; }
+.more { font-size: 15px; margin: 56px 0 10px; }
+
+.piece { font-size: 18px; line-height: 1.7; }
+.piece h2 { font-size: 20px; margin: 32px 0 6px; }
+.piece .muted { font-size: 15px; }
+.piece .picture, .piece video { display: block; width: 100%; height: auto; border-radius: 12px; margin: 24px 0; }
+.piece video { max-height: 78vh; background: #000; }
+.piece .script { white-space: pre-wrap; font: 15px/1.6 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+.piece footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+.idea { display: inline-block; padding: 2px 10px; margin: 0 4px 6px 0; border-radius: 99px; background: var(--accent-soft); color: var(--text); font-size: 13px; }
+.report { margin-top: 18px; }
+.report summary { cursor: pointer; }
+.report label { display: block; margin: 12px 0; }
+.report textarea { min-height: 80px; }
+
+@media (max-width: 560px) {
+  .pieces li { grid-template-columns: 1fr; gap: 12px; }
+}

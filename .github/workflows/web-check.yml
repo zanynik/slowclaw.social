@@ -8,6 +8,7 @@ on:
         paths:
             - "web/**"
             - "tools/web-dev/**"
+            - "tools/commons/**"
             - ".github/workflows/web-check.yml"
 
 concurrency:
@@ -28,6 +29,7 @@ jobs:
             - name: Syntax check
               run: |
                   node --check web/app.js
+                  node --check web/commons.js
                   node --check tools/web-dev/server.mjs
 
             - name: Install a browser
@@ -37,3 +39,6 @@ jobs:
 
             - name: Click through the website
               run: node tools/web-dev/smoke.mjs
+
+            - name: Build and read the commons pages
+              run: node tools/commons/check.mjs

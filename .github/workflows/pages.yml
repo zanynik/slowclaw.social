@@ -1,10 +1,13 @@
 name: Deploy website to Pages
 
-# The website is plain static files in web/ (no build step).
+# The website is plain static files in web/, plus the pages of the commons (slowclaw.social/commons/),
+# built from the pieces published in Supabase. An hourly look deploys again when a piece came or went.
 on:
   push:
     branches: [main]
-    paths: ['web/**', '.github/workflows/pages.yml']
+    paths: ['web/**', 'tools/commons/**', '.github/workflows/pages.yml']
+  schedule:
+    - cron: '41 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,23 +20,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  look:
+    name: Is there anything to publish?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: compare
+        run: |
+          now=$(node tools/commons/build.mjs --state)
+          live=$(curl -fsSL "https://slowclaw.social/commons/state.txt?${GITHUB_RUN_ID}" || true)
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$now" = "$live" ]; then
+            echo "Nothing new."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
+    needs: look
+    if: needs.look.outputs.changed == 'true'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Check JavaScript syntax
-        run: node --check web/app.js
+        run: |
+          node --check web/app.js
+          node --check web/commons.js
+      - name: Build the commons
+        env:
+          CHROME_CHANNEL: chrome # already on the runner
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm install --no-save playwright@1.56.1
+          cp -R web _site
+          node tools/commons/build.mjs _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: _site
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
