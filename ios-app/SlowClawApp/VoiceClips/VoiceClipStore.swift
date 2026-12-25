@@ -18,7 +18,7 @@ final class VoiceClipStore: ObservableObject {
     private var worker: Task<Void, Never>?
 
     /// Raise this when the look or sound changes, so that existing clips are made again.
-    private static let version = 1
+    private static let version = 2
 
     private static var folder: URL {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
