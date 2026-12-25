@@ -6,6 +6,8 @@ scheduled works agent chooses articles, news and videos from the idea atlas and 
 goes, the most important on top (`docs/discovery-agent.md`); the app and the website
 show them with what they say, why they matter to a named idea, and a question to journal about.
 
+The agent looks in two places: the commons, where other people publish from SlowClaw, and the web.
+
 ```
 journal ──► atlas ──► what is known, assumed, asked, missing ──► search ──► read ──► finds ──► Discover
    ▲                                                                                              │

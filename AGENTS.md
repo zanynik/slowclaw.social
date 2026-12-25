@@ -15,7 +15,8 @@ Read `README.md` first.
 4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
-   own Supabase rows must be shown to the user. Nothing is published to Nostr.
+   own Supabase rows must be shown to the user. Nothing is published to Nostr. Only a piece whose owner
+   tapped Publish becomes public, in the commons; the journal behind it never does.
 6. **One package.** `libsecp256k1` (pinned) is the only dependency; prefer Apple frameworks. The
    bundled MiniLM (`Model/`, Apache-2.0) runs on Accelerate, not a package.
 7. **Prototype on real data first.** Changes to how journals are read (to-dos, idea links, Discover) are tried on
@@ -52,7 +53,10 @@ Read `README.md` first.
   Cloud and local mode share `app.js`; keep `LocalServer.swift`'s `/api/data` rows in the same
   shape as the Supabase tables, and `tools/web-dev/server.mjs` (sample data) in the same shape as
   `LocalServer.swift`.
-- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`).
+- `tools/commons/` — `build.mjs` writes the public pages of the commons (pieces, authors, RSS, sitemap)
+  from the `commons_*` tables when Pages deploys, and hourly when something changed (`pages.yml`). People
+  write what it prints, so pass every value through `esc`. `check.mjs` tests it on `sample.json`.
+- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`).
 - `supabase/migrations/` — never edit an applied migration; add a new one.
 
 ## Workflow

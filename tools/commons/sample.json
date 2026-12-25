@@ -1,0 +1,17 @@
+{
+  "authors": [
+    { "id": "user-a", "name": "User <b>A</b>", "url": "https://example.com" },
+    { "id": "user-b", "name": "User B", "url": "javascript:alert(1)" }
+  ],
+  "pieces": [
+    { "id": "four-chairs-0a1b2c", "author": "user-a", "work_title": "A reading group", "kind": "essay", "title": "Four chairs & a \"page\"",
+      "body": "Four chairs are enough.\n\nEach guest brings one page.\nNobody reads first. <script>alert(1)</script>",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\"><rect width=\"960\" height=\"540\" fill=\"#1d2b4f\"/><circle cx=\"480\" cy=\"270\" r=\"90\" fill=\"#f2a93b\"/></svg>",
+      "caption": "Four chairs around a lamp", "summary": "Why a reading group needs no shared book.", "ideas": ["reading groups", "hosting"],
+      "link": "https://example.com/four-chairs", "has_film": false, "published_at": "2026-01-03T09:00:00+00:00", "updated_at": "2026-01-03T09:00:00+00:00" },
+    { "id": "scene-1-0d0e0f", "author": "user-b", "work_title": "A short film", "kind": "script", "title": "Scene 1",
+      "body": "INT. KITCHEN – NIGHT\n\nNobody wants to read first.", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>",
+      "caption": "", "summary": "The first evening of a reading group, as a short film.", "ideas": ["reading groups"],
+      "link": "javascript:alert(1)", "has_film": true, "published_at": "2026-01-02T09:00:00+00:00", "updated_at": "2026-01-02T09:00:00+00:00" }
+  ]
+}
