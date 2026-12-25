@@ -707,7 +707,7 @@ const newSinceLook = () => { const l = lastLook(); return feedBlocks().filter(b 
 
 const versionsOf = b => [...(Array.isArray(b.history) ? b.history : []).filter(v => v && typeof v.body === 'string' && v.at), { at: b.revised_at || b.created_at, body: b.body || '' }];
 function blockText(b) {
-  return h('div', { class: 'block-text' + (workByID(b.work_id)?.kind === 'script' ? ' script' : '') }, b.body);
+  return h('div', { class: 'block-text' + (workByID(b.work_id)?.kind === 'script' && !isProposal(b) ? ' script' : '') }, b.body);
 }
 async function react(b, kind, note = '') {
   if (MODE === 'local') { flash('React on your iPhone, or on slowclaw.social.'); return; }

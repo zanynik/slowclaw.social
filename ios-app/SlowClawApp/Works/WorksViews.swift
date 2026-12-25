@@ -200,7 +200,7 @@ struct BlockCard: View {
             }
             if !block.body.isEmpty, !isCard {
                 Text(block.body)
-                    .font(works.work(block.workID)?.kind == "script" ? .system(.callout, design: .monospaced) : .body)
+                    .font(works.work(block.workID)?.kind == "script" && !block.isProposal ? .system(.callout, design: .monospaced) : .body)
                     .lineLimit(inFeed ? 10 : nil)
                     .textSelection(.enabled)
             }
