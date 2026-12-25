@@ -65,7 +65,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: |
           npm install --no-save playwright@1.56.1
-          cp -r web _site
+          cp -R web _site
           node tools/commons/build.mjs _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
