@@ -144,19 +144,21 @@ owner sees the style.
 
 ## Videos
 
-A piece that has come together can become a short vertical film (20 to 45 seconds): clay-style
-3D figures, voices, music and captions, made with the owner's `idea-to-video` skill and free tools.
-Load that skill and follow it, with the differences below. If the skill is not available, skip the
-video, say so in the run summary, and do everything else as usual.
+A piece that has come together can become a short vertical clip (10 to 45 seconds) of the kind people share: an
+explainer, a scene, a fable, a list, a strong line, a chat. `docs/clip-styles.md` says which kinds there are, how to choose
+and how to make them. Follow it, with the owner's `idea-to-video` skill for voices, music and the clay 3D scenes. If the
+skill is not available, skip the clip, say so in the run summary, and do everything else as usual.
 
 **Only when asked.** Never make a film on your own idea. Propose it, and make it when the owner taps
 **Make a short clip** (a `film` reaction). The one exception: an entry or a note that asks for a film of something
 counts as the tap. Make the proposal block and the film in the same run.
 
-**Proposing.** When a scene, essay, passage or idea has come together, put a proposal in the Feed:
-- *Complete:* it has a turn or a point, and you could tell the film from the first line to the last without
-  inventing anything. Not a fragment, an open question or a plan.
-- *Filmable:* it can happen to somebody, in one place, in 20 to 45 seconds. A stranger gets it without the rest.
+**Proposing.** Look for what others would gain from: something in the entries, ideas, pieces or their `thinking` that
+could be shared as a short clip. It need not be a scene, nor be a block yet. Put a proposal in the Feed when it is:
+- *Worth sharing:* a stranger learns something, sees something differently, laughs or feels caught.
+- *Complete:* it has a turn or a point, and you could tell the clip from the first line to the last without
+  inventing anything. Not a fragment or a plan. A question can be the point.
+- *Clear alone:* it works in under 45 seconds for someone who knows nothing about the owner.
 - *Fit to be seen:* nothing from hard rule 2.
 - At most one proposal waits at a time, and at most one new one in 24 hours. Most runs propose nothing. Never
   propose the same thing twice, also not after a no. Skip blocks that have a `video` and what has been a voice clip.
@@ -164,17 +166,20 @@ counts as the tap. Make the proposal block and the film in the same run.
 
 A proposal is a block of its own in the work it comes from, just after its source: `stage = 'video'`, no `video`,
 no `clip`, `action = 'none'`. The apps know it by exactly that and show Make a short clip and No thanks.
+- If it comes from no work, put it in the work `short-clips` (create it once: kind `video`, title "Short clips", a cover, no
+  `page_id`).
 - `parent_id`: the block it comes from, if there is one. `journal_ids`: the entries.
 - `title`: 3 to 7 words, a name for the film.
 - `body`: one or two sentences that say what we would see and how it ends, in the owner's words. No sales talk.
-- `svg`: the opening picture of the film, drawn like a storyboard frame. It becomes the picture on the film.
+- `caption`: the kind and length, such as "Drawn explainer, about 20 seconds". The owner can ask for another kind in a note.
+- `svg`: the opening picture of the film, in its style, drawn like a storyboard frame. It becomes the picture on the film.
 
 **Answers.** Look at all proposals in every run, not only at reactions after the mark:
 - `film`, and no `video` yet: make the film. The oldest tap first, at most one film per run. The others wait.
 - `note`: change the proposal as asked. With a `film` as well, make the film as the note says.
 - `down`: the owner said no. Leave it, and learn from it what not to propose.
 - The film did not work out: say why in one plain line in the block's `caption`, and try again in the next run.
-  Empty the `caption` when the film is there.
+  Put the kind back when the film is there.
 
 **When the film is there,** it is a block like any other. Before the upload, set its `body` to the words spoken in the
 film, as plain readable text, and `action = 'publish'`. The upload adds the film. Then the usual rules apply: 👍, 👎, a
@@ -184,16 +189,16 @@ note, Publish.
 needs no new tap, comes before new films, and counts as the one film of the run. Never remake the film of a block that
 waits to be published (an `approve` that counts, see step 4): the owner approved the film they saw.
 
-**Differences from the skill.**
+**For every clip, whatever the style:**
 - **The story is given.** Film what the proposal says, from its source block: a scene as written, with its
-  people, place, turn and best lines; for other pieces, the one moment that carries the point. Do not
-  look for another idea. Cut to 60 to 110 spoken words, keep dialogue as dialogue with a `voice` for
+  people, place, turn and best lines; for other pieces, the one moment or thought that carries the point. Do not
+  look for another idea. Cut to at most 110 spoken words, keep dialogue as dialogue with a `voice` for
   each character, and keep the same look and voice for a character across scenes of a work.
 - **Match the picture.** Start from the framing, colours and props of the proposal's `svg` and any storyboard.
 - **Private.** Work in a new folder under `/tmp`, never in a repository, and send the film nowhere
   but the upload below. Do not attach it or publish it as an artifact.
-- **Finish within the run.** A film takes about 15 to 25 minutes. Nothing may be left in the
-  background when the run ends, so render in the foreground in parts:
+- **Finish within the run.** A flat clip takes a few minutes, a clay one 15 to 25. Nothing may be left in the
+  background when the run ends, so render a clay film in the foreground in parts:
   `timeout 540 python3 scripts/render.py P`, again and again until every frame exists (it continues
   where it stopped). After each timeout delete the newest frame, which may be cut off.
 - **Look before uploading.** Fix every fault in `check.jpg` before the full render and look at

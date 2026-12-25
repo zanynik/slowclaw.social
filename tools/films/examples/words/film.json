@@ -1,0 +1,9 @@
+{"title": "You need a start", "look": "words", "voice": "am_michael", "speed": 1.0, "tail": 1.4,
+ "music": {"mood": "tense", "seed": 8, "bpm": 100}, "shots": {"A": {}},
+ "lines": [
+  {"shot": "A", "say": "You don't need a finished thought", "pause": 0.15},
+  {"shot": "A", "say": "to start talking.", "pause": 0.5},
+  {"shot": "A", "say": "Nobody has one.", "pause": 0.45},
+  {"shot": "A", "say": "Talking is how it gets finished.", "pause": 0.5},
+  {"shot": "A", "say": "So start.", "pause": 0.3}],
+ "sfx": [{"at": "L1.end", "sound": "step"}, {"at": "L2", "sound": "whoosh"}, {"at": "L3", "sound": "whoosh"}, {"at": "L4+0.2", "sound": "step", "gain": 1.6}]}

@@ -1,0 +1,9 @@
+{"title": "I will remember it", "look": "chat", "speed": 1.05, "tail": 1.8,
+ "music": {"mood": "bright", "seed": 11, "gain_db": -3}, "shots": {"A": {}},
+ "lines": [
+  {"shot": "A", "say": "Best idea of my life.", "voice": "am_michael", "pause": 0.35},
+  {"shot": "A", "say": "Write it down.", "voice": "af_heart", "pause": 0.35},
+  {"shot": "A", "say": "No need. I will remember it.", "voice": "am_michael", "pause": 1.5},
+  {"shot": "A", "say": "Good morning. How is the idea?", "voice": "af_heart", "pause": 0.7},
+  {"shot": "A", "say": "What idea?", "voice": "am_michael", "pause": 0.5}],
+ "sfx": [{"at": "L0", "sound": "pop"}, {"at": "L1", "sound": "pop", "pitch": 81}, {"at": "L2", "sound": "pop"}, {"at": "L2.end+0.5", "sound": "whoosh"}, {"at": "L3", "sound": "pop", "pitch": 81}, {"at": "L4", "sound": "pop", "pitch": 69}, {"at": "L4.end+0.3", "sound": "step"}]}
