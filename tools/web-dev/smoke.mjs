@@ -102,6 +102,8 @@ try {
   check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 1
     && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 1);
   check('an unsafe published link is not shown', (await page.locator('.reactions a[href^="javascript"]').count()) === 0);
+  check('a published block links to its page in the commons', (await page.locator('.reactions a[href*="/commons/"]').count()) === 1
+    && (await page.locator('.reactions a[href="https://slowclaw.social/commons/four-chairs-0a1b2c/"]').count()) === 1);
   check('phone view: says where to watch a video, and drops an unsafe one', (await page.locator('.feed :text("This scene has a video")').count()) === 1
     && (await page.locator('.feed video, .feed .clip').count()) === 0);
   check('a voice clip says where to hear it', (await page.locator('.feed :text("A clip in your own voice")').count()) === 1);

@@ -3,7 +3,8 @@
 Open the app, tap the red button, talk. SlowClaw transcribes on the iPhone, cleans the
 transcript up, gives it a title and picks out the **to-dos**. The **Feed** shows what your journals
 grow into, and **Discover** brings a few things from outside that fill gaps in your
-ideas, take them further or make you think again. Everything syncs as text to
+ideas, take them further or make you think again. What you publish goes to the **commons**
+([slowclaw.social/commons](https://slowclaw.social/commons/)), where it can turn up in other people's Discover. Everything syncs as text to
 [slowclaw.social](https://slowclaw.social), or stays on your Wi-Fi with the local view.
 
 ## How it fits together
@@ -50,7 +51,7 @@ You journal; things get made. A scheduled Claude session, the **works agent** (`
 reads new entries, the atlas and your reactions every few hours. It writes **works** (a movie script,
 an essay, an email) as small **blocks**, one meaningful piece each, that grow through stages: text, then a
 picture, later 3D and video. Blocks appear in the Feed. The agent never sends or posts anything. Share and
-Send happen from your phone; Publish waits for your tap, then puts the block on zanynik.com/works.
+Send happen from your phone; Publish waits for your tap, then puts the block in the commons (and, for the owner, on zanynik.com/works).
 Works and blocks are read-only in the apps; your reactions are the only thing they write.
 
 **Voice clips** are short podcast-style pieces of your recordings, in your own voice. When an entry holds a
@@ -64,6 +65,22 @@ the agent last ran.
 
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
+
+### The commons
+
+The commons holds what people published from SlowClaw. **Published pieces travel, journals never do.**
+
+1. You tap Publish on a block. The works agent checks it for private details, writes a short description
+   and the public subjects it touches, and calls `commons_publish`, which copies the block as you saw it.
+2. The piece gets a page on [slowclaw.social/commons](https://slowclaw.social/commons/), in the RSS feed of
+   the commons and of its author, and in the sitemap. The pages are plain HTML, built by `tools/commons/`.
+3. Another reader's agent compares the commons with that reader's ideas, on the reader's side, and brings
+   a piece to their Discover when it fills a gap, goes further or disagrees well. No likes, no
+   follower counts, and authors are not told who was matched.
+
+Authors can take a piece out again. Readers can report a piece or block its author; a piece that three
+accounts report is taken down until reviewed (`select commons_review('<piece id>', true)` puts it back,
+`false` keeps it down). An author needs a row in `commons_authors` (public name and address) before the first piece.
 
 ### The idea atlas
 
@@ -99,10 +116,11 @@ the old database and recordings are left in place).
 | `ios-app/` | SwiftUI app. `project.yml` is the XcodeGen spec. Sources are grouped by area under `SlowClawApp/` (`App`, `Capture`, `Journal`, `Atlas`, `Works`, `Discover`, `Sync`; see `AGENTS.md`). One package: `libsecp256k1` for Nostr signatures. `Tests/` runs on the simulator in the PR check. |
 | `web/` | Static website (`index.html`, `app.js`, `style.css`). No build step. `mode.js` picks cloud or local; the app bundles this folder and serves it for the local view. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
+| `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
-| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`); `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log. |
-| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions). |
+| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`); `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons. |
+| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films) and `commons-film` (plays films of published pieces). |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 
 ## Building
@@ -126,13 +144,13 @@ For the cloud sign-in page, any static server works: `cd web && python3 -m http.
 - **iPhone:** merge to `main` with changes under `ios-app/` → the TestFlight workflow signs and
   uploads (needs the App Store Connect secrets and `APPLE_DEVELOPMENT_TEAM`). It can also be run
   manually from the Actions tab.
-- **Website:** merge to `main` with changes under `web/` → Pages deploys `web/` as-is.
+- **Website:** merge to `main` with changes under `web/` or `tools/commons/` → Pages deploys `web/` and the pages of the commons. It also looks every hour for pieces that came or went.
 - **Database:** add a new file in `supabase/migrations/` and apply it to the project.
 
 ## Supabase notes
 
 - Tables: `journals`, `space_items` (to-dos), the atlas, works and Discover tables, all keyed by `(user_id, id)` with
-  owner-only RLS. `cloud_private.nostr_links` maps Nostr keys to accounts (service role only).
+  owner-only RLS. The `commons_*` tables are public to read, without account ids, and written only through functions. `cloud_private.nostr_links` maps Nostr keys to accounts (service role only).
 - The client URL and publishable key are in `CloudSync.swift` and `web/app.js`; they are public
   by design. Never put a secret/service key in client code.
 - `spaces` and `book_nodes` belong to the journal spaces and the automatic book, removed in 0.11. The

@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+// Builds the public pages of the commons (slowclaw.social/commons/) from the published pieces in
+// Supabase, as plain HTML that search engines and feed readers can read without JavaScript.
+//
+//   node tools/commons/build.mjs _site                          into a copy of web/
+//   node tools/commons/build.mjs _site --from sample.json       from a file instead of the database
+//   node tools/commons/build.mjs --state                        prints a fingerprint of what is published
+//
+// It reads with the public key, so it sees what any visitor may see: live pieces only. Run by
+// .github/workflows/pages.yml. Pictures need playwright and a Chrome; everything else needs only Node.
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+const SITE = 'https://slowclaw.social';
+const SUPABASE_URL = 'https://docmtelcjyvfyjlujibb.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_w9ZdQLfwKjo56BDs24ziag_tt2_X_Z3';
+const ISSUES = 'https://github.com/zanynik/slowclaw.social/issues';
+const FEED_LENGTH = 50;
+
+// ---------- reading ----------
+async function rows(path) {
+  const all = [];
+  for (let offset = 0; ; offset += 500) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}&limit=500&offset=${offset}`, { headers: { apikey: SUPABASE_KEY } });
+    // Stop rather than publish a site with an empty commons.
+    if (!res.ok) throw new Error(`Could not read the commons (${res.status}): ${await res.text()}`);
+    const page = await res.json();
+    all.push(...page);
+    if (page.length < 500) return all;
+  }
+}
+
+async function published() {
+  return {
+    authors: await rows('commons_authors?select=id,name,url&order=id'),
+    pieces: await rows('commons_pieces?select=id,author,work_title,kind,title,body,svg,caption,summary,ideas,link,has_film,published_at,updated_at&order=published_at.desc,id'),
+  };
+}
+
+// ---------- text ----------
+// Everything written by people goes through esc: for HTML text, HTML attributes and XML alike.
+const esc = value => String(value ?? '').replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
+  .replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const https = url => /^https:\/\/[^\s"<>]+$/.test(url || '') ? url : null;
+// The same rule as the database check on blocks.svg.
+const safeSvg = svg => typeof svg === 'string' && svg.length <= 60000 && /^\s*<svg[\s>]/i.test(svg)
+  && !/<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=/i
+    .test(svg.replace(/xmlns(:xlink)?\s*=\s*"http:\/\/www\.w3\.org\/[0-9]{4}\/(svg|xlink)"/gi, ''));
+const KINDS = { script: 'Scene', book: 'Passage', essay: 'Essay', document: 'Text', email: 'Letter', post: 'Post', video: 'Film', game: 'Game' };
+const kindOf = p => p.has_film ? 'Film' : KINDS[p.kind] || 'Text';
+const day = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const pageOf = p => `${SITE}/commons/${p.id}/`;
+const pictureOf = p => p.picture ? `${pageOf(p)}picture.png` : null;
+const filmOf = p => p.has_film ? `${SUPABASE_URL}/functions/v1/commons-film/${p.id}.mp4` : null;
+const authorPage = a => `${SITE}/commons/by/${a.id}/`;
+const prose = p => p.kind === 'script' ? `<div class="script">${esc(p.body)}</div>`
+  : p.body.split(/\n\s*\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('\n');
+
+// ---------- pages ----------
+function page({ title, description, url, feed, feedTitle, picture, article, body }) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src ${SUPABASE_URL}; style-src 'self'; script-src 'self'; connect-src ${SUPABASE_URL}; base-uri 'none'; form-action 'none'">
+  <title>${esc(title)}</title>
+  <meta name="description" content="${esc(description)}">
+  <link rel="canonical" href="${esc(url)}">
+  <link rel="alternate" type="application/rss+xml" title="${esc(feedTitle)}" href="${esc(feed)}">
+  <meta property="og:site_name" content="SlowClaw commons">
+  <meta property="og:type" content="${article ? 'article' : 'website'}">
+  <meta property="og:title" content="${esc(title)}">
+  <meta property="og:description" content="${esc(description)}">
+  <meta property="og:url" content="${esc(url)}">${picture ? `
+  <meta property="og:image" content="${esc(picture)}">
+  <meta name="twitter:card" content="summary_large_image">` : ''}${article ? `
+  <meta property="article:published_time" content="${esc(article.published_at)}">` : ''}
+  <meta name="theme-color" content="#faf8f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161514" media="(prefers-color-scheme: dark)">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/commons.css">
+</head>
+<body class="commons">
+<header><a class="home" href="/commons/">The commons</a><nav><a href="/commons/about/">About</a><a href="/commons/feed.xml">RSS</a><a href="/">SlowClaw</a></nav></header>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+}
+
+let allAuthors = new Map();
+const byline = (p, a) => `<a href="/commons/by/${esc(a.id)}/">${esc(a.name)}</a> · ${kindOf(p)} · <time datetime="${esc(p.published_at)}">${day(p.published_at)}</time>`;
+
+const list = (pieces, authors) => pieces.length ? `<ul class="pieces">
+${pieces.map(p => `<li>
+  ${p.picture ? `<a class="pic" href="/commons/${p.id}/" tabindex="-1" aria-hidden="true"><img src="/commons/${p.id}/picture.png" alt="" loading="lazy" width="960" height="540"></a>` : ''}
+  <div><h2><a href="/commons/${p.id}/">${esc(p.title)}</a></h2>
+  <p>${esc(p.summary)}</p>
+  <p class="small muted">${byline(p, authors.get(p.author))}</p></div>
+</li>`).join('\n')}
+</ul>` : '<p class="muted">Nothing has been published yet.</p>';
+
+function piecePage(p, a, more) {
+  const film = filmOf(p), link = https(p.link);
+  return page({
+    title: `${p.title} · ${a.name}`, description: p.summary, url: pageOf(p), feed: `${authorPage(a)}feed.xml`, feedTitle: a.name, picture: pictureOf(p), article: p,
+    body: `<article class="piece" data-piece="${p.id}">
+<h1>${esc(p.title)}</h1>
+<p class="muted">${byline(p, a)}</p>
+${film ? `<video controls playsinline preload="none" src="${esc(film)}"${p.picture ? ' poster="picture.png"' : ''}></video>`
+    : p.picture ? `<img class="picture" src="picture.png" alt="${esc(p.caption)}" width="960" height="540">` : ''}
+${prose(p)}
+<footer class="small muted">
+<p>From “${esc(p.work_title)}”, grown from a journal in <a href="/">SlowClaw</a>.${link ? ` Also at <a href="${esc(link)}" rel="noopener">${esc(new URL(link).hostname)}</a>.` : ''}</p>
+<p>${p.ideas.map(i => `<span class="idea">${esc(i)}</span>`).join(' ')}</p>
+<details class="report"><summary>Report this piece</summary>
+<label>What is wrong with it?
+<select><option value="harmful">It is harmful or hateful</option><option value="private">It shares something private</option><option value="copied">It copies someone’s work</option><option value="spam">It is spam</option><option value="other">Something else</option></select></label>
+<label>Anything to add? (optional)<textarea maxlength="1000" rows="3"></textarea></label>
+<button type="button">Send report</button><p role="status"></p></details>
+</footer>
+</article>
+${more.length ? `<section><h2 class="more">More from the commons</h2>${list(more, allAuthors)}</section>` : ''}
+<script src="/commons.js" defer></script>`,
+  });
+}
+
+const about = () => page({
+  title: 'About the commons', description: 'How pieces get into the SlowClaw commons, how they reach readers, and how to report one.',
+  url: `${SITE}/commons/about/`, feed: `${SITE}/commons/feed.xml`, feedTitle: 'SlowClaw commons',
+  body: `<article class="piece"><h1>About the commons</h1>
+<p>SlowClaw is a journal you speak into. Some entries grow into something finished: an essay, a scene, a picture, a short film. When their author taps <strong>Publish</strong>, the piece comes here, for anyone to read.</p>
+<h2>How a piece finds its readers</h2>
+<p>There are no likes, no follower counts and no trending list. In SlowClaw, a reader’s own agent compares the commons with the ideas in that reader’s journal, and brings a piece to their Discover page when it fills a gap, takes an idea further or argues well against it. That happens on the reader’s side. Authors do not learn who was matched, or why.</p>
+<h2>What is public and what is not</h2>
+<p>Only the published piece is public, with its author’s public name. Journals are never published, and nothing comes here without its author’s tap. Authors can take a piece out again in the app; it leaves these pages within a few hours.</p>
+<h2>What does not belong here</h2>
+<ul><li>Hate, harassment, threats, or sexual or violent content meant to shock or harm.</li><li>Private details about other people.</li><li>Work copied from someone else.</li><li>Spam and advertising.</li></ul>
+<p>Every piece has a <strong>Report</strong> link at the bottom. A piece that several people report is taken down until it has been reviewed, and authors who keep breaking these rules lose their place here. In the app, readers can also block an author.</p>
+<h2>Contact</h2>
+<p>Questions and requests: <a href="${ISSUES}">open an issue on GitHub</a>. SlowClaw is open source.</p>
+<h2>Follow without SlowClaw</h2>
+<p>The whole commons has an <a href="/commons/feed.xml">RSS feed</a>, and so does every author.</p></article>`,
+});
+
+function rss({ title, description, url, self, pieces, authors }) {
+  const item = p => {
+    const a = authors.get(p.author), picture = pictureOf(p), film = filmOf(p);
+    const html = `${picture ? `<p><img src="${esc(picture)}" alt="${esc(p.caption)}"></p>` : ''}${film ? `<p><a href="${esc(pageOf(p))}">Watch the film</a></p>` : ''}${p.kind === 'script' ? `<pre>${esc(p.body)}</pre>` : prose(p)}`;
+    return `<item>
+<title>${esc(p.title)}</title>
+<link>${esc(pageOf(p))}</link>
+<guid isPermaLink="true">${esc(pageOf(p))}</guid>
+<dc:creator>${esc(a.name)}</dc:creator>
+<pubDate>${new Date(p.published_at).toUTCString()}</pubDate>
+<description>${esc(p.summary)}</description>
+${p.ideas.map(i => `<category>${esc(i)}</category>`).join('')}
+<content:encoded>${esc(html)}</content:encoded>
+</item>`;
+  };
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title>${esc(title)}</title>
+<link>${esc(url)}</link>
+<description>${esc(description)}</description>
+<language>en</language>
+<atom:link href="${esc(self)}" rel="self" type="application/rss+xml"/>
+${pieces.slice(0, FEED_LENGTH).map(item).join('\n')}
+</channel>
+</rss>
+`;
+}
+
+// ---------- pictures ----------
+async function drawPictures(out, pieces) {
+  const drawable = pieces.filter(p => safeSvg(p.svg));
+  if (!drawable.length) return;
+  const { chromium } = createRequire(join(process.cwd(), 'x.js'))('playwright');
+  const browser = await chromium.launch(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {});
+  try {
+    const context = await browser.newContext({ viewport: { width: 960, height: 540 }, javaScriptEnabled: false, offline: true });
+    const tab = await context.newPage();
+    for (const p of drawable) {
+      await tab.setContent(`<style>body{margin:0}svg{display:block;width:960px;height:540px}</style>${p.svg}`);
+      await tab.screenshot({ path: join(out, 'commons', p.id, 'picture.png') });
+      p.picture = true;
+    }
+  } finally { await browser.close(); }
+}
+
+// ---------- start ----------
+const args = process.argv.slice(2);
+const from = args.includes('--from') ? args[args.indexOf('--from') + 1] : null;
+const data = from ? JSON.parse(await readFile(from, 'utf8')) : await published();
+const state = createHash('sha256').update(JSON.stringify(data)).digest('hex');
+if (args.includes('--state')) {
+  console.log(state);
+} else {
+  const out = args[0];
+  if (!out || out.startsWith('--')) throw new Error('Say where to write: node tools/commons/build.mjs <folder>');
+  const authors = allAuthors = new Map(data.authors.map(a => [a.id, a]));
+  const pieces = data.pieces.filter(p => authors.has(p.author) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id));
+  const put = async (path, text) => { await mkdir(join(out, path, '..'), { recursive: true }); await writeFile(join(out, path), text); };
+  for (const p of pieces) await mkdir(join(out, 'commons', p.id), { recursive: true });
+  await drawPictures(out, pieces);
+
+  // Two others: first from different authors, then those that share a subject, then the newest.
+  const others = p => pieces.filter(x => x !== p).map((x, i) => [x, (x.author !== p.author ? 4 : 0) + x.ideas.filter(t => p.ideas.includes(t)).length * 2 - i / 1000])
+    .sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+  for (const p of pieces) await put(`commons/${p.id}/index.html`, piecePage(p, authors.get(p.author), others(p)));
+
+  const feed = `${SITE}/commons/feed.xml`, words = 'Essays, scenes, pictures and films that grew out of people’s journals.';
+  await put('commons/index.html', page({ title: 'The commons · SlowClaw', description: words, url: `${SITE}/commons/`, feed, feedTitle: 'SlowClaw commons',
+    body: `<h1>The commons</h1>\n<p class="lead">${words} Published from <a href="/">SlowClaw</a>, newest first. <a href="/commons/about/">How it works</a></p>\n${list(pieces, authors)}` }));
+  await put('commons/feed.xml', rss({ title: 'SlowClaw commons', description: words, url: `${SITE}/commons/`, self: feed, pieces, authors }));
+  await put('commons/about/index.html', about());
+
+  const writers = [...authors.values()].filter(a => pieces.some(p => p.author === a.id));
+  for (const a of writers) {
+    const own = pieces.filter(p => p.author === a.id), self = `${authorPage(a)}feed.xml`, site = https(a.url);
+    const description = `What ${a.name} has published from SlowClaw.`;
+    await put(`commons/by/${a.id}/index.html`, page({ title: `${a.name} · SlowClaw commons`, description, url: authorPage(a), feed: self, feedTitle: a.name,
+      body: `<h1>${esc(a.name)}</h1>\n<p class="lead">${own.length} ${own.length === 1 ? 'piece' : 'pieces'} in the commons.${site ? ` <a href="${esc(site)}" rel="noopener">${esc(new URL(site).hostname)}</a> ·` : ''} <a href="feed.xml">RSS</a></p>\n${list(own, authors)}` }));
+    await put(`commons/by/${a.id}/feed.xml`, rss({ title: `${a.name} · SlowClaw commons`, description, url: authorPage(a), self, pieces: own, authors }));
+  }
+
+  const newest = own => own.map(p => p.updated_at).sort().at(-1);
+  const place = (loc, at) => `<url><loc>${esc(loc)}</loc>${at ? `<lastmod>${new Date(at).toISOString()}</lastmod>` : ''}</url>`;
+  await put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/commons/about/`),
+    ...writers.map(a => place(authorPage(a), newest(pieces.filter(p => p.author === a.id)))), ...pieces.map(p => place(pageOf(p), p.updated_at))].join('\n')}
+</urlset>
+`);
+  await put('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
+  // For the front page of slowclaw.social (web/app.js), and for the hourly look in pages.yml.
+  await put('commons/latest.json', JSON.stringify(pieces.slice(0, 3).map(p => ({ id: p.id, title: p.title, summary: p.summary, author: authors.get(p.author).name, kind: kindOf(p) }))));
+  await put('commons/state.txt', state + '\n');
+  console.log(`The commons: ${pieces.length} pieces by ${writers.length} authors, ${pieces.filter(p => p.picture).length} pictures.`);
+}

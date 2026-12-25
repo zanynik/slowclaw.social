@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// Builds the commons pages from sample.json, which holds unsafe text on purpose, and checks them in a
+// real browser: node tools/commons/check.mjs (needs playwright, like tools/web-dev/smoke.mjs).
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const here = name => fileURLToPath(new URL(name, import.meta.url));
+const out = mkdtempSync(join(tmpdir(), 'commons-'));
+let failed = 0;
+const check = (name, ok) => { console.log(ok ? 'ok  ' : 'FAIL', name); if (!ok) failed++; };
+const read = path => readFileSync(join(out, path), 'utf8');
+let browser;
+try {
+  cpSync(here('../../web/'), out, { recursive: true });
+  execFileSync(process.execPath, [here('build.mjs'), out, '--from', here('sample.json')], { stdio: 'inherit' });
+  check('a safe picture is drawn, an unsafe one is not', existsSync(join(out, 'commons/four-chairs-0a1b2c/picture.png')) && !existsSync(join(out, 'commons/scene-1-0d0e0f/picture.png')));
+
+  browser = await chromium.launch();
+  const page = await (await browser.newContext()).newPage();
+  const errors = [], reports = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', d => { errors.push('dialog'); d.dismiss(); });
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/rpc/commons_report')) {
+      if (route.request().method() === 'POST') reports.push(route.request().postDataJSON());
+      return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: '' });
+    }
+    if (url.hostname !== 'slowclaw.social') return route.abort();
+    const file = join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
+    const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' }[extname(file)];
+    return existsSync(file) ? route.fulfill({ body: readFileSync(file), contentType: type || 'text/plain' }) : route.fulfill({ status: 404, body: '' });
+  });
+
+  await page.goto('https://slowclaw.social/commons/');
+  check('the list is newest first', (await page.locator('.pieces h2').allInnerTexts()).join('|') === 'Four chairs & a "page"|Scene 1');
+  await page.click('.pieces h2 a >> nth=0');
+  check('a piece shows its text as text', /<script>alert\(1\)<\/script>/.test(await page.locator('.piece').innerText()) && (await page.locator('.piece b').count()) === 0);
+  check('it links to where else it is published', (await page.locator('.piece footer a[href="https://example.com/four-chairs"]').count()) === 1);
+  await page.click('.report summary');
+  await page.selectOption('.report select', 'spam');
+  await page.click('.report button');
+  await page.waitForSelector('text=It will be reviewed');
+  check('a report is sent for this piece', reports[0]?.p_piece === 'four-chairs-0a1b2c' && reports[0]?.p_reason === 'spam');
+
+  await page.goto('https://slowclaw.social/commons/scene-1-0d0e0f/');
+  check('a film has a player', /\/commons-film\/scene-1-0d0e0f\.mp4$/.test(await page.locator('.piece video').getAttribute('src')));
+  await page.goto('https://slowclaw.social/commons/by/user-b/');
+  check('unsafe links are left out', (await page.locator('a[href^="javascript"]').count()) === 0 && !/javascript:/.test(read('commons/scene-1-0d0e0f/index.html')));
+
+  for (const file of ['commons/feed.xml', 'commons/by/user-a/feed.xml', 'sitemap.xml']) {
+    const wrong = await page.evaluate(text => new DOMParser().parseFromString(text, 'application/xml').querySelector('parsererror')?.textContent, read(file));
+    check(file + ' is valid XML', !wrong);
+  }
+  check('the sitemap lists every page', (read('sitemap.xml').match(/<loc>/g) || []).length === 7);
+
+  await page.goto('https://slowclaw.social/');
+  await page.waitForSelector('.latest li');
+  check('the front page shows what is new', (await page.locator('.latest li').count()) === 2);
+  check('no errors on the pages', errors.length === 0);
+  if (errors.length) console.log(errors.join('\n'));
+} finally {
+  await browser?.close();
+  rmSync(out, { recursive: true, force: true });
+}
+process.exit(failed ? 1 : 0);

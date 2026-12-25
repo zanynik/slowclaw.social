@@ -387,7 +387,24 @@ function authView(mode = 'signin', message = '') {
           if (!email.value) return show('Enter your email first.');
           try { await auth('/auth/v1/recover?redirect_to=' + encodeURIComponent('https://slowclaw.social/'), { email: email.value }); show('Password reset email sent.'); } catch (err) { show(err.message); }
         } }, 'Forgot password')))),
-      note);
+      note,
+      commonsLatest());
+}
+
+// What people have published lately, for visitors who are not signed in. Written by tools/commons/build.mjs.
+function commonsLatest() {
+  const box = h('section', { class: 'latest', hidden: true });
+  fetch('commons/latest.json').then(res => res.ok ? res.json() : []).then(pieces => {
+    if (!pieces.length) return;
+    box.replaceChildren(
+      h('h2', {}, 'From the commons'),
+      h('p', { class: 'small muted' }, 'Pieces that grew out of people’s journals, published for anyone to read.'),
+      h('ul', {}, pieces.map(p => h('li', {}, h('a', { href: '/commons/' + encodeURIComponent(p.id) + '/' }, p.title),
+        h('p', {}, p.summary), h('p', { class: 'small muted' }, p.author + ' · ' + p.kind)))),
+      h('a', { href: '/commons/' }, 'Everything in the commons →'));
+    box.hidden = false;
+  }).catch(() => {});
+  return box;
 }
 
 function setPasswordView() {
@@ -418,7 +435,7 @@ function shell() {
       state.atlas.pages.length ? navItem('Idea atlas', '#/atlas', state.atlas.pages.length, r.view === 'atlas' || r.view === 'idea') : null,
       state.discover.finds.length ? navItem('Discover', '#/discover', visibleFinds().filter(f => !findHas(f.id, 'opened')).length || '', r.view === 'discover') : null),
     h('div', { class: 'side-foot' },
-      MODE === 'local' ? h('span', {}, 'Local view · nothing goes online') : null,
+      MODE === 'local' ? h('span', {}, 'Local view · nothing goes online') : h('a', { href: '/commons/' }, 'The commons'),
       h('span', {}, /@phone\.slowclaw\.invalid$/.test(state.session.email || '') ? 'Signed in with your iPhone' : state.session.email),
       h('button', { class: 'link', onclick: signOut }, 'Sign out')));
 
@@ -760,6 +777,33 @@ async function clipURL(path) {
   if (!res.ok || typeof data.signedURL !== 'string') throw new Error(data.message || 'request failed (' + res.status + ')');
   return SUPABASE_URL + '/storage/v1' + data.signedURL;
 }
+// ---------- the commons: published pieces, open to everyone ----------
+const commonsURL = id => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id || '') ? 'https://slowclaw.social/commons/' + id + '/' : null;
+async function withdraw(b) {
+  if (!confirm('Take “' + (b.title || 'this') + '” out of the commons? Its page goes away within a few hours. Copies elsewhere, such as your own website, stay.')) return;
+  try {
+    if (!(await rest('POST', 'rpc/commons_withdraw', { p_piece: b.commons_id }))) throw new Error('It is not in the commons any more.');
+    b.commons_id = null;
+    flash('Taken out of the commons.');
+  } catch (e) { flash(e.message, { sticky: true }); }
+  render();
+}
+async function reportPiece(f) {
+  const note = prompt('What is wrong with this piece?');
+  if (!note || !note.trim()) return;
+  try { await rest('POST', 'rpc/commons_report', { p_piece: f.commons_id, p_reason: 'other', p_note: note.trim().slice(0, 1000) }); }
+  catch (e) { flash(e.message, { sticky: true }); return; }
+  if (!findHas(f.id, 'down')) await reactToFind(f, 'down');
+  flash('Reported and hidden. It will be reviewed.');
+}
+async function muteAuthor(f) {
+  if (!confirm('Block ' + (f.author || 'this author') + '? You will not see anything of theirs in Discover again.')) return;
+  try {
+    await rest('POST', 'rpc/commons_mute', { p_piece: f.commons_id });
+    flash('Blocked.');
+    loadAll();
+  } catch (e) { flash(e.message, { sticky: true }); }
+}
 function reactionBar(b) {
   const t = thumbOf(b.id), approved = reactionsFor(b.id).some(r => r.kind === 'approve');
   const done = safeHttps(b.done_url);
@@ -770,11 +814,13 @@ function reactionBar(b) {
     h('button', { class: 'link small', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, 'Say what to change'),
     h('span', { class: 'grow' }),
     b.action !== 'none' ? h('button', { class: 'link small', onclick: () => shareBlock(b) }, 'Share') : null,
+    commonsURL(b.commons_id) ? h('a', { class: 'small', href: commonsURL(b.commons_id), target: '_blank', rel: 'noopener' }, 'In the commons') : null,
+    commonsURL(b.commons_id) && MODE === 'cloud' ? h('button', { class: 'link small muted', onclick: () => withdraw(b) }, 'Take out') : null,
     mail ? h('a', { class: 'button', href: mail }, 'Send') : null,
     b.action === 'publish' ? (done ? h('a', { href: done, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓')
       : b.done_at ? h('span', { class: 'muted small' }, 'Published ✓')
       : approved ? h('span', { class: 'muted small' }, 'Publishing soon')
-      : h('button', { class: 'primary', onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '”? It goes out on the agent’s next run.')) react(b, 'approve'); } }, 'Publish')) : null);
+      : h('button', { class: 'primary', onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '”? It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish')) : null);
 }
 function blockCard(b, inFeed) {
   const w = workByID(b.work_id), img = pictureOf(b);
@@ -925,6 +971,8 @@ function findCard(f) {
       h('button', { class: 'link small', 'aria-pressed': String(kept), onclick: () => reactToFind(f, 'up') }, kept ? 'Kept ✓' : 'Keep'),
       h('button', { class: 'link small', onclick: () => reactToFind(f, 'down') }, 'Not for me'),
       h('button', { class: 'link small', onclick: () => { const n = prompt('What would you rather see?'); if (n && n.trim()) reactToFind(f, 'note', n.trim().slice(0, 4000)); } }, 'Steer'),
+      f.commons_id && MODE === 'cloud' ? [h('button', { class: 'link small muted', onclick: () => reportPiece(f) }, 'Report'),
+        h('button', { class: 'link small muted', onclick: () => muteAuthor(f) }, 'Block author')] : null,
       h('span', { class: 'grow' }),
       link('button', f.format === 'video' ? 'Watch' : f.format === 'podcast' ? 'Listen' : f.format === 'book' ? 'See the book' : 'Read')));
 }
