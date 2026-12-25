@@ -685,8 +685,10 @@ function ideaView(id) {
 const LOOKED_KEY = 'slowclaw.feed.looked';
 const workByID = id => state.works.works.find(w => w.id === id && !w.deleted);
 const changedAt = b => (b.revised_at > b.updated_at ? b.revised_at : b.updated_at) || b.updated_at;
-const feedBlocks = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id)).sort((a, b) => changedAt(b).localeCompare(changedAt(a)));
-const workBlocks = id => state.works.blocks.filter(b => b.work_id === id && !b.deleted)
+// An idea for a short clip, which the agent makes only when asked. It is only in the Feed, and "No thanks" puts it away.
+const isProposal = b => b.stage === 'video' && !b.video && !b.clip;
+const feedBlocks = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id) && !(isProposal(b) && thumbOf(b.id) === 'down')).sort((a, b) => changedAt(b).localeCompare(changedAt(a)));
+const workBlocks = id => state.works.blocks.filter(b => b.work_id === id && !b.deleted && !isProposal(b))
   .sort((a, b) => (a.position - b.position) || a.created_at.localeCompare(b.created_at));
 const reactionsFor = id => state.works.reactions.filter(r => r.block_id === id && !r.deleted).sort((a, b) => a.created_at.localeCompare(b.created_at));
 const thumbOf = id => reactionsFor(id).filter(r => r.kind === 'up' || r.kind === 'down').pop()?.kind;
@@ -824,6 +826,21 @@ function publishState(b) {
   if (!current) return 'improved';
   return b.done_at && tap > Date.parse(b.done_at) ? 'updating' : 'out';
 }
+function proposalBar(b) {
+  const asked = reactionsFor(b.id).filter(r => r.kind === 'film');
+  if (asked.length) return h('div', { class: 'reactions' },
+    h('span', { class: 'muted small grow' }, 'Your clip is made on the next run'),
+    h('button', { class: 'link small', onclick: async () => {
+      if (MODE === 'local') { react(b, 'film'); return; }
+      for (const r of asked) await saveReaction({ ...r, deleted: true, updated_at: new Date().toISOString() });
+      render();
+    } }, 'Undo'));
+  return h('div', { class: 'reactions' },
+    h('button', { class: 'link small muted', onclick: async () => { await react(b, 'down'); if (thumbOf(b.id) === 'down') flash('Put away.', { undo: () => react(b, 'down') }); } }, 'No thanks'),
+    h('button', { class: 'link small', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, 'Say what to change'),
+    h('span', { class: 'grow' }),
+    h('button', { class: 'primary', onclick: () => react(b, 'film') }, 'Make a short clip'));
+}
 function reactionBar(b) {
   const t = thumbOf(b.id), state = publishState(b);
   const done = safeHttps(b.done_url);
@@ -853,7 +870,7 @@ function blockCard(b, inFeed) {
   const notes = reactionsFor(b.id).filter(r => r.kind === 'note');
   return h('article', { class: 'block' + (inFeed ? ' card' : ''), id: 'b-' + b.id },
     inFeed && w ? h('button', { class: 'link small muted', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)); } },
-      w.title + ' · ' + ({ text: 'Text', image: 'Picture', '3d': '3D', video: 'Video' }[b.stage] || b.stage) + ' · ' + dayLabel(changedAt(b)) + ' →') : null,
+      w.title + ' · ' + (isProposal(b) ? 'Clip idea' : { text: 'Text', image: 'Picture', '3d': '3D', video: 'Video' }[b.stage] || b.stage) + ' · ' + dayLabel(changedAt(b)) + ' →') : null,
     b.title && !isCard(b) ? h('h2', {}, b.title) : null,
     safeClip(b.video) ? clipView(b, picture) : picture,
     b.clip && !safeClip(b.video) ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play, share and publish it in the iPhone app: the recording is only there.') : null,
@@ -862,7 +879,7 @@ function blockCard(b, inFeed) {
     !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
     !inFeed && (b.history || []).length ? h('details', { class: 'small' }, h('summary', { class: 'muted' }, `${b.history.length + 1} versions`),
       versionsOf(b).reverse().map(v => h('div', { class: 'version' }, h('div', { class: 'muted' }, dayLabel(v.at)), h('p', {}, v.body)))) : null,
-    reactionBar(b));
+    isProposal(b) ? proposalBar(b) : reactionBar(b));
 }
 function feedView() {
   localStorage.setItem(LOOKED_KEY, new Date().toISOString());

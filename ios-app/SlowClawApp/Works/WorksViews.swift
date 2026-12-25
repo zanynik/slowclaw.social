@@ -181,7 +181,7 @@ struct BlockCard: View {
                 NavigationLink { WorkView(workID: w.id, focus: block.id) } label: {
                     HStack(spacing: 6) {
                         Text(w.title).font(.caption.weight(.semibold))
-                        Text("· \(block.stage.label) · \(block.changedAt.formatted(.relative(presentation: .named)))")
+                        Text("· \(block.isProposal ? "Clip idea" : block.stage.label) · \(block.changedAt.formatted(.relative(presentation: .named)))")
                             .font(.caption)
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption2)
@@ -207,7 +207,7 @@ struct BlockCard: View {
             if !block.caption.isEmpty, !isCard {
                 Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
             }
-            ReactionBar(block: block)
+            if block.isProposal { ProposalBar(block: block) } else { ReactionBar(block: block) }
         }
         .padding(inFeed ? 14 : 0)
         .background(inFeed ? AnyShapeStyle(.background.secondary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 14))
@@ -231,6 +231,32 @@ extension BlockCard {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .accessibilityLabel(isCard ? block.body : block.caption.isEmpty ? block.title : block.caption)
         .task(id: block.updatedAt) { await works.drawPicture(block) }
+    }
+}
+
+/// Under an idea for a short clip: nothing is made until the owner asks for it.
+struct ProposalBar: View {
+    @EnvironmentObject private var works: WorksStore
+    let block: Block
+    @State private var writingNote = false
+
+    var body: some View {
+        HStack(spacing: 18) {
+            if works.filmAsked(block.id) {
+                Label("Your clip is made on the next run", systemImage: "clock").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Undo") { works.toggleFilm(block) }.font(.callout)
+            } else {
+                Button("No thanks") { withAnimation { works.toggleThumb(.down, block: block) } }.foregroundStyle(.secondary)
+                Button { writingNote = true } label: { Image(systemName: "text.bubble") }
+                    .accessibilityLabel("Say what to change")
+                Spacer()
+                Button { works.toggleFilm(block) } label: { Label("Make a short clip", systemImage: "film") }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .buttonStyle(.borderless)
+        .sheet(isPresented: $writingNote) { NoteSheet(block: block) }
     }
 }
 

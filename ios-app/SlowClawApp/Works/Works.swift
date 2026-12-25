@@ -24,6 +24,8 @@ enum BlockAction: String, Codable {
 
 enum ReactionKind: String, Codable {
     case up, down, note, approve
+    /// "Make a short clip" on a proposal.
+    case film
 }
 
 struct Work: Codable, Identifiable, Hashable {
@@ -92,6 +94,8 @@ struct Block: Codable, Identifiable, Hashable {
     var commonsURL: URL? { Commons.page(commonsID) }
     /// Out in the world: in the commons, on the owner's website, or both.
     var isPublished: Bool { doneAt != nil || commonsURL != nil }
+    /// An idea for a short clip that the agent makes only when asked (docs/works-agent.md, Videos).
+    var isProposal: Bool { stage == .video && video == nil && clip == nil }
 
     /// Where the block is on its way out. A tap on Publish counts for the text it was made on: when the
     /// agent improves the block after that, the public copy stays as it was until the next tap.
@@ -246,13 +250,14 @@ final class WorksStore: ObservableObject {
         return works.first { $0.id == id && !$0.deleted }
     }
 
-    /// The feed: every block, most recently changed first.
+    /// The feed: every block, most recently changed first. A proposal goes away with "No thanks".
     var feed: [Block] {
-        blocks.filter { b in !b.deleted && work(b.workID) != nil }.sorted { $0.changedAt > $1.changedAt }
+        blocks.filter { b in !b.deleted && work(b.workID) != nil && !(b.isProposal && thumb(for: b.id) == .down) }.sorted { $0.changedAt > $1.changedAt }
     }
 
+    /// The pieces of a work, in order. Proposals are only in the Feed.
     func blocks(in workID: String, _ filter: PieceFilter = .all) -> [Block] {
-        blocks.filter { $0.workID == workID && !$0.deleted && filter.shows($0) }.sorted { $0.position == $1.position ? $0.createdAt < $1.createdAt : $0.position < $1.position }
+        blocks.filter { $0.workID == workID && !$0.deleted && !$0.isProposal && filter.shows($0) }.sorted { $0.position == $1.position ? $0.createdAt < $1.createdAt : $0.position < $1.position }
     }
 
     func reactions(for blockID: String) -> [BlockReaction] {
@@ -263,6 +268,8 @@ final class WorksStore: ObservableObject {
     func thumb(for blockID: String) -> ReactionKind? {
         reactions(for: blockID).last { $0.kind == .up || $0.kind == .down }?.kind
     }
+
+    func filmAsked(_ blockID: String) -> Bool { reactions(for: blockID).contains { $0.kind == .film } }
 
     func publishState(_ b: Block) -> PublishState {
         b.publishState(approvedAt: reactions(for: b.id).filter { $0.kind == .approve }.map(\.updatedAt).max())
@@ -379,6 +386,14 @@ final class WorksStore: ObservableObject {
         let state = publishState(b)
         guard state == .draft || state == .improved else { return }
         add(.approve, block: b)
+        changed()
+    }
+
+    /// Asks for the clip of a proposal, or takes that back while it is not made yet.
+    func toggleFilm(_ b: Block) {
+        let asked = reactions(for: b.id).filter { $0.kind == .film }
+        for r in asked { update(r.id) { $0.deleted = true; $0.updatedAt = Date() } }
+        if asked.isEmpty { add(.film, block: b) }
         changed()
     }
 

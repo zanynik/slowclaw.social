@@ -420,6 +420,31 @@ final class WorksTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(WorksStore.block(from: row)).publishState(approvedAt: at(11)), .improved)
     }
 
+    @MainActor func testAClipIdeaWaitsForAnAnswer() throws {
+        var row: [String: Any] = ["id": "idea", "work_id": "w-idea", "stage": "video", "action": "none",
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        let idea = try XCTUnwrap(WorksStore.block(from: row))
+        XCTAssertTrue(idea.isProposal)
+        let store = WorksStore()
+        store.applyRemote(work: try XCTUnwrap(WorksStore.work(from: ["id": "w-idea", "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-19T10:00:00Z"])))
+        store.applyRemote(block: idea)
+        XCTAssertTrue(store.feed.contains { $0.id == "idea" })
+        XCTAssertTrue(store.blocks(in: "w-idea").isEmpty)
+        store.toggleFilm(idea)
+        XCTAssertTrue(store.filmAsked("idea"))
+        XCTAssertEqual(store.publishState(idea), .draft)
+        store.toggleFilm(idea)
+        XCTAssertFalse(store.filmAsked("idea"))
+        store.toggleThumb(.down, block: idea)
+        XCTAssertFalse(store.feed.contains { $0.id == "idea" })
+
+        row["video"] = "00000000-0000-4000-8000-000000000001/idea-0a1b2c.mp4"
+        XCTAssertEqual(WorksStore.block(from: row)?.isProposal, false)
+        row["video"] = nil
+        row["stage"] = "text"
+        XCTAssertEqual(WorksStore.block(from: row)?.isProposal, false)
+    }
+
     func testDraftsAndPublishedPieces() {
         var row: [String: Any] = ["id": "b1", "work_id": "w1", "action": "publish",
                                   "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
