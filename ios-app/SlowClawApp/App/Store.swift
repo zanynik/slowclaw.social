@@ -153,6 +153,7 @@ final class Store: ObservableObject {
             try? FileManager.default.removeItem(at: url)
         }
         AtlasStore.shared.journalDeleted(id)
+        VoiceClipStore.shared.journalDeleted(id)
     }
 
     /// Bulk insert used by the one-time legacy import. Skips IDs already present.
@@ -223,6 +224,7 @@ final class Store: ObservableObject {
             merged.title = r.title; merged.body = r.body
             merged.deleted = r.deleted; merged.updatedAt = r.updatedAt; merged.dirty = false
             journals[i] = merged
+            if r.deleted { VoiceClipStore.shared.journalDeleted(r.id) }
         } else {
             journals.append(r)
         }

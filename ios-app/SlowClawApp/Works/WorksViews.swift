@@ -183,7 +183,9 @@ struct BlockCard: View {
                 }
             }
             if !block.title.isEmpty { Text(block.title).font(.headline) }
-            if let video = block.video {
+            if block.clip != nil {
+                VoiceClipView(block: block)
+            } else if let video = block.video {
                 ClipView(path: video) { picture }
             } else if works.hasPicture(block) {
                 picture
@@ -226,6 +228,7 @@ extension BlockCard {
 struct ReactionBar: View {
     @EnvironmentObject private var works: WorksStore
     @ObservedObject private var clips = ClipStore.shared
+    @ObservedObject private var voiceClips = VoiceClipStore.shared
     @Environment(\.openURL) private var openURL
     let block: Block
     @State private var writingNote = false
@@ -290,7 +293,13 @@ struct ReactionBar: View {
 
     @ViewBuilder private var share: some View {
         let text = [block.title, block.body].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        if let file = block.video.flatMap({ clips.files[$0] }) {
+        if let files = voiceClips.files(for: block) {
+            Menu {
+                ShareLink(item: files.video, subject: Text(block.title)) { Label("Video", systemImage: "play.rectangle") }
+                ShareLink(item: files.audio, subject: Text(block.title)) { Label("Audio only", systemImage: "waveform") }
+            } label: { Image(systemName: "square.and.arrow.up") }
+            .accessibilityLabel("Share clip")
+        } else if let file = block.video.flatMap({ clips.files[$0] }) {
             // Once the film has been played it is on the phone, so share the film itself.
             ShareLink(item: file, subject: Text(block.title), message: Text(block.title)) {
                 Image(systemName: "square.and.arrow.up")

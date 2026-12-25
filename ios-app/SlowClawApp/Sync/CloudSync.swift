@@ -329,9 +329,15 @@ final class CloudSync: ObservableObject {
             try await pull("atlas_snippets") { rows in for r in rows { if let x = AtlasStore.snippet(from: r) { atlas.applyRemote(snippet: x) } } }
             let works = WorksStore.shared
             try await pull("works") { rows in for r in rows { if let w = WorksStore.work(from: r) { works.applyRemote(work: w) } } }
+            // Versions before 0.12 did not know voice clips: read the blocks once more to get them.
+            if !UserDefaults.standard.bool(forKey: "slowclaw.sync.blocks-with-clips") {
+                UserDefaults.standard.removeObject(forKey: cursorKey("blocks"))
+                UserDefaults.standard.set(true, forKey: "slowclaw.sync.blocks-with-clips")
+            }
             // Blocks can carry a picture, so fetch fewer per page.
             try await pull("blocks", pageSize: 40) { rows in for r in rows { if let b = WorksStore.block(from: r) { works.applyRemote(block: b) } } }
             try await pull("block_reactions") { rows in for r in rows { if let x = WorksStore.reaction(from: r) { works.applyRemote(reaction: x) } } }
+            VoiceClipStore.shared.prepareNewest()
             // The agent's last few runs: small, so read them whole each time.
             if let runs = try? await rest("GET", "works_agent_runs?select=id,started_at,finished_at&order=started_at.desc&limit=10"),
                let rows = (try? JSONSerialization.jsonObject(with: runs)) as? [[String: Any]] {

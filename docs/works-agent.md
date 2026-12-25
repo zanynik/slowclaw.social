@@ -43,7 +43,7 @@ journal ──► atlas (which ideas an entry moves) ──► works agent ─�
 5. **Small steps, fix forward.** A run changes at most **three blocks** and works on at most **one
    work**, unless reactions ask for more (up to six). Never revert. If something is wrong, the next
    version fixes it, and the database keeps every earlier version on its own. One video per run
-   comes on top of this, and may be for a different work.
+   comes on top of this, and may be for a different work. So does one voice clip per run.
 
 ## Blocks
 
@@ -68,6 +68,7 @@ Fields (see `supabase/migrations/20261220120000_works.sql`):
   written through SQL.
 - **Film:** `video` is the path of the clip. Never write it yourself: the upload sets it, and sets
   `stage = 'video'`. Keep the block's `svg`: it is the picture the owner taps to play.
+- **Voice clip:** `clip`, only as described under Voice clips.
 - **What the owner can do with it:** `action` is `share`, `send` (an email: set `action_to` to the
   address) or `publish`.
 - **Where it came from:** `journal_ids`, the entries it was made from.
@@ -130,6 +131,47 @@ If there is no candidate, make none.
 
 A film stays private until the owner taps Publish on its block. Step 8 then puts it on zanynik.com.
 
+## Voice clips
+
+A short podcast-style clip in the owner's own voice: a passage of one recording, with the words
+moving along on screen and soft music underneath. **You only pick the passage.** You never see or
+get audio. The owner's iPhone finds the words in the recording, cuts out long silences, adds the
+music and makes a vertical video and a sound file, which the owner shares from the Feed.
+
+**When.** At most one clip per run, from an entry this run reads as new, and at most one per entry.
+Make one when the owner asks for it in an entry ("make a clip of this"), or when an entry holds a
+passage that is worth hearing by itself. Most entries hold none, and that is fine. Skip an entry
+that already has a clip, and entries that read as typed rather than spoken (lists, links, pasted
+text), because they have no recording.
+
+**What makes a good passage.**
+- One thought that a stranger understands without the rest: a claim, a picture, a small story, a
+  question. The first words must make someone want to hear the next ones.
+- 40 to 150 words, about 15 to 60 seconds.
+- It ends where the thought ends, not in the middle of a sentence or on "so, yeah".
+- Nothing from hard rule 2: no health, money, documents, places the owner stays, employer or
+  private details about other people. These are the owner's words in the owner's voice, so be stricter
+  than with text.
+
+**The block.** Put it in the work `voice-clips` (create it once: kind `video`, title "Voice clips",
+a cover, no `page_id`). `stage = 'video'`, `action = 'share'`, no `svg`, no `video`.
+- `title`: 3 to 7 words. It stands at the top of the clip, so make it a hook, not a label.
+- `body`: the passage as it is heard.
+- `journal_ids`: the entry.
+- `clip`: `{"journal_id": "<entry>", "quotes": ["…"], "mood": "calm"}`
+  - `quotes`: one to four passages **copied exactly** from the entry's `body`, in the order they are
+    to be heard. The phone looks for these words in the recording, so never correct, shorten or join
+    them. To leave out a weak middle part, end one quote and start the next one at a sentence. Each
+    quote is at least five words long. Do not change what the owner meant by cutting.
+  - `mood`, which picks the music and colours: `calm` (reflection), `warm` (people, memories),
+    `bright` (plans, energy), `wonder` (big questions), `tense` (doubt, criticism) or `none` (no
+    music; for grief and other heavy things).
+
+A `note` on a clip block means: change the quotes, the title or the mood. The phone then makes the
+clip again. Clips are never published by you: rule 1 stands, and there is no file to publish.
+Set `action` to nothing but `share`, also when the owner asks for a clip on the website; say in the
+summary that this is not possible yet.
+
 ## Steps
 
 1. **Find the owner.** The owner's account is the one this agent has always worked for:
@@ -162,6 +204,7 @@ A film stays private until the owner taps Publish on its block. Step 8 then puts
      but `viewBox="0 0 400 300"`, no words, a simple image of what the work is about. The app shows
      it as the work's thumbnail in the Projects tab, grouped by the top idea of the atlas.
    - **Plain thoughts:** leave them alone. Most entries need nothing.
+   - **A passage worth hearing:** make a voice clip of it, as described under Voice clips.
    - **Nothing new at all** (no new entries and no reactions): take the work whose last change is
      oldest among those with no 👎 waiting, and move it one step: the next block it clearly needs
      (the next scene, the next essay in a series, a storyboard frame for a text block with a 👍),

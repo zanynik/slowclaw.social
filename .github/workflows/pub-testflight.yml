@@ -71,6 +71,12 @@ jobs:
                     -destination "id=${DEVICE}" \
                     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: clip-sample
+                  path: /tmp/clip-sample
+
     build-and-upload:
         if: github.event_name != 'pull_request'
         name: Build and upload to TestFlight

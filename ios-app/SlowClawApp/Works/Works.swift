@@ -76,6 +76,8 @@ struct Block: Codable, Identifiable, Hashable {
     var svg: String? = nil
     /// A short film of the block: its path in the private bucket, checked by `ClipStore.isSafe`.
     var video: String? = nil
+    /// A passage of a recording to hear as a clip, made on this phone (`VoiceClipStore`).
+    var clip: ClipSpec? = nil
 
     /// Every version of the body, oldest first, ending with the current one.
     var versions: [BlockVersion] { history + [BlockVersion(at: revisedAt, body: body)] }
@@ -388,7 +390,8 @@ final class WorksStore: ObservableObject {
                      actionTo: r["action_to"] as? String ?? "", doneAt: CloudDates.parse(r["done_at"] as? String),
                      doneURL: r["done_url"] as? String, journalIDs: r["journal_ids"] as? [String] ?? [],
                      createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false, svg: svg,
-                     video: (r["video"] as? String).flatMap { ClipStore.isSafe($0) ? $0 : nil })
+                     video: (r["video"] as? String).flatMap { ClipStore.isSafe($0) ? $0 : nil },
+                     clip: ClipSpec(row: r["clip"]))
     }
 
     nonisolated static func reaction(from r: [String: Any]) -> BlockReaction? {
@@ -415,7 +418,7 @@ final class WorksStore: ObservableObject {
          "title": b.title, "stage": b.stage.rawValue, "body": b.body, "revised_at": CloudDates.format(b.revisedAt),
          "history": b.history.map { ["at": CloudDates.format($0.at), "body": $0.body] },
          "image": b.image.map { $0 as Any } ?? NSNull(), "svg": b.svg.map { $0 as Any } ?? NSNull(),
-         "video": b.video.map { $0 as Any } ?? NSNull(), "caption": b.caption, "action": b.action.rawValue,
+         "video": b.video.map { $0 as Any } ?? NSNull(), "clip": b.clip.map { $0.row as Any } ?? NSNull(), "caption": b.caption, "action": b.action.rawValue,
          "action_to": b.actionTo, "done_at": b.doneAt.map { CloudDates.format($0) as Any } ?? NSNull(),
          "done_url": b.doneURL.map { $0 as Any } ?? NSNull(), "journal_ids": b.journalIDs,
          "created_at": CloudDates.format(b.createdAt), "updated_at": CloudDates.format(b.updatedAt), "deleted": b.deleted]
