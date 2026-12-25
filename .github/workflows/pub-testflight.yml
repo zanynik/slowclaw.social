@@ -71,11 +71,13 @@ jobs:
                     -destination "id=${DEVICE}" \
                     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
-            - uses: actions/upload-artifact@v4
-              if: always()
-              with:
-                  name: clip-sample
-                  path: /tmp/clip-sample
+            - name: Print the sample clip
+              run: |
+                  cd /tmp/clip-sample
+                  ls -la
+                  avconvert --source sample.mp4 --output small.mp4 --preset Preset960x540 --replace || avconvert --source sample.mp4 --output small.mp4 --preset PresetMediumQuality --replace
+                  ls -la
+                  for f in small.mp4 still.jpg; do echo "BEGIN $f"; base64 -b 4000 -i $f; echo "END $f"; done
 
     build-and-upload:
         if: github.event_name != 'pull_request'
