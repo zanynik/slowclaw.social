@@ -85,6 +85,7 @@ extension Work {
         case "essay": return "doc.richtext"
         case "email": return "envelope"
         case "post": return "text.bubble"
+        case "card": return "quote.bubble"
         case "video": return "play.rectangle"
         case "game": return "gamecontroller"
         default: return "doc.text"
@@ -96,13 +97,16 @@ extension Work {
 struct ProjectsGrid: View {
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var atlas: AtlasStore
+    @Binding var filter: PieceFilter
     private let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
 
     var body: some View {
+        let groups = works.projects(atlas: atlas, filter)
+        if groups.isEmpty { NothingFiltered(filter: filter) }
         LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-            ForEach(works.projects(atlas: atlas), id: \.page?.id) { group in
+            ForEach(groups, id: \.page?.id) { group in
                 NavigationLink {
-                    ProjectView(pageID: group.page?.id)
+                    ProjectView(pageID: group.page?.id, filter: $filter)
                 } label: {
                     let first = group.works.first
                     Thumbnail(image: first.flatMap { works.thumbnail(for: $0) },
@@ -132,10 +136,11 @@ struct ProjectView: View {
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var atlas: AtlasStore
     let pageID: String?
+    @Binding var filter: PieceFilter
     private let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
 
     var body: some View {
-        let list = works.projects(atlas: atlas).first { $0.page?.id == pageID }?.works ?? []
+        let list = works.projects(atlas: atlas, filter).first { $0.page?.id == pageID }?.works ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let page = atlas.page(pageID) {
@@ -143,12 +148,14 @@ struct ProjectView: View {
                         Label("Open the idea in the atlas", systemImage: "sparkles").font(.footnote)
                     }
                 }
+                FilterPicker(filter: $filter)
+                if list.isEmpty { NothingFiltered(filter: filter) }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                     ForEach(list) { w in
-                        NavigationLink { WorkView(workID: w.id) } label: {
-                            let n = works.blocks(in: w.id).count
+                        NavigationLink { WorkView(workID: w.id, filter: filter) } label: {
+                            let n = works.blocks(in: w.id, filter).count
                             Thumbnail(image: works.thumbnail(for: w), title: w.title,
-                                      subtitle: "\(n) \(n == 1 ? "part" : "parts") · \(ProjectsGrid.when(works.lastActivity(w)))", symbol: w.symbol)
+                                      subtitle: "\(filter.count(n)) · \(ProjectsGrid.when(works.lastActivity(w)))", symbol: w.symbol)
                                 .task(id: w.updatedAt) { await works.drawThumbnail(w) }
                         }
                         .buttonStyle(.plain)
@@ -182,7 +189,8 @@ struct BlockCard: View {
                     .foregroundStyle(.secondary)
                 }
             }
-            if !block.title.isEmpty { Text(block.title).font(.headline) }
+            // A quote card says it all in its picture.
+            if !block.title.isEmpty, !isCard { Text(block.title).font(.headline) }
             if block.clip != nil {
                 VoiceClipView(block: block)
             } else if let video = block.video {
@@ -190,13 +198,13 @@ struct BlockCard: View {
             } else if works.hasPicture(block) {
                 picture
             }
-            if !block.body.isEmpty {
+            if !block.body.isEmpty, !isCard {
                 Text(block.body)
                     .font(works.work(block.workID)?.kind == "script" ? .system(.callout, design: .monospaced) : .body)
                     .lineLimit(inFeed ? 10 : nil)
                     .textSelection(.enabled)
             }
-            if !block.caption.isEmpty {
+            if !block.caption.isEmpty, !isCard {
                 Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
             }
             ReactionBar(block: block)
@@ -207,6 +215,8 @@ struct BlockCard: View {
 }
 
 extension BlockCard {
+    private var isCard: Bool { works.isCard(block) }
+
     /// The block's picture, or a grey frame while it is drawn (or when a video has no picture).
     fileprivate var picture: some View {
         Group {
@@ -219,7 +229,7 @@ extension BlockCard {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .accessibilityLabel(block.caption.isEmpty ? block.title : block.caption)
+        .accessibilityLabel(isCard ? block.body : block.caption.isEmpty ? block.title : block.caption)
         .task(id: block.updatedAt) { await works.drawPicture(block) }
     }
 }
@@ -256,9 +266,13 @@ struct ReactionBar: View {
         .font(.body)
         .sheet(isPresented: $writingNote) { NoteSheet(block: block) }
         .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"?", isPresented: $confirmPublish, titleVisibility: .visible) {
-            Button("Publish") { works.approve(block) }
+            Button("Publish") {
+                if block.clip == nil { works.approve(block) } else { voiceClips.publish(block) }
+            }
         } message: {
-            Text("It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
+            Text(block.clip != nil
+                ? "This clip, with your voice, is uploaded now. It goes to the commons on slowclaw.social, where anyone can play it, on the next run of your works agent. The rest of the recording stays on this iPhone."
+                : "It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
         }
         .confirmationDialog("Take this out of the commons?", isPresented: $confirmWithdraw, titleVisibility: .visible) {
             Button("Take it out", role: .destructive) {
@@ -269,6 +283,10 @@ struct ReactionBar: View {
         } message: {
             Text("Its page goes away within a few hours. Copies elsewhere, such as your own website, stay.")
         }
+        .alert("Could not publish", isPresented: Binding(
+            get: { voiceClips.publishProblem?.block == block.id }, set: { if !$0 { voiceClips.publishProblem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(voiceClips.publishProblem?.message ?? "") }
         .alert("Could not take it out", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(problem ?? "") }
@@ -301,18 +319,23 @@ struct ReactionBar: View {
                     Link(destination: url) { Label("Published", systemImage: "checkmark.circle") }
                 } else if block.doneAt != nil {
                     Label("Published", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-                } else if works.approved(block.id) {
+                } else if voiceClips.publishing.contains(block.id) {
+                    ProgressView()
+                } else if works.approved(block.id), voiceClips.isUploaded(block) {
                     Label("Publishing soon", systemImage: "clock").foregroundStyle(.secondary).font(.callout)
                 } else {
                     Button { confirmPublish = true } label: { Label("Publish", systemImage: "globe") }
                         .buttonStyle(.borderedProminent)
+                        .disabled(block.clip != nil && voiceClips.files(for: block) == nil)
                 }
             }
         }
     }
 
     @ViewBuilder private var share: some View {
-        let text = [block.title, block.body].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        // A post goes out as it is written; its title is only a label here.
+        let isPost = works.work(block.workID)?.kind == "post"
+        let text = isPost && !block.body.isEmpty ? block.body : [block.title, block.body].filter { !$0.isEmpty }.joined(separator: "\n\n")
         if let files = voiceClips.files(for: block) {
             Menu {
                 ShareLink(item: files.video, subject: Text(block.title)) { Label("Video", systemImage: "play.rectangle") }
@@ -326,7 +349,8 @@ struct ReactionBar: View {
             }
         } else if let img = works.image(for: block) {
             let picture = Image(uiImage: img)
-            ShareLink(item: picture, subject: Text(block.title), message: Text(block.caption.isEmpty ? block.title : block.caption),
+            let words = isPost ? text : block.caption.isEmpty ? block.title : block.caption
+            ShareLink(item: picture, subject: Text(block.title), message: works.isCard(block) ? nil : Text(words),
                       preview: SharePreview(block.title.isEmpty ? "Picture" : block.title, image: picture)) {
                 Image(systemName: "square.and.arrow.up")
             }
@@ -394,6 +418,7 @@ struct WorkView: View {
     @EnvironmentObject private var store: Store
     let workID: String
     var focus: String?
+    @State var filter = PieceFilter.all
     @State private var versionsOf: Block?
 
     var body: some View {
@@ -414,7 +439,11 @@ struct WorkView: View {
                             }
                         }
                     }
-                    ForEach(works.blocks(in: workID)) { b in
+                    let all = works.blocks(in: workID)
+                    let shown = all.filter(filter.shows)
+                    if filter != .all || (all.contains(where: \.isPublished) && !all.allSatisfy(\.isPublished)) { FilterPicker(filter: $filter) }
+                    if shown.isEmpty, !all.isEmpty { NothingFiltered(filter: filter) }
+                    ForEach(shown) { b in
                         VStack(alignment: .leading, spacing: 6) {
                             BlockCard(block: b)
                             HStack(spacing: 14) {

@@ -390,6 +390,28 @@ final class WorksTests: XCTestCase {
         XCTAssertNil(WorksStore.block(from: row)?.svg)
     }
 
+    func testDraftsAndPublishedPieces() {
+        var row: [String: Any] = ["id": "b1", "work_id": "w1", "action": "publish",
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        let draft = WorksStore.block(from: row)!
+        row["commons_id"] = "four-chairs-0a1b2c"
+        let inCommons = WorksStore.block(from: row)!
+        row["commons_id"] = nil
+        row["done_at"] = "2026-12-20T10:00:00Z"
+        let onWebsite = WorksStore.block(from: row)!
+        let all = [draft, inCommons, onWebsite]
+        XCTAssertEqual(all.filter(PieceFilter.all.shows).count, 3)
+        XCTAssertEqual(all.filter(PieceFilter.drafts.shows), [draft])
+        XCTAssertEqual(all.filter(PieceFilter.published.shows), [inCommons, onWebsite])
+        XCTAssertEqual(PieceFilter.drafts.count(1), "1 draft")
+        XCTAssertEqual(PieceFilter.published.count(2), "2 published")
+    }
+
+    func testPublicPageHasASafeAddress() {
+        XCTAssertEqual(Commons.authorPage("user-a")?.absoluteString, "https://slowclaw.social/commons/by/user-a/")
+        for bad in [nil, "", "../user-a", "user-a/x", "User A"] { XCTAssertNil(Commons.authorPage(bad)) }
+    }
+
     func testWorkCoverAndAgentRun() {
         let ok = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="4" height="3"/></svg>"#
         var row: [String: Any] = ["id": "w1", "title": "Script", "kind": "script", "cover": ok,
@@ -478,6 +500,24 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertNil(WorksStore.block(from: row)?.clip)
         XCTAssertEqual(VoiceClipStore.fileName("What is a day/for? "), "What is a dayfor")
         XCTAssertEqual(VoiceClipStore.fileName("?!"), "Voice clip")
+    }
+
+    @MainActor
+    func testAClipCountsAsPublishedOnlyOnceUploaded() {
+        var row: [String: Any] = ["id": "b1", "work_id": "voice-clips", "stage": "video", "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        XCTAssertEqual(WorksStore.block(from: row).map(VoiceClipStore.shared.isUploaded), true)
+        row["clip"] = ["journal_id": "j1", "quotes": ["One two three"], "mood": "warm"]
+        XCTAssertEqual(WorksStore.block(from: row).map(VoiceClipStore.shared.isUploaded), false)
+        row["video"] = "00000000-0000-4000-8000-000000000001/b1-0a1b2c.mp4"
+        XCTAssertEqual(WorksStore.block(from: row).map(VoiceClipStore.shared.isUploaded), true)
+    }
+
+    func testTheLongestClipCanStillBeUploaded() {
+        for length in [5.0, 30, 60, 102.5] {
+            // Pictures may run a fifth over their target; sound is 160 kbit/s.
+            let bytes = (Double(ClipRenderer.bitRate(length: length)) * 1.2 + 160_000) * length / 8
+            XCTAssertLessThan(bytes, 50_000_000)
+        }
     }
 
     func testMusicLoopsWithoutAStepAndIsBundled() throws {

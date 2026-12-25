@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a49"/><stop offset=".62" stop-color="#5b5f86"/><stop offset="1" stop-color="#e3a477"/></linearGradient></defs>
+<rect width="1080" height="1350" fill="url(#sky)"/>
+<circle cx="800" cy="985" r="70" fill="#fbe3b8"/>
+<path d="M0 1080 Q270 960 540 1050 T1080 1010 V1350 H0Z" fill="#2b2f4e"/>
+<path d="M0 1190 Q300 1090 640 1170 T1080 1140 V1350 H0Z" fill="#171b33"/>
+<g font-family="Georgia, 'Times New Roman', serif" fill="#fff8ec" font-size="94">
+<text x="100" y="250">You don’t need</text>
+<text x="100" y="370">a finished thought</text>
+<text x="100" y="490">to start talking.</text>
+<text x="100" y="630" font-style="italic" fill="#f4c89a">You need a start.</text>
+</g>
+<text x="100" y="1275" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#fff8ec" opacity=".75">Name · SlowClaw</text>
+</svg>

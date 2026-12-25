@@ -46,6 +46,32 @@ final class VoiceClipStore: ObservableObject {
         return nil
     }
 
+    // MARK: - Publishing
+
+    /// Blocks whose clip is on its way up.
+    @Published private(set) var publishing: Set<String> = []
+    @Published var publishProblem: (block: String, message: String)?
+    /// Clips sent since the app was opened, for the moment before the next sync brings `video`.
+    private var uploaded: Set<String> = []
+
+    /// False for a clip that was changed, or approved elsewhere, and still has to be uploaded.
+    func isUploaded(_ b: Block) -> Bool {
+        b.clip == nil || b.video != nil || Self.key(for: b).map(uploaded.contains) == true
+    }
+
+    /// The only way a clip leaves this phone besides the share sheet: the owner tapped Publish.
+    func publish(_ b: Block) {
+        guard let key = Self.key(for: b), let files = files(for: b), !publishing.contains(b.id) else { return }
+        publishing.insert(b.id)
+        Task {
+            defer { publishing.remove(b.id) }
+            do {
+                try await WorksStore.shared.publishClip(b, file: files.video)
+                uploaded.insert(key)
+            } catch { publishProblem = (b.id, error.localizedDescription) }
+        }
+    }
+
     /// Makes the newest clips ahead of time, so that they are ready when the Feed is opened.
     func prepareNewest() {
         for b in WorksStore.shared.feed.filter({ $0.clip != nil }).prefix(3) { prepare(b) }

@@ -99,14 +99,18 @@ try {
   check('feed shows the latest block first', /first evening/.test(await page.locator('.feed .block.card h2').first().innerText()));
   check('a block shows its whole text, plain', /Four chairs.*Nobody wants to read first/s.test(await page.locator('.feed .block-text').first().innerText())
     && (await page.locator('.feed mark').count()) === 0);
-  check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 1
-    && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 1);
+  check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 2
+    && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 2);
+  check('a quote card is only its picture, described by its words', (await page.locator('#b-block_4 h2, #b-block_4 .block-text').count()) === 0
+    && (await page.locator('#b-block_4 img').getAttribute('alt')) === 'Bring the page you would save from a fire.');
   check('an unsafe published link is not shown', (await page.locator('.reactions a[href^="javascript"]').count()) === 0);
-  check('a published block links to its page in the commons', (await page.locator('.reactions a[href*="/commons/"]').count()) === 1
+  check('a published block links to its page in the commons', (await page.locator('.reactions a[href*="/commons/"]').count()) === 2
     && (await page.locator('.reactions a[href="https://slowclaw.social/commons/four-chairs-0a1b2c/"]').count()) === 1);
   check('phone view: says where to watch a video, and drops an unsafe one', (await page.locator('.feed :text("This scene has a video")').count()) === 1
     && (await page.locator('.feed video, .feed .clip').count()) === 0);
   check('a voice clip says where to hear it', (await page.locator('.feed :text("A clip in your own voice")').count()) === 1);
+  check('a voice clip is published from the phone only', (await page.locator('#b-block_3').count()) === 1
+    && (await page.locator('#b-block_3 .reactions button.primary').count()) === 0);
   await page.click('.feed .block.card >> nth=0 >> button.link.small.muted');
   await page.waitForSelector('.feed.work details');
   check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');
@@ -122,11 +126,24 @@ try {
   check('a project shows when it last changed', /1 work · today/.test(await page.locator('.thumbs .thumb >> nth=0').innerText()));
   check('a project thumbnail shows its cover', (await page.locator('.thumbs .thumb >> nth=0 >> img[src^="data:image/svg+xml"]').count()) === 1);
   check('an unsafe cover is not shown', (await page.locator('.thumbs .thumb >> nth=1 >> img').count()) === 0);
+  await page.click('.filters button:has-text("Drafts")');
+  check('drafts: projects with something unpublished', (await page.locator('.thumbs .thumb').count()) === 2);
+  await page.click('.filters button:has-text("Published")');
+  await page.click('.thumbs .thumb >> nth=1');
+  await page.waitForSelector('.thumbs .thumb-title:has-text("Quote cards")');
+  check('published: a project shows only its published works, and how many', (await page.locator('.thumbs .thumb').count()) === 1
+    && /1 published/.test(await page.locator('.thumbs .thumb').innerText()));
+  await page.click('button:has-text("← Projects")');
   await page.click('.thumbs .thumb >> nth=0');
   await page.waitForSelector('.thumbs .thumb-title:has-text("short film")');
   await page.click('.thumbs .thumb >> nth=0');
   await page.waitForSelector('.feed.work');
   check('a work opens from its project', /short film/.test(await page.locator('.feed.work h1').innerText()));
+  check('a work opened under Published shows only those parts', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening');
+  await page.click('.filters button:has-text("All")');
+  check('and all of them again', (await page.locator('.feed.work .block').count()) === 2);
+  await nav('Projects');
+  check('local view: no link to a public page', (await page.locator('a:has-text("My public page")').count()) === 0);
 
   await nav('Idea atlas');
   await page.waitForSelector('.ideas li.child');
@@ -158,6 +175,8 @@ try {
     const { pathname } = new URL(r.request().url());
     const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+    if (pathname === '/rest/v1/rpc/commons_my_page') return r.fulfill({ json: 'user-a', headers });
+    if (pathname === '/rest/v1/rpc/commons_withdraw') return r.fulfill({ json: true, headers });
     if (pathname.startsWith('/rest/v1/') && r.request().method() === 'POST') return r.fulfill({ json: r.request().postDataJSON(), headers });
     if (pathname.startsWith('/rest/v1/')) return r.fulfill({ json: sample[pathname.slice(9)] || [], headers });
     if (pathname === '/storage/v1/object/sign/slowclaw-works/' + clip) { if (r.request().method() === 'POST') signs++; return r.fulfill({ json: { signedURL: '/object/sign/slowclaw-works/' + clip + '?token=t' }, headers }); }
@@ -173,6 +192,14 @@ try {
   await cloud.locator('.feed .block.card >> nth=0 >> button[title=Good]').click();
   await cloud.waitForSelector('.feed button.on[title=Good]');
   check('website: a reaction keeps the player', (await cloud.locator('.feed video').count()) === 1 && signs === 1);
+
+  cloud.once('dialog', d => d.accept());
+  await cloud.click('#b-block_4 button:has-text("Take out")');
+  await cloud.waitForSelector('#b-block_4 button.primary:has-text("Publish")');
+  check('website: a card taken out of the commons is a draft again', true);
+
+  await cloud.goto(`http://localhost:${port}/#/projects`);
+  check('website: Projects links to the public page', (await cloud.locator('a:has-text("My public page")').getAttribute('href')) === '/commons/by/user-a/');
 
   await cloud.goto(`http://localhost:${port}/#/discover`);
   await cloud.waitForSelector('.find');

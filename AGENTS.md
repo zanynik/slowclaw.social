@@ -13,7 +13,7 @@ Read `README.md` first.
 3. **On-device AI only.** Use Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based
    fallback. Do not add server-side model calls or API keys.
 4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too. Voice clips are cut and
-   rendered on the phone, and leave it only through the owner's share sheet.
+   rendered on the phone, and one leaves it only when the owner shares it or taps Publish on it.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr. Only a piece whose owner
