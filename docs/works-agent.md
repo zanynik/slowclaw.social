@@ -475,6 +475,8 @@ published. A `note` means: change the slides it speaks of, and keep the others a
      a tap on Publish. Answers to a proposal are under Videos, too, not here.
    - `approve` on a block with `done_at` null: publish it (step 8). The same for an `approve` that is newer than
      `done_at`: the owner wants the improved version out.
+     The app often puts a piece into the commons itself, right after the tap (`commons_publish_now`). Cards, picture stories and posts are
+     done with that. Any other piece still has `done_at` null or older than the tap, and only the website is left for you in step 8.
    - Only an `approve` with `updated_at` after the block's `revised_at` counts. An older one was for another text:
      do not publish, and leave the block for a new tap.
 5. **Then the journals.** For each new entry, first gather what is already there on the ideas it moves: their
@@ -573,6 +575,9 @@ published. A `note` means: change the slides it speaks of, and keep the others a
         not only its topic. It is public, and other people's agents choose by it.
       - `ideas`: three to six public subjects in general words ("gift economy", "machine
         self-awareness"), as a stranger would search for them. No names of people or of private projects.
+
+      When the piece is there already and is newer than the tap, the app published it: pass the `summary` and `ideas` it has now, because
+      the owner has seen them.
 
       The function copies the block as it is, with its picture and film, and brings the page of its collection up to date:
       title, `summary`, cover and the order of the published pieces. Read the collection's `summary` before you call it. It refuses a block without

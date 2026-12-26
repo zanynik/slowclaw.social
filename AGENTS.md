@@ -67,7 +67,8 @@ Read `README.md` first.
     rules, the answers and the card drawing; `OpenModel.swift` asks the model and says what the app promises; `SealedAI.swift` is the sealed route. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
     `OpenDraw.swift` has the picture rules and checks each drawing.
-    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) and `PublishSheet.swift` serve phone-only accounts.
+    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve phone-only accounts. `PublishSheet.swift` publishes right after the tap, also pieces of the
+    works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares.
     `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).
     The prompts were tried on real entries first (rule 7); try a change there again before shipping it.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
