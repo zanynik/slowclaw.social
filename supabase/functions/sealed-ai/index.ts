@@ -4,7 +4,7 @@
 // Never log a request, a response or a header here. Protocol: https://docs.tinfoil.sh/guides/proxy-server
 import {admin,optional,Problem,user} from '../_shared/http.ts';
 
-/** The first is for words and searches, the second for pictures. */
+/** The app names one in a header. Versions up to 0.19 name none and use the first. */
 const MODELS=['glm-5-3','deepseek-v4-1-flash'];
 const MAX_BODY=600_000,MAX_OUTPUT=20_000;
 /** The second is the one that searches the web, which has a limit of its own. */

@@ -7,10 +7,9 @@ import Tinfoil
 @MainActor
 final class SealedAI {
     static let shared = SealedAI()
-    static let model = "glm-5-3"
-    /// For pictures. The relay allows these two.
-    static let drawingModel = "deepseek-v4-1-flash"
-    static let modelName = "GLM-5.3"
+    /// Words, searches and pictures. The relay also allows "glm-5-3", which wrote the pieces until 0.19.
+    static let model = "deepseek-v4-1-flash"
+    static let modelName = "DeepSeek V4.1 Flash"
 
     struct Problem: LocalizedError {
         let message: String

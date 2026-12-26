@@ -74,8 +74,8 @@ and shows the new text to check before it replaces just that recording's part of
 ### Claude or open model (a trial)
 
 Turn on **Settings → Make pieces with an open model, too** and the Feed shows two makers side by side, on their own
-backgrounds: orange for Claude (the works agent, every hour) and teal for an open model, GLM-5.3. The open one starts from
-your iPhone after you journal or open the app, reads the same entries, and makes passages, posts, quote cards and voice clips. Another open model, DeepSeek V4.1 Flash, then draws a picture for each.
+backgrounds: orange for Claude (the works agent, every hour) and teal for an open model, DeepSeek V4.1 Flash. The open one starts from
+your iPhone after you journal or open the app, reads the same entries, and makes passages, posts, quote cards and voice clips. It then draws a picture for each.
 
 - The iPhone checks the proof of the sealed machine the model runs in (at [Tinfoil](https://tinfoil.sh)), then locks the
   entry, its ideas and a few earlier entries to that machine's key. If the check fails, nothing is sent.

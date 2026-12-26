@@ -120,7 +120,7 @@ final class OpenWriter: ObservableObject {
         while enabled, !Task.isCancelled, next() == nil, let b = nextPicture(), let kind = OpenKind(workID: b.workID), let rules = OpenDraw.rules(kind) {
             status = "Drawing a picture…"
             do {
-                let reply = try await SealedAI.shared.ask(rules: rules, material: "<piece>\n\(b.title)\n\n\(b.body)\n</piece>", effort: "low", model: SealedAI.drawingModel)
+                let reply = try await SealedAI.shared.ask(rules: rules, material: "<piece>\n\(b.title)\n\n\(b.body)\n</piece>", effort: "low")
                 if let drawing = OpenDraw.svg(reply, kind: kind), let svg = kind == .card ? OpenCard.svg(b.body, on: drawing) : drawing, SVGCheck.isSafe(svg) {
                     WorksStore.shared.setPicture(svg, on: b)
                     pictures[Self.pictureKey(b)] = 9
