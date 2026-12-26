@@ -709,7 +709,7 @@ final class OpenModelTests: XCTestCase {
     }
 
     func testOnlyPlainDrawingsAreUsed() throws {
-        let shapes = #"<rect width="1080" height="1350" fill="#123"/><circle cx="9" cy="9" r="4"/><path d="M0 0H9V9Z"/>"#
+        let shapes = ##"<rect width="1080" height="1350" fill="#123"/><circle cx="9" cy="9" r="4"/><path d="M0 0H9V9Z"/>"##
         func svg(_ inside: String, _ box: String = "0 0 1080 1350") -> String { "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"\(box)\">\(inside)</svg>" }
         let good = try XCTUnwrap(OpenDraw.svg("Here it is:\n```svg\n" + svg(shapes) + "\n```", kind: .card))
         XCTAssertNil(OpenDraw.svg(svg(shapes), kind: .piece))
