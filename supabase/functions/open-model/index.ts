@@ -8,8 +8,10 @@ const API='https://openrouter.ai/api/v1',MODEL='deepseek/deepseek-v4.1-flash';
 const MAX_OUTPUT=20_000,EFFORTS=['low','medium','high'];
 /** Dollars per million tokens. Hosts that ask more are left out, which also caps what a request can cost. */
 const MAX_PRICE={prompt:0.3,completion:1.2};
-/** Only hosts that keep nothing and do not train on it. Without one, the request fails: never loosen this. */
-const provider={zdr:true,data_collection:'deny',max_price:MAX_PRICE};
+/** Only hosts that keep nothing and do not train on it, and of those only established companies, the cheapest first.
+ *  Without one, the request fails: never loosen this. The privacy page names them. */
+const HOSTS=['deepinfra','coreweave','digitalocean','fireworks','together','baseten','modal'];
+const provider={zdr:true,data_collection:'deny',only:HOSTS,sort:'price',max_price:MAX_PRICE};
 
 type Item=Record<string,any>;
 const list=(v:unknown):Item[]=>Array.isArray(v)?v.filter(x=>x&&typeof x==='object'):[];
