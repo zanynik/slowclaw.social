@@ -299,12 +299,14 @@ final class OpenWriter: ObservableObject {
 /// In Settings: the switch, what leaves the phone, and the score so far.
 struct OpenModelSection: View {
     @ObservedObject private var writer = OpenWriter.shared
+    @AppStorage(OpenModel.privateKey) private var privateAI = false
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var cloud: CloudSync
 
     var body: some View {
         Section {
             Toggle("Make pieces with an open model, too", isOn: $writer.enabled).disabled(!cloud.signedIn && !writer.enabled)
+            Toggle("Private AI", isOn: $privateAI)
             if writer.since != nil {
                 row("Claude", writer.tally(open: false, in: works), PieceSource.claude)
                 row(OpenModel.name, writer.tally(open: true, in: works), PieceSource.open)
@@ -313,7 +315,7 @@ struct OpenModelSection: View {
         } header: {
             Text("Claude or open model")
         } footer: {
-            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone sends the entry, its ideas and a few earlier entries \(OpenModel.handling) The pieces stay on this iPhone. It works while SlowClaw is open, not every hour.")
+            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone sends the entry, its ideas and a few earlier entries \(OpenModel.handling(privateAI ? .sealed : .hosted)) The pieces stay on this iPhone. It works while SlowClaw is open, not every hour.")
         }
     }
 

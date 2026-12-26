@@ -82,8 +82,8 @@ your iPhone after you journal or open the app, reads the same entries, and makes
   while they work on it. The function stores and logs none of it, and every request asks for hosts with zero data retention that do not train on it.
   What is kept: the account, the day, and the number, size and cost of requests.
 - There is a second route that nobody can read along: a sealed machine at [Tinfoil](https://tinfoil.sh), which the iPhone checks
-  before it locks the text to its key (`SealedAI`, `supabase/functions/sealed-ai`). It costs several times more. `OpenModel.route` picks the route
-  for everybody, and with it what the app says; change `web/privacy/index.html` in the same release.
+  before it locks the text to its key (`SealedAI`, `supabase/functions/sealed-ai`). It costs several times more. The **Private AI** switch in
+  Settings, off by default, picks it, and what the app says follows the switch. The limits per person count both routes.
 - What it makes, and your thumbs and notes on it, stay on the iPhone. It can be shared, but not published yet.
 - Settings counts pieces and thumbs for both.
 

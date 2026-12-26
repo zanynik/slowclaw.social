@@ -23,6 +23,7 @@ struct SettingsView: View {
     @State private var deleteWord = ""
     @State private var deleteMessage: String?
     @ObservedObject private var writer = OpenWriter.shared
+    @AppStorage(OpenModel.privateKey) private var privateAI = false
 
     static let privacy = URL(string: "https://slowclaw.social/privacy/")!
 
@@ -88,10 +89,11 @@ struct SettingsView: View {
             } else {
                 Button { joining = true } label: { Label("Turn on my Feed", systemImage: "sparkles.rectangle.stack") }
             }
+            Toggle("Private AI", isOn: $privateAI)
         } header: {
             Text("Your Feed")
         } footer: {
-            Text("Your journals, ideas and Feed stay on this iPhone. To make a piece, the iPhone sends the entry and what belongs to it \(OpenModel.handling) Delete the app and they are gone, unless this iPhone has an iCloud backup.")
+            Text("Your journals, ideas and Feed stay on this iPhone. To make a piece, the iPhone sends the entry and what belongs to it \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and they are gone, unless this iPhone has an iCloud backup.")
         }
     }
 

@@ -753,6 +753,15 @@ final class OpenModelTests: XCTestCase {
         }
     }
 
+    func testPrivateAIPicksTheSealedRoute() {
+        let d = UserDefaults.standard, before = d.object(forKey: OpenModel.privateKey)
+        defer { d.set(before, forKey: OpenModel.privateKey) }
+        d.removeObject(forKey: OpenModel.privateKey)
+        XCTAssertEqual(OpenModel.route, .hosted)
+        d.set(true, forKey: OpenModel.privateKey)
+        XCTAssertEqual(OpenModel.route, .sealed)
+    }
+
     func testHostedAnswers() throws {
         let found = try OpenModel.answer(Data(#"{"text":"ok","queries":["public benches"],"sources":[{"url":"https://example.com/a"}]}"#.utf8), status: 200)
         XCTAssertEqual(found, .init(text: "ok", queries: ["public benches"], sources: [.init(url: "https://example.com/a", published: nil)]))

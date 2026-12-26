@@ -1,26 +1,29 @@
 import Foundation
 
-/// The one way to an open model. There are two routes, and `route` picks one for everybody:
-/// - hosted: an ordinary host through OpenRouter (supabase/functions/open-model). Cheap. Our server, OpenRouter and the
+/// The one way to an open model. There are two routes, and the Private AI switch in Settings picks one:
+/// - hosted, unless the switch is on: an ordinary host through OpenRouter (supabase/functions/open-model). Cheap. Our server, OpenRouter and the
 ///   host can read the text while they work on it, and only hosts that promise to keep nothing are used.
 /// - sealed: a sealed machine at Tinfoil (`SealedAI`). Nobody but that machine can read it. Costs several times more.
 /// What the app says about it is here too, so that the words always fit the route. Change web/privacy/index.html with it.
 @MainActor
 enum OpenModel {
     enum Route { case hosted, sealed }
-    nonisolated static let route: Route = .hosted
+    /// The Private AI switch. Off until the person turns it on. While it is on nothing may take the hosted route, also not
+    /// when the sealed machine fails: then the work waits.
+    nonisolated static let privateKey = "slowclaw.open.private"
+    nonisolated static var route: Route { UserDefaults.standard.bool(forKey: privateKey) ? .sealed : .hosted }
     nonisolated static let name = "DeepSeek V4.1 Flash"
 
     /// Before someone turns the Feed on.
-    nonisolated static var welcome: String {
+    nonisolated static func welcome(_ route: Route) -> String {
         switch route {
-        case .hosted: return "To make these, your iPhone sends an entry, with the ideas and earlier entries that belong to it, over our server to an open AI model at an outside company. Text can be read there while the model works on it. We keep none of it, and we only use companies that promise to keep nothing and not to train on it."
+        case .hosted: return "To make these, your iPhone sends an entry, with the ideas and earlier entries that belong to it, over our server to an open AI model at an outside company. Text can be read there while the model works on it. We keep none of it, and we only use companies that promise to keep nothing and not to train on it. If you want nobody to be able to read it, turn on Private AI in Settings first."
         case .sealed: return "To make these, your iPhone locks an entry with the ideas and earlier entries that belong to it, and sends them to an open AI model in a sealed machine. The iPhone checks that machine first. Neither SlowClaw nor the company that runs the machine can read them, and they are not kept."
         }
     }
 
     /// In Settings, after what is sent.
-    nonisolated static var handling: String {
+    nonisolated static func handling(_ route: Route) -> String {
         switch route {
         case .hosted: return "over SlowClaw's server to \(name), through OpenRouter. Our server stores none of the text, only your account, the time, the size and the cost. The text can be read while the model works on it. Only hosts that promise to keep nothing and not to train on it are used."
         case .sealed: return "to \(name) in a sealed machine at Tinfoil, which the iPhone checks first. SlowClaw's server passes it on and cannot read it; it sees your account, the time, the size and the cost."

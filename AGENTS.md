@@ -20,10 +20,10 @@ Read `README.md` first.
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr. Only a piece whose owner
    tapped Publish becomes public, in the commons; the journal behind it never does.
-   The one exception is the open model (rule 3), after the user switched it on and was told what is sent. `OpenModel.route` picks how:
+   The one exception is the open model (rule 3), after the user switched it on and was told what is sent. The Private AI switch (`OpenModel.route`, off by default) picks how:
    *hosted* goes through `open-model` and OpenRouter, only to hosts with zero data retention that do not train on it (`provider` in the
    function: never loosen it), and nothing is stored or logged on the way; *sealed* locks the text to a checked machine at Tinfoil, and nobody can read it. Never
-   claim the second while using the first: the words in `OpenModel` and `web/privacy/index.html` change with the route.
+   fall back from sealed to hosted, and never claim the second while using the first: the words in `OpenModel` follow the switch.
    A web search reaches a search company, so that request holds only general subjects, never an
    entry or an idea, and Discover lists every query. Keep `web/privacy/index.html` true.
    **Phone-only accounts** (`CloudSync.phoneOnly`, everyone with an invite code) never sync: check `syncs`, not `signedIn`, before
