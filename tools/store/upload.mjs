@@ -1,26 +1,14 @@
 // Puts the pictures of tools/store/pictures/ into the App Store listing, in the order of their names, in place of the ones
 // that are there. It only changes the version that is still being prepared, and never submits anything.
-// Run by `.github/workflows/store-pictures.yml`, which has the key: ASC_KEY, ASC_KEY_ID, ASC_ISSUER_ID, APP_BUNDLE_ID.
-import {createHash,sign} from 'node:crypto';
+// Run by `.github/workflows/store-pictures.yml`.
+import {createHash} from 'node:crypto';
 import {readFileSync,readdirSync} from 'node:fs';
+import {app,call,one} from './apple.mjs';
 
-const {ASC_KEY,ASC_KEY_ID,ASC_ISSUER_ID,APP_BUNDLE_ID}=process.env,LOCALE='en-US';
+const LOCALE='en-US';
 const SIZE='APP_IPHONE_67'; // Apple's name for the largest iPhones, 1320 × 2868 included.
 const folder=new URL('./pictures/',import.meta.url);
 
-const part=v=>Buffer.from(JSON.stringify(v)).toString('base64url'),now=Math.floor(Date.now()/1000);
-const head=part({alg:'ES256',kid:ASC_KEY_ID,typ:'JWT'})+'.'+part({iss:ASC_ISSUER_ID,iat:now,exp:now+900,aud:'appstoreconnect-v1'});
-const token=head+'.'+sign('sha256',Buffer.from(head),{key:ASC_KEY.replace(/\\n/g,'\n'),dsaEncoding:'ieee-p1363'}).toString('base64url');
-
-async function call(method,path,data){
- const r=await fetch('https://api.appstoreconnect.apple.com/v1/'+path,{method,headers:{Authorization:'Bearer '+token,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify({data}):undefined});
- const v=r.status===204?{}:await r.json().catch(()=>({}));
- if(!r.ok)throw new Error(`${method} ${path.split(/[/?]/)[0]} (HTTP ${r.status}): ${v.errors?.[0]?.detail||''}`);
- return v.data;
-}
-const one=(list,what)=>{if(!list?.length)throw new Error('Not found: '+what);return list[0];};
-
-const app=one(await call('GET','apps?filter[bundleId]='+APP_BUNDLE_ID),'the app');
 const version=one(await call('GET',`apps/${app.id}/appStoreVersions?filter[platform]=IOS&filter[appStoreState]=PREPARE_FOR_SUBMISSION`),'a version that is being prepared');
 const text=one((await call('GET',`appStoreVersions/${version.id}/appStoreVersionLocalizations`)).filter(x=>x.attributes.locale===LOCALE),LOCALE);
 const sets=await call('GET',`appStoreVersionLocalizations/${text.id}/appScreenshotSets`);
