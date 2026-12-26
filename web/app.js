@@ -391,6 +391,7 @@ function authView(mode = 'signin', message = '') {
           try { await auth('/auth/v1/recover?redirect_to=' + encodeURIComponent('https://slowclaw.social/'), { email: email.value }); show('Password reset email sent.'); } catch (err) { show(err.message); }
         } }, 'Forgot password')))),
       note,
+      h('p', { class: 'small muted' }, h('a', { href: 'support/' }, 'Help'), ' · ', h('a', { href: 'privacy/' }, 'Privacy'), ' · ', h('a', { href: 'terms/' }, 'Rules and terms')),
       commonsLatest());
 }
 

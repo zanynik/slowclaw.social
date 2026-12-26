@@ -62,7 +62,7 @@ async function handle(req:Request):Promise<Response>{
  const input=await body(req,600_000),search=path==='/search';
  const rules=string(input.rules,20_000),material=string(input.material,400_000),effort=string(input.effort,10);
  if(!EFFORTS.includes(effort))throw new Problem('INVALID_INPUT');
- if(!optional(await db.rpc('sealed_ai_take',{p_user:uid,p_search:search})))throw new Problem('LIMIT_REACHED',429);
+ if(!optional(await db.rpc('sealed_ai_take',{p_user:uid,p_search:search})))throw new Problem(optional(await db.rpc('sealed_ai_why',{p_user:uid})) as string||'LIMIT_REACHED',429);
  const r=await fetch(API+(search?'/responses':'/chat/completions'),{method:'POST',redirect:'error',signal:AbortSignal.timeout(140_000),
   headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
   body:JSON.stringify(search?lookup(rules,material,effort):question(rules,material,effort))});

@@ -87,19 +87,22 @@ your iPhone after you journal or open the app, reads the same entries, and makes
 - What it makes, and your thumbs and notes on it, stay on the iPhone. Publish sends out that one piece, from the phone.
 - Settings counts pieces and thumbs for both.
 
-### For friends: a Feed without the cloud
+### For everyone else: a Feed without the cloud
 
-Someone new gets three short screens and an invite code instead of a sign-up form. The app makes an account from the
+Someone new gets three short screens instead of a sign-up form. The app makes an account from the
 phone's own key, and **that account never syncs**: journals, ideas, the Feed and Discover stay on the iPhone.
 
 1. A new entry first updates the ideas (`IdeaPrompt`): links, sometimes a new idea, where the thinking stands, and one
    question to carry on from. Then pieces are written from the entry and only the ideas it touches (`OpenWriter`).
 2. Discover (`OpenDiscover`) reads the whole public list of the commons and matches it here. Up to three times a week it also searches
    the web. The request that searches holds only general subjects, never an entry or an idea, and every search is shown.
-3. Publish shows what becomes public, warns about private details, and sends only that piece (`commons_publish_mine`).
+3. Publish shows what becomes public, warns about private details, and sends only that piece. `commons-check` first reads the exact words and leaves a pass in
+   `commons_checks`; triggers on `commons_pieces` and `commons_authors` refuse words from a phone without a fresh pass.
 4. The works agent does not work for these accounts. Films, the website and the local view are not part of them.
 
-Invite codes are rows in `sealed_ai_invites`: `seats`, requests a day, searches a week and a sum per month for each person.
+The Feed is open to everyone, with the limits in the one row of `open_ai_settings`: a sum per person and per month for all together
+(at most a tenth of it a day), and new accounts per day and per address. When the sum is used up the Feed pauses and says so.
+Set `open_to_all` to false to close it to new people. Invite codes give someone their own limits, which the total does not stop. They are rows in `sealed_ai_invites`: `seats`, requests a day, searches a week and a sum per month for each person.
 **Settings → Delete my account** removes everything the server has (`account-delete`). What the app promises is on
 [slowclaw.social/privacy](https://slowclaw.social/privacy/); change that page when any of this changes.
 
@@ -117,7 +120,7 @@ The commons holds what people published from SlowClaw. **Published pieces travel
 
 Authors can take a piece out again; one that was only in the commons is then a draft again. Readers can report a piece or block its author; a piece that three
 accounts report is taken down until reviewed (`select commons_review('<piece id>', true)` puts it back,
-`false` keeps it down). An author needs a row in `commons_authors` (public name and address) before the first piece.
+`false` keeps it down; `select commons_ban('<author id>')` takes everything of an author down and stops new pieces). An author needs a row in `commons_authors` (public name and address) before the first piece.
 
 ### The idea atlas
 
@@ -158,10 +161,11 @@ the old database and recordings are left in place).
 | `tools/films/` | Draws the works agent's short clips in five styles, with an example of each. See `docs/clip-styles.md`. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
+| `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
 | `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261225100000_sealed_ai.sql` counts the use of the open model. |
-| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films), `commons-film` (plays films of published pieces), `open-model` (asks the open model through OpenRouter), `sealed-ai` (passes locked requests to a sealed machine) and `account-delete`. |
+| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films), `commons-film` (plays films of published pieces), `open-model` (asks the open model through OpenRouter), `commons-check` (reads words before they are published), `sealed-ai` (passes locked requests to a sealed machine) and `account-delete`. |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 
 ## Building

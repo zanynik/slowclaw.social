@@ -45,7 +45,7 @@ struct PublishSheet: View {
                 Section {
                     TextField(hasPage ? "Keep my name as it is" : "Your public name", text: $name).textContentType(.nickname).autocorrectionDisabled()
                 } footer: {
-                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, usually within an hour. Your journal stays on this iPhone. You can take the piece out again.")
+                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, usually within an hour. Before that, an AI model checks the words against the [rules](https://slowclaw.social/terms/), and by publishing you agree to them. Your journal stays on this iPhone. You can take the piece out again.")
                 }
                 if let problem {
                     Section {
@@ -85,7 +85,12 @@ struct PublishSheet: View {
         Task {
             do {
                 let cloud = CloudSync.shared
-                if !cleanName.isEmpty, !(hasPage && cleanName == UserDefaults.standard.string(forKey: PublishSheet.nameKey)) {
+                let title = block.title.isEmpty ? "Untitled" : block.title
+                let named = !cleanName.isEmpty && !(hasPage && cleanName == UserDefaults.standard.string(forKey: PublishSheet.nameKey))
+                // The same words as below: the server compares them.
+                try await cloud.check((named ? [[cleanName.split(whereSeparator: \.isWhitespace).joined(separator: " ")]] : [])
+                    + [[title, block.body, block.svg ?? "", about.summary] + about.subjects])
+                if named {
                     _ = try await cloud.value("commons_set_name", ["p_name": cleanName])
                     UserDefaults.standard.set(cleanName, forKey: PublishSheet.nameKey)
                 }
@@ -94,7 +99,7 @@ struct PublishSheet: View {
                     _ = try await cloud.uploadClip(block: block.id, file: files.video)
                 }
                 let answer = try await cloud.value("commons_publish_mine", [
-                    "p_block": block.id, "p_kind": kind.workKind, "p_title": block.title.isEmpty ? "Untitled" : block.title, "p_body": block.body,
+                    "p_block": block.id, "p_kind": kind.workKind, "p_title": title, "p_body": block.body,
                     "p_svg": block.svg.map { $0 as Any } ?? NSNull(), "p_summary": about.summary, "p_ideas": about.subjects,
                 ])
                 guard let piece = answer as? String else { throw CloudSync.CloudError(message: "It was not published. Try again later.") }
@@ -128,15 +133,29 @@ enum PublishPrompt {
                      care: (v["care"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// Why the check before publishing said no.
+    static func refused(_ reason: String) -> String {
+        let why = [
+            "hate": "it reads as contempt for a group of people", "harassment": "it goes after a real person, or uses a name that is not yours",
+            "sexual": "it is sexually explicit", "violence": "it praises violence or shows it to shock",
+            "self-harm": "it could encourage someone to hurt themselves", "illegal": "it helps with something illegal",
+            "private": "it holds private details about a real person", "spam": "it reads as advertising",
+        ][reason] ?? "it does not fit the rules of the commons"
+        return "This cannot be published, because \(why). It stays in your Feed. You can change it with a comment and try again."
+    }
+
     /// The database answers with a code.
     static func explain(_ code: String) -> String {
         switch code {
-        case "NOT_INVITED": return "Publishing needs an invite. Turn on your Feed in Settings first."
+        case "NOT_INVITED": return "Turn on your Feed in Settings first."
         case "NAME_MISSING": return "Type the name people should see."
         case "NAME_INVALID": return "Use a name of 2 to 60 letters."
         case "HELD": return "This piece was reported and is being looked at, so it cannot be published now."
         case "TOO_MANY": return "That is enough for one day. Try again tomorrow."
         case "NO_CLIP": return "The clip did not arrive. Try again."
+        case "NOT_CHECKED": return "The words changed since they were checked. Try again."
+        case "CHECK_FAILED": return "The words could not be checked just now, so nothing was published. Try again in a moment."
+        case "BANNED": return "This account can no longer publish, because its pieces broke the rules. Write to \(SettingsView.contact) if you think that is a mistake."
         case "INVALID": return "This piece cannot be published as it is."
         default: return code
         }

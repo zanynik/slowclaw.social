@@ -26,6 +26,8 @@ struct SettingsView: View {
     @AppStorage(OpenModel.privateKey) private var privateAI = false
 
     static let privacy = URL(string: "https://slowclaw.social/privacy/")!
+    static let terms = URL(string: "https://slowclaw.social/terms/")!
+    static let contact = "zanynik@gmail.com"
 
     var body: some View {
         NavigationStack {
@@ -49,6 +51,8 @@ struct SettingsView: View {
 
                 Section {
                     Link(destination: Self.privacy) { Label("Privacy", systemImage: "hand.raised") }
+                    Link(destination: Self.terms) { Label("Rules and terms", systemImage: "text.book.closed") }
+                    Link(destination: URL(string: "mailto:\(Self.contact)?subject=SlowClaw")!) { Label("Contact and help", systemImage: "envelope") }
                     if cloud.signedIn {
                         Button(role: .destructive) { deleteWord = ""; confirmDelete = true } label: { Label("Delete my account", systemImage: "person.crop.circle.badge.minus") }
                             .disabled(busy)
@@ -85,7 +89,7 @@ struct SettingsView: View {
             if cloud.phoneOnly {
                 Toggle("Make my Feed", isOn: $writer.enabled)
                 if let s = writer.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
-                Button("Enter an invite code") { joining = true }
+                Button("Set up again, or use an invite code") { joining = true }
             } else {
                 Button { joining = true } label: { Label("Turn on my Feed", systemImage: "sparkles.rectangle.stack") }
             }
@@ -140,10 +144,10 @@ struct SettingsView: View {
                 Button {
                     run { try await cloud.signInWithKey() }
                 } label: {
-                    Label("Turn on sync with this iPhone", systemImage: "key")
+                    Label("Sign in with this iPhone's key", systemImage: "key")
                 }
                 .disabled(busy)
-                DisclosureGroup("Use email and password instead", isExpanded: $useEmail) {
+                DisclosureGroup("Use email and password", isExpanded: $useEmail) {
                     TextField("Email", text: $email)
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
@@ -154,12 +158,6 @@ struct SettingsView: View {
                     HStack {
                         Button("Sign in") { run { try await cloud.signIn(email: email, password: password) } }
                         Spacer()
-                        Button("Create account") {
-                            run {
-                                let immediate = try await cloud.signUp(email: email, password: password)
-                                if !immediate { message = "Check your email to confirm, then sign in here." }
-                            }
-                        }
                     }
                     .buttonStyle(.borderless)
                     .disabled(busy || email.isEmpty || password.count < 6)
@@ -172,7 +170,7 @@ struct SettingsView: View {
                     .font(.footnote)
                     .disabled(busy || email.isEmpty)
                 }
-                DisclosureGroup("Use a backed-up key instead", isExpanded: $useBackupKey) {
+                DisclosureGroup("Use a backed-up key", isExpanded: $useBackupKey) {
                     TextField("nsec1…", text: $backupKey)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .font(.callout.monospaced())
@@ -192,7 +190,7 @@ struct SettingsView: View {
             Text("Cloud sync")
         } footer: {
             Text(cloud.session == nil
-                 ? "Syncs your journals and to-dos as text, so you can use slowclaw.social. Recordings stay on this iPhone. Already have an email account? Sign in with it to keep your data."
+                 ? "For people who already use slowclaw.social in a browser. It syncs your journals and to-dos as text; recordings stay on this iPhone. Your Feed does not need it."
                  : "Only text is synced. Recordings stay on this iPhone.")
         }
     }
