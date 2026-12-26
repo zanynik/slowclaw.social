@@ -161,6 +161,7 @@ the old database and recordings are left in place).
 | `tools/films/` | Draws the works agent's short clips in five styles, with an example of each. See `docs/clip-styles.md`. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
+| `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
 | `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261225100000_sealed_ai.sql` counts the use of the open model. |
