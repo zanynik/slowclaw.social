@@ -412,10 +412,10 @@ final class CloudSync: ObservableObject {
             try await pull("atlas_snippets") { rows in for r in rows { if let x = AtlasStore.snippet(from: r) { atlas.applyRemote(snippet: x) } } }
             let works = WorksStore.shared
             try await pull("works") { rows in for r in rows { if let w = WorksStore.work(from: r) { works.applyRemote(work: w) } } }
-            // Versions before 0.13 did not know voice clips or the commons: read the blocks once more to get them.
-            if !UserDefaults.standard.bool(forKey: "slowclaw.sync.blocks-with-commons") {
+            // Versions before 0.22 did not know when a piece belongs at the top of the Feed: read the blocks once more to get them.
+            if !UserDefaults.standard.bool(forKey: "slowclaw.sync.blocks-with-surfaced") {
                 UserDefaults.standard.removeObject(forKey: cursorKey("blocks"))
-                UserDefaults.standard.set(true, forKey: "slowclaw.sync.blocks-with-commons")
+                UserDefaults.standard.set(true, forKey: "slowclaw.sync.blocks-with-surfaced")
             }
             // Blocks can carry a picture, so fetch fewer per page.
             try await pull("blocks", pageSize: 40) { rows in for r in rows { if let b = WorksStore.block(from: r) { works.applyRemote(block: b) } } }

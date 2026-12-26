@@ -200,3 +200,60 @@ begin
   return slug;
 end;
 $$;
+
+-- When a piece last deserved a place at the top of the Feed: when it was made, when its film arrived, when its text
+-- was really rewritten, or when a comment was answered. A new picture, a typo or a tap on Publish does not count.
+-- The trigger keeps it; nobody writes it.
+alter table public.blocks add column surfaced_at timestamptz;
+
+-- How much two texts differ by their words: 0 is the same, 1 is nothing in common.
+create function public.text_change(a text, b text)
+returns numeric
+language sql
+immutable
+set search_path = ''
+as $$
+  with x as (select w, count(*) n from regexp_split_to_table(lower(coalesce(a, '')), '[[:space:][:punct:]]+') w where w <> '' group by w),
+       y as (select w, count(*) n from regexp_split_to_table(lower(coalesce(b, '')), '[[:space:][:punct:]]+') w where w <> '' group by w)
+  select 1 - coalesce(2.0 * (select sum(least(x.n, y.n)) from x join y using (w))
+    / nullif((select coalesce(sum(n), 0) from x) + (select coalesce(sum(n), 0) from y), 0), case when a is not distinct from b then 1 else 0 end);
+$$;
+
+create function public.blocks_surface()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.surfaced_at := new.created_at;
+  elsif (new.video is not null and new.video is distinct from old.video and new.clip is null)
+    or (new.clip is not null and new.clip is distinct from old.clip)
+    or (new.body is distinct from old.body and public.text_change(old.body, new.body) >= 0.15)
+    or ((new.body, new.title, new.caption, new.svg, new.image) is distinct from (old.body, old.title, old.caption, old.svg, old.image)
+      and exists (select 1 from public.block_reactions r where r.user_id = new.user_id and r.block_id = new.id
+                  and r.kind = 'note' and not r.deleted and r.created_at > old.updated_at))
+  then
+    new.surfaced_at := now();
+  else
+    new.surfaced_at := old.surfaced_at;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.text_change(text, text), public.blocks_surface() from public, anon, authenticated;
+
+-- The same for the blocks that are there. updated_at stays, so nothing jumps.
+update public.blocks b set surfaced_at = greatest(b.created_at,
+  (select max(v.at) from (
+     select at, body, lag(at) over (order by n) as before, lag(body) over (order by n) as was
+     from (select (e ->> 'at')::timestamptz as at, e ->> 'body' as body, n
+           from jsonb_array_elements(b.history || jsonb_build_array(jsonb_build_object('at', b.revised_at, 'body', b.body))) with ordinality as t(e, n)) x
+   ) v where v.before is not null and (public.text_change(v.was, v.body) >= 0.15 or exists (
+     select 1 from public.block_reactions r where r.user_id = b.user_id and r.block_id = b.id and r.kind = 'note' and not r.deleted
+       and r.created_at > v.before and r.created_at < v.at))),
+  case when b.clip is null then (select max(t.used_at) from public.works_video_tickets t where t.user_id = b.user_id and t.block_id = b.id) end);
+alter table public.blocks alter column surfaced_at set not null;
+create trigger blocks_surface before insert or update on public.blocks
+  for each row execute function public.blocks_surface();

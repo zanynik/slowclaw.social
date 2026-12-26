@@ -82,10 +82,17 @@ struct Block: Codable, Identifiable, Hashable {
     var clip: ClipSpec? = nil
     /// The block's piece in the commons, once it is published there.
     var commonsID: String? = nil
+    /// When the piece last deserved the top of the Feed: made, really rewritten, filmed, or changed after a comment.
+    /// Kept by the database (20261226060000_feed_cards.sql); pieces of the open model have none and change only by a rewrite.
+    var surfacedAt: Date? = nil
 
     /// Every version of the body, oldest first, ending with the current one.
     var versions: [BlockVersion] { history + [BlockVersion(at: revisedAt, body: body)] }
-    /// When anything about the block last changed, for the feed's order.
+    /// The Feed's order. A new picture or a typo does not bring a piece back.
+    var shownAt: Date { surfacedAt ?? max(createdAt, revisedAt) }
+    /// Back in the Feed with a new text, and not only with the film it was waiting for.
+    var isRenewed: Bool { shownAt.timeIntervalSince(createdAt) > 60 && (video == nil || clip != nil) }
+    /// When anything about the block last changed, for the order in Projects.
     var changedAt: Date { max(revisedAt, updatedAt) }
     var safeDoneURL: URL? {
         guard let s = doneURL, s.lowercased().hasPrefix("https://") else { return nil }
@@ -96,6 +103,23 @@ struct Block: Codable, Identifiable, Hashable {
     var isPublished: Bool { doneAt != nil || commonsURL != nil }
     /// An idea for a short clip that the agent makes only when asked (docs/works-agent.md, Videos).
     var isProposal: Bool { stage == .video && video == nil && clip == nil }
+
+    /// What it is, for the top line of its card.
+    func label(workKind: String?) -> String {
+        if isProposal { return "Clip idea" }
+        if clip != nil { return "Voice clip" }
+        if video != nil { return "Short film" }
+        switch workKind {
+        case "script": return "Scene"
+        case "book": return "Chapter"
+        case "essay": return "Essay"
+        case "email": return "Letter"
+        case "post": return "Short post"
+        case "card": return "Quote card"
+        case "game": return "Game"
+        default: return isOpen ? "Piece" : "Document"
+        }
+    }
 
     /// Where the block is on its way out. A tap on Publish counts for the text it was made on: when the
     /// agent improves the block after that, the public copy stays as it was until the next tap.
@@ -198,6 +222,8 @@ final class WorksStore: ObservableObject {
         didSet { UserDefaults.standard.set(authorID, forKey: "slowclaw.commons.author") }
     }
     var onLocalChange: (@MainActor () -> Void)?
+    /// The piece that a thumbs-down has just taken out of the Feed, while Undo is offered.
+    @Published var justPutAway: Block?
     private var saveTask: Task<Void, Never>?
     private var imageCache: [String: UIImage] = [:]
     @Published private var drawn: [String: UIImage] = [:]
@@ -251,9 +277,13 @@ final class WorksStore: ObservableObject {
         return works.first { $0.id == id && !$0.deleted }
     }
 
-    /// The feed: every block, most recently changed first. A proposal goes away with a thumbs-down.
-    var feed: [Block] {
-        blocks.filter { b in !b.deleted && work(b.workID) != nil && !(b.isProposal && thumb(for: b.id) == .down) }.sorted { $0.changedAt > $1.changedAt }
+    /// The feed: every block, the newest first. A thumbs-down takes a piece out.
+    var feed: [Block] { cards.filter { thumb(on: $0) != .down } }
+    /// What a thumbs-down took out of the Feed, for Projects.
+    var disliked: [Block] { cards.filter { thumb(on: $0) == .down } }
+    private var cards: [Block] {
+        let there = Set(works.filter { !$0.deleted }.map(\.id))
+        return blocks.filter { !$0.deleted && there.contains($0.workID) }.sorted { $0.shownAt > $1.shownAt }
     }
 
     /// The pieces of a work, in order. Proposals are only in the Feed.
@@ -266,8 +296,12 @@ final class WorksStore: ObservableObject {
     }
 
     /// The owner's current thumb on a block, if any.
-    func thumb(for blockID: String) -> ReactionKind? {
-        reactions(for: blockID).last { $0.kind == .up || $0.kind == .down }?.kind
+    func thumb(for blockID: String) -> ReactionKind? { blocks.first { $0.id == blockID }.flatMap(thumb(on:)) }
+
+    /// A thumbs-down is about the version it was given to: a new one that the owner asked for starts without it.
+    func thumb(on b: Block) -> ReactionKind? {
+        guard let r = reactions(for: b.id).last(where: { $0.kind == .up || $0.kind == .down }) else { return nil }
+        return r.kind == .down && r.updatedAt < b.shownAt ? nil : r.kind
     }
 
     func filmAsked(_ blockID: String) -> Bool { reactions(for: blockID).contains { $0.kind == .film } }
@@ -280,7 +314,7 @@ final class WorksStore: ObservableObject {
 
     var newSinceLastLook: Int {
         guard let lastLooked else { return feed.count }
-        return feed.filter { $0.changedAt > lastLooked }.count
+        return feed.filter { $0.shownAt > lastLooked }.count
     }
 
     /// The block's picture: a stored image, or the agent's SVG once it has been drawn.
@@ -369,13 +403,20 @@ final class WorksStore: ObservableObject {
 
     /// Up or down; tapping the same thumb again takes it back.
     func toggleThumb(_ kind: ReactionKind, block b: Block) {
-        let current = thumb(for: b.id)
-        let now = Date()
+        let current = thumb(on: b)
+        // Never older than the version it is about, also when this phone's clock is behind.
+        let now = max(Date(), b.shownAt.addingTimeInterval(0.001))
         for r in reactions(for: b.id) where r.kind == .up || r.kind == .down {
             update(r.id) { $0.deleted = true; $0.updatedAt = now }
         }
-        if current != kind { add(kind, block: b) }
+        if current != kind { add(kind, block: b, at: now) }
+        justPutAway = kind == .down && current != .down ? b : nil
         changed()
+    }
+
+    /// A double tap only ever likes.
+    func like(_ b: Block) {
+        if thumb(on: b) != .up { toggleThumb(.up, block: b) }
     }
 
     func addNote(_ text: String, block b: Block) {
@@ -559,7 +600,8 @@ final class WorksStore: ObservableObject {
                      doneURL: r["done_url"] as? String, journalIDs: r["journal_ids"] as? [String] ?? [],
                      createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false, svg: svg,
                      video: (r["video"] as? String).flatMap { ClipStore.isSafe($0) ? $0 : nil },
-                     clip: ClipSpec(row: r["clip"]), commonsID: r["commons_id"] as? String)
+                     clip: ClipSpec(row: r["clip"]), commonsID: r["commons_id"] as? String,
+                     surfacedAt: CloudDates.parse(r["surfaced_at"] as? String))
     }
 
     nonisolated static func reaction(from r: [String: Any]) -> BlockReaction? {
@@ -588,7 +630,7 @@ final class WorksStore: ObservableObject {
          "image": b.image.map { $0 as Any } ?? NSNull(), "svg": b.svg.map { $0 as Any } ?? NSNull(),
          "video": b.video.map { $0 as Any } ?? NSNull(), "clip": b.clip.map { $0.row as Any } ?? NSNull(), "caption": b.caption, "action": b.action.rawValue,
          "action_to": b.actionTo, "done_at": b.doneAt.map { CloudDates.format($0) as Any } ?? NSNull(),
-         "done_url": b.doneURL.map { $0 as Any } ?? NSNull(), "commons_id": b.commonsID.map { $0 as Any } ?? NSNull(), "journal_ids": b.journalIDs,
+         "surfaced_at": CloudDates.format(b.shownAt), "done_url": b.doneURL.map { $0 as Any } ?? NSNull(), "commons_id": b.commonsID.map { $0 as Any } ?? NSNull(), "journal_ids": b.journalIDs,
          "created_at": CloudDates.format(b.createdAt), "updated_at": CloudDates.format(b.updatedAt), "deleted": b.deleted]
     }
 

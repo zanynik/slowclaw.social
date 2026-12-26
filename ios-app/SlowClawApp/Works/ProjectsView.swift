@@ -27,6 +27,12 @@ struct ProjectsView: View {
                         FilterPicker(filter: $filter)
                         ProjectsGrid(filter: $filter)
                     }
+                    if !works.disliked.isEmpty {
+                        NavigationLink { DislikedView() } label: {
+                            ProjectsLinkRow(title: "Disliked", subtitle: "Taken out of your Feed: \(works.disliked.count)", symbol: "hand.thumbsdown")
+                        }
+                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                    }
                     NavigationLink { AtlasView() } label: {
                         ProjectsLinkRow(title: "Idea atlas", subtitle: "\(atlas.visiblePages.count) ideas and every step on them", symbol: "sparkles")
                     }
@@ -37,6 +43,25 @@ struct ProjectsView: View {
             .navigationTitle("Projects")
             .refreshable { await cloud.sync() }
         }
+    }
+}
+
+/// What a thumbs-down took out of the Feed.
+struct DislikedView: View {
+    @EnvironmentObject private var works: WorksStore
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 14) {
+                Text(works.disliked.isEmpty ? "Nothing here. A piece you dislike moves here from the Feed." : "Tap the filled thumb again to bring a piece back to the Feed, or comment to ask for another version.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(works.disliked) { BlockCard(block: $0, inFeed: true) }
+            }
+            .padding()
+        }
+        .navigationTitle("Disliked")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

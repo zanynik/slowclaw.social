@@ -40,8 +40,30 @@ struct FeedView: View {
             }
             .navigationTitle("Feed")
             .refreshable { await cloud.sync(); writer.kick() }
+            .safeAreaInset(edge: .bottom) { if let b = works.justPutAway { PutAwayNote(block: b) } }
         }
         .onDisappear { works.markLooked() }
+    }
+}
+
+/// Offers for a few seconds to take a thumbs-down back.
+struct PutAwayNote: View {
+    @EnvironmentObject private var works: WorksStore
+    let block: Block
+
+    var body: some View {
+        HStack {
+            Text("Out of your Feed. It is in Projects, under Disliked.").font(.footnote)
+            Spacer()
+            Button("Undo") { withAnimation { works.toggleThumb(.down, block: block) } }.font(.footnote.weight(.semibold))
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal).padding(.bottom, 8)
+        .task(id: block.id) {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled, works.justPutAway?.id == block.id { withAnimation { works.justPutAway = nil } }
+        }
     }
 }
 
@@ -181,46 +203,39 @@ struct ProjectView: View {
     }
 }
 
-/// One block: its work, stage, picture, text, and what the owner can do with it.
+/// One block, built the same for every kind: where it comes from, the picture, the words, and one row of buttons.
 struct BlockCard: View {
     @EnvironmentObject private var works: WorksStore
+    @EnvironmentObject private var store: Store
     @ObservedObject private var writer = OpenWriter.shared
     let block: Block
     var inFeed = false
+    @State private var showsAll = false
+    @State private var justLiked = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if inFeed, let w = works.work(block.workID) {
                 NavigationLink { WorkView(workID: w.id, focus: block.id) } label: {
-                    HStack(spacing: 6) {
-                        Text(w.title).font(.caption.weight(.semibold))
-                        Text("· \(block.isProposal ? "Clip idea" : block.stage.label) · \(block.changedAt.formatted(.relative(presentation: .named)))")
-                            .font(.caption)
-                        Spacer()
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(topLine(w)).font(.caption).lineLimit(2).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        if block.isRenewed { Text("Updated").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor) }
                         if let source { Text(source.label).font(.caption2.weight(.semibold)).foregroundStyle(source.colour) }
                         Image(systemName: "chevron.right").font(.caption2)
                     }
                     .foregroundStyle(.secondary)
                 }
             }
-            // A quote card says it all in its picture.
-            if !block.title.isEmpty, !isCard { Text(block.title).font(.headline) }
-            if block.clip != nil {
-                VoiceClipView(block: block)
-            } else if let video = block.video {
-                ClipView(path: video) { picture }
-            } else if works.hasPicture(block) {
-                picture
-            }
-            if !block.body.isEmpty, !isCard {
-                Text(block.body)
-                    .font(works.work(block.workID)?.kind == "script" && !block.isProposal ? .system(.callout, design: .monospaced) : .body)
-                    .lineLimit(inFeed ? 10 : nil)
-                    .textSelection(.enabled)
-            }
-            if !block.caption.isEmpty, !isCard {
-                Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
-            }
+            piece
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { like() }
+                .overlay {
+                    if justLiked {
+                        Image(systemName: "hand.thumbsup.fill").font(.system(size: 64)).foregroundStyle(.white).shadow(radius: 8)
+                            .transition(.scale.combined(with: .opacity)).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
             if writer.rewriting.contains(block.id) {
                 HStack(spacing: 8) { ProgressView(); Text("Changing it…").font(.footnote).foregroundStyle(.secondary) }
             }
@@ -236,6 +251,60 @@ extension BlockCard {
     /// Who made it. Only told apart once the open model is on trial.
     private var source: PieceSource? { writer.since == nil || CloudSync.shared.phoneOnly ? nil : block.isOpen ? .open : .claude }
     private var isCard: Bool { works.isCard(block) }
+    /// Three lines are enough to decide whether to read on.
+    private var isCut: Bool { inFeed && !showsAll && Self.isLong(block.body) }
+    static func isLong(_ text: String) -> Bool { text.count > 140 || text.filter(\.isNewline).count > 2 }
+
+    /// "Chapter · Zero Profit · from your journal on 23 December"
+    private func topLine(_ w: Work) -> String {
+        // Cards, posts and clips lie in one big work each, whose name says nothing new.
+        let named = !block.isOpen && !["card", "post", "video"].contains(w.kind)
+        let entries = block.journalIDs.compactMap { store.journal($0) }.filter { !$0.deleted }
+        var from: String?
+        if entries.count == 1, let at = entries.first?.createdAt {
+            let thisYear = Calendar.current.isDate(at, equalTo: Date(), toGranularity: .year)
+            from = "from your journal on " + at.formatted(thisYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
+        } else if entries.count > 1 { from = "from \(entries.count) journal entries" }
+        return [block.label(workKind: w.kind), named ? w.title : nil, from].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func like() {
+        works.like(block)
+        withAnimation(.spring(duration: 0.25)) { justLiked = true }
+        Task {
+            try? await Task.sleep(for: .seconds(0.7))
+            withAnimation { justLiked = false }
+        }
+    }
+
+    /// The picture first, then the words. A quote card says it all in its picture.
+    private var piece: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if block.clip != nil {
+                VoiceClipView(block: block)
+            } else if let video = block.video {
+                ClipView(path: video) { picture }
+            } else if works.hasPicture(block) {
+                picture
+            }
+            if !block.title.isEmpty, !isCard { Text(block.title).font(.headline) }
+            if !block.body.isEmpty, !isCard {
+                Text(block.body)
+                    .font(works.work(block.workID)?.kind == "script" && !block.isProposal ? .system(.callout, design: .monospaced) : .body)
+                    .lineLimit(isCut ? 3 : nil)
+                    .textSelection(.enabled)
+                if isCut {
+                    Button("more") { withAnimation { showsAll = true } }
+                        .buttonStyle(.borderless).font(.callout).foregroundStyle(.secondary)
+                        .accessibilityLabel("Show the whole text")
+                }
+            }
+            if !block.caption.isEmpty, !isCard, !isCut || block.isProposal {
+                Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     /// The block's picture, or a grey frame while it is drawn (or when a video has no picture).
     fileprivate var picture: some View {
@@ -269,13 +338,13 @@ struct ReactionBar: View {
     @State private var publishingOpen = false
 
     var body: some View {
-        let thumb = works.thumb(for: block.id)
+        let thumb = works.thumb(on: block)
         HStack(spacing: 18) {
             Button { works.toggleThumb(.up, block: block) } label: {
                 Image(systemName: thumb == .up ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
             .accessibilityLabel("Like")
-            // A clip idea leaves the Feed with this.
+            // The piece leaves the Feed with this.
             Button { withAnimation { works.toggleThumb(.down, block: block) } } label: {
                 Image(systemName: thumb == .down ? "hand.thumbsdown.fill" : "hand.thumbsdown")
             }

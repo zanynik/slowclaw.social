@@ -127,6 +127,10 @@ Fields (see `supabase/migrations/20261220120000_works.sql`):
 
 Always set `updated_at = now()` when you change a row.
 
+**When a piece is back at the top of the Feed:** when its text was really rewritten (about one word in seven or more), when its
+film arrives, or with your first change after a comment. A new picture or a small fix does not do it. The database decides this and keeps it
+in `surfaced_at`: never write that column, and never reword a text only to bring it up.
+
 **Writing.** Stay close to what the owner said: their scenes, their images, their words where they
 gave them. Fill in craft, like format, rhythm, stage directions and dialogue that serves their idea,
 but do not invent big plot turns. Never invent facts about real people. Scripts use plain
@@ -186,7 +190,7 @@ no `clip`, `action = 'none'`. The apps know it by exactly that and show Make cli
 film, as plain readable text, and `action = 'publish'`. The upload adds the film. Then the usual rules apply: 👍, 👎, a
 note, Publish.
 
-**Changing a film.** If a `note` or a 👎 on a block with a film asks for a change to it, remake that film. This
+**Changing a film.** If a `note` on a block with a film asks for a change to it, remake that film. This
 needs no new tap, comes before new films, and counts as the one film of the run. Never remake the film of a block that
 waits to be published (an `approve` that counts, see step 4): the owner approved the film they saw.
 
@@ -331,7 +335,7 @@ no `page_id`). One block per post, `stage = 'text'`, `action = 'publish'`:
 - `svg`: optional, a picture of 960×540 like the others, when one makes the post better. Then `stage = 'image'`.
 - `journal_ids`: the entry.
 
-A `note` or 👎 is handled as in step 4, and `position` counts up by 10 in both works. When a thought clearly
+A `note` or a 👎 is handled as in step 4, and `position` counts up by 10 in both works. When a thought clearly
 belongs to a work that exists, it may still be a card or a post: name that work in the `summary` you give
 the commons.
 
@@ -357,7 +361,9 @@ the commons.
    - **Works:** all `works`, and the `blocks` of any work involved.
 4. **Act on reactions first.** They are the owner steering.
    - `note`: change the block as asked. If the note asks for something new, start a new block.
-   - `down` without a note: try a clearly different take on the block.
+   - `down`: the owner does not want this piece, and the apps have taken it out of the Feed. Learn from it what not to make.
+     Do not write another take, and from then on do not improve, continue, illustrate, film or publish that block. Only a
+     `note` that is newer than the `down` changes this: make the version it asks for, and the piece is back in the Feed.
    - `up`: leave the text; it may move to the next stage.
    - `film`: the owner wants the clip you proposed. Make it in step 7, as described under Videos. It is not
      a tap on Publish. Answers to a proposal are under Videos, too, not here.
@@ -384,7 +390,7 @@ the commons.
    - **A passage worth hearing:** make a voice clip of it, as described under Voice clips.
    - **A thought that stands alone:** make a quote card or a short post of it, as described there.
    - **Nothing new at all** (no new entries and no reactions): take the work whose last change is
-     oldest among those with no 👎 waiting (not voice clips, quote cards or short posts), and move it one step: improve a
+     oldest (not disliked pieces, voice clips, quote cards or short posts), and move it one step: improve a
      piece that says less than its idea's `thinking` and linked entries now do, or add the next block it clearly needs
      (the next scene, the next essay in a series, a storyboard frame for a text block with a 👍),
      using only what earlier journals already said. One block per quiet run, never more.
@@ -396,7 +402,7 @@ the commons.
    - Keep what works: the title, the opening and the lines that carry it. Change the passage that the new entry
      bears on. The database keeps the earlier version, and the owner can open it.
    - Add the entries you used to `journal_ids`, and name the piece and what is new in the run summary.
-   - Leave alone: a piece that waits to be published (`approve` newer than `revised_at`, and `done_at` null
+   - Leave alone: a piece with a 👎, a piece that waits to be published (`approve` newer than `revised_at`, and `done_at` null
      or older than the `approve`), one with a `video`, one with a 👍 unless the entry changes its point, quote
      cards, short posts, voice clips, and anything the owner has sent.
    - **A published piece** (`done_at` set) may be improved too. What is public stays as it is: change only the

@@ -116,7 +116,11 @@ try {
   const rows = await page.locator('.feed .reactions').evaluateAll(all => all.map(r => [...r.querySelectorAll('button')].slice(0, 4).map(b => b.title || b.innerText).join()));
   check('every card has the same buttons, whatever it is', rows.length === 5 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
   check('a piece the agent did not mark for publishing can be published too', (await page.locator('#b-block_2 .reactions button.primary').innerText()) === 'Publish');
-  await page.click('.feed .block.card >> nth=0 >> button.link.small.muted');
+  check('a long piece shows three lines and more, a new version says so', (await page.locator('#b-block_1 .block-text.cut').count()) === 1
+    && (await page.locator('.feed .renewed').count()) === 1);
+  await page.click('#b-block_1 button:has-text("more")');
+  check('more shows the whole text', (await page.locator('#b-block_1 .block-text.cut').count()) === 0);
+  await page.click('.feed .block.card >> nth=0 >> .top-line button');
   await page.waitForSelector('.feed.work details');
   check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');
 
@@ -214,6 +218,21 @@ try {
   await cloud.click('#status button:has-text("Undo")');
   await cloud.waitForSelector('#b-block_5 button:has-text("Make clip")');
   check('website: a clip idea is put away with a thumbs-down, and comes back with Undo', true);
+
+  check('website: a card says what it is and where it comes from', /^Quote card · from your journal on /.test(await cloud.locator('#b-block_4 .top-line button').innerText())
+    && /^Scene · The reading group: a short film/.test(await cloud.locator('#b-block_2 .top-line button').innerText()));
+  await cloud.dblclick('#b-block_2 h2');
+  await cloud.waitForSelector('#b-block_2 button.on[title=Like]');
+  await cloud.click('#b-block_2 button[title=Dislike]');
+  await cloud.waitForSelector('#b-block_2', { state: 'detached' });
+  await cloud.goto(`http://localhost:${port}/#/projects`);
+  await cloud.click('button:has-text("Disliked")');
+  await cloud.waitForSelector('#b-block_2 button.on[title=Dislike]');
+  await cloud.click('#b-block_2 button[title=Dislike]');
+  await cloud.waitForSelector('#b-block_2', { state: 'detached' });
+  await cloud.goto(`http://localhost:${port}/#/feed`);
+  await cloud.waitForSelector('#b-block_2');
+  check('website: double click likes, and a disliked piece waits in Projects', true);
 
   cloud.once('dialog', d => d.accept());
   await cloud.click('#b-block_4 button:has-text("Take out")');
