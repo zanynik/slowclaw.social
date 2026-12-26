@@ -48,7 +48,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.slowclaw.app
         PRODUCT_NAME: SlowClaw
-        MARKETING_VERSION: "0.22.0"
+        MARKETING_VERSION: "0.23.0"
         CURRENT_PROJECT_VERSION: "1"
         # Scope the app-store profile to the application target.
         CODE_SIGN_IDENTITY: "Apple Distribution"
@@ -56,7 +56,8 @@ targets:
         INFOPLIST_FILE: SlowClawApp/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_BITCODE: NO
-        TARGETED_DEVICE_FAMILY: "1,2"
+        # iPhone only for the first release. iPad can be added later, but never taken away again.
+        TARGETED_DEVICE_FAMILY: "1"
 
   SlowClawTests:
     type: bundle.unit-test

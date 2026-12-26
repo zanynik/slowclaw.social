@@ -956,6 +956,14 @@ final class PhoneOnlyTests: XCTestCase {
     func testPublishingAnswers() {
         XCTAssertNil(PublishPrompt.about(#"{"summary":"s","subjects":[]}"#))
         XCTAssertEqual(PublishPrompt.about(#"{"summary":"s","subjects":["benches",""],"care":""}"#), .init(summary: "s", subjects: ["benches"], care: ""))
-        XCTAssertFalse(PublishPrompt.explain("TOO_MANY").contains("_"))
+        for code in ["TOO_MANY", "NOT_CHECKED", "CHECK_FAILED", "BANNED"] { XCTAssertFalse(PublishPrompt.explain(code).contains("_"), code) }
+        for reason in ["hate", "spam", "something new"] { XCTAssertFalse(PublishPrompt.refused(reason).contains(reason)) }
+    }
+
+    func testTheTotalLimitWaitsAndSaysSo() {
+        XCTAssertThrowsError(try OpenModel.answer(Data(#"{"error":"TOTAL_REACHED"}"#.utf8), status: 429)) { error in
+            XCTAssertEqual((error as? OpenModel.Problem)?.waits, true)
+            XCTAssertTrue(error.localizedDescription.contains("journal"))
+        }
     }
 }

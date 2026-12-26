@@ -66,7 +66,7 @@ async function handle(req:Request):Promise<Response>{
  const sealed=new Uint8Array(await req.arrayBuffer());
  if(sealed.length>MAX_BODY)throw new Problem('REQUEST_TOO_LARGE',413);
  const search=path==='/v1/responses';
- if(!optional(await db.rpc('sealed_ai_take',{p_user:uid,p_search:search})))throw new Problem('LIMIT_REACHED',429);
+ if(!optional(await db.rpc('sealed_ai_take',{p_user:uid,p_search:search})))throw new Problem(optional(await db.rpc('sealed_ai_why',{p_user:uid})) as string||'LIMIT_REACHED',429);
  const r=await fetch(origin+path,{method:'POST',redirect:'error',body:sealed,signal:AbortSignal.timeout(140_000),headers:{
   'Content-Type':'application/json','Authorization':'Bearer '+key,'Ehbp-Encapsulated-Key':locked,
   // The sealed machine enforces these three against what is inside the locked request.

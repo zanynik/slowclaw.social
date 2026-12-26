@@ -1,0 +1,72 @@
+name: App Store screenshots
+
+# Takes pictures of the app with made-up content (SampleData.swift) in the simulator. Run it by hand from the Actions tab,
+# or by changing one of the files below in a pull request. The pictures are an artifact of the run.
+
+on:
+    workflow_dispatch:
+    pull_request:
+        paths:
+            - ".github/workflows/screenshots.yml"
+            - "ios-app/SlowClawApp/App/SampleData.swift"
+
+permissions:
+    contents: read
+
+concurrency:
+    group: screenshots-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    screenshots:
+        runs-on: macos-26
+        timeout-minutes: 40
+        steps:
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+            - name: Generate Xcode project
+              working-directory: ios-app
+              run: |
+                  command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+                  xcodegen generate
+            - name: Build for the simulator
+              working-directory: ios-app
+              run: |
+                  set -euo pipefail
+                  xcodebuild build -project SlowClaw.xcodeproj -scheme SlowClaw -configuration Debug \
+                    -destination "generic/platform=iOS Simulator" -derivedDataPath "${RUNNER_TEMP}/dd" \
+                    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tail -30
+            - name: Take the pictures
+              run: |
+                  set -euo pipefail
+                  xcrun simctl list devices available | grep iPhone
+                  UDID="$(xcrun simctl list devices available -j | python3 -c '
+                  import json, sys
+                  d = json.load(sys.stdin)["devices"]
+                  all = [(k, x) for k, v in sorted(d.items(), reverse=True) if "iOS" in k for x in v]
+                  print(next(x["udid"] for k, x in all if x["name"].startswith("iPhone") and x["name"].endswith("Pro Max")))')"
+                  xcrun simctl boot "$UDID"
+                  xcrun simctl bootstatus "$UDID" -b
+                  xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+                  APP="$(find "${RUNNER_TEMP}/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)"
+                  mkdir -p shots
+                  for look in light dark; do
+                    xcrun simctl ui "$UDID" appearance "$look"
+                    for tab in journal feed piece projects discover; do
+                      xcrun simctl uninstall "$UDID" com.slowclaw.app || true
+                      xcrun simctl install "$UDID" "$APP"
+                      xcrun simctl launch "$UDID" com.slowclaw.app -sample "$tab"
+                      sleep 12
+                      xcrun simctl io "$UDID" screenshot "shots/$look-$tab.png"
+                    done
+                  done
+                  # What a new person sees first.
+                  xcrun simctl uninstall "$UDID" com.slowclaw.app
+                  xcrun simctl install "$UDID" "$APP"
+                  xcrun simctl launch "$UDID" com.slowclaw.app
+                  sleep 10
+                  xcrun simctl io "$UDID" screenshot shots/welcome.png
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: screenshots
+                  path: shots/
+                  retention-days: 14

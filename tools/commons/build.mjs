@@ -16,7 +16,7 @@ import { join } from 'node:path';
 const SITE = 'https://slowclaw.social';
 const SUPABASE_URL = 'https://docmtelcjyvfyjlujibb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_w9ZdQLfwKjo56BDs24ziag_tt2_X_Z3';
-const ISSUES = 'https://github.com/zanynik/slowclaw.social/issues';
+const CONTACT = 'zanynik@gmail.com';
 const FEED_LENGTH = 50;
 
 // ---------- reading ----------
@@ -153,7 +153,7 @@ const about = () => page({
 <ul><li>Hate, harassment, threats, or sexual or violent content meant to shock or harm.</li><li>Private details about other people.</li><li>Work copied from someone else.</li><li>Spam and advertising.</li></ul>
 <p>Every piece has a <strong>Report</strong> link at the bottom. A piece that several people report is taken down until it has been reviewed, and authors who keep breaking these rules lose their place here. In the app, readers can also block an author.</p>
 <h2>Contact</h2>
-<p>Questions and requests: <a href="${ISSUES}">open an issue on GitHub</a>. SlowClaw is open source.</p>
+<p>Questions and requests: <a href="mailto:${CONTACT}">${CONTACT}</a>. The full rules are in the <a href="/terms/">terms</a>. SlowClaw is open source.</p>
 <h2>Follow without SlowClaw</h2>
 <p>The whole commons has an <a href="/commons/feed.xml">RSS feed</a>, and so does every author.</p></article>`,
 });
