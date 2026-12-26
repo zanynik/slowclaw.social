@@ -50,7 +50,7 @@ const safeSvg = svg => typeof svg === 'string' && svg.length <= 60000 && /^\s*<s
   && !/<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=/i
     .test(svg.replace(/xmlns(:xlink)?\s*=\s*"http:\/\/www\.w3\.org\/[0-9]{4}\/(svg|xlink)"/gi, ''));
 const KINDS = { script: 'Scene', book: 'Chapter', essay: 'Essay', document: 'Text', email: 'Letter', post: 'Post', card: 'Quote card', video: 'Film', game: 'Game' };
-const kindOf = p => p.has_film ? 'Film' : p.kind === 'card' && p.rest ? 'Slideshow' : p.collection?.kind === 'book' && ['essay', 'document'].includes(p.kind) ? 'Chapter' : KINDS[p.kind] || 'Text';
+const kindOf = p => p.has_film ? 'Film' : p.rest ? 'Picture story' : p.collection?.kind === 'book' && ['essay', 'document'].includes(p.kind) ? 'Chapter' : KINDS[p.kind] || 'Text';
 // What the whole is called, and one part of it.
 const COLLECTIONS = { script: ['Script', 'scene'], book: ['Book', 'chapter'], essay: ['Essays', 'essay'], email: ['Letter', 'part'] };
 const wholeOf = c => (COLLECTIONS[c.kind] || ['Series', 'part'])[0];
@@ -304,8 +304,11 @@ if (args.includes('--state')) {
   for (const c of collections) await put(`commons/collections/${c.id}/index.html`, collectionPageHtml(c, authors.get(c.author)));
 
   const feed = `${SITE}/commons/feed.xml`, words = 'Essays, scenes, pictures and films that grew out of people’s journals.';
+  const stories = pieces.filter(p => p.rest);
   await put('commons/index.html', page({ title: 'The commons · SlowClaw', description: words, url: `${SITE}/commons/`, feed, feedTitle: 'SlowClaw commons',
-    body: `<h1>The commons</h1>\n<p class="lead">${words} Published from <a href="/">SlowClaw</a>, newest first. <a href="/commons/about/">How it works</a></p>\n${list(pieces, authors)}` }));
+    body: `<h1>The commons</h1>\n<p class="lead">${words} Published from <a href="/">SlowClaw</a>, newest first. <a href="/commons/about/">How it works</a></p>\n${stories.length ? `<p class="small"><a href="/commons/picture-stories/">Picture stories to swipe through</a> · ${stories.length}</p>\n` : ''}${list(pieces, authors)}` }));
+  if (stories.length) await put('commons/picture-stories/index.html', page({ title: 'Picture stories · SlowClaw commons', description: 'Ideas and scenes told in a few pictures, to swipe through.', url: `${SITE}/commons/picture-stories/`, feed, feedTitle: 'SlowClaw commons',
+    body: `<h1>Picture stories</h1>\n<p class="lead">Ideas and scenes told in a few pictures, to swipe through.</p>\n${list(stories, authors)}` }));
   await put('commons/feed.xml', rss({ title: 'SlowClaw commons', description: words, url: `${SITE}/commons/`, self: feed, pieces, authors }));
   await put('commons/about/index.html', about());
 
@@ -322,7 +325,7 @@ if (args.includes('--state')) {
   const place = (loc, at) => `<url><loc>${esc(loc)}</loc>${at ? `<lastmod>${new Date(at).toISOString()}</lastmod>` : ''}</url>`;
   await put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/commons/about/`),
+${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/commons/about/`), ...(stories.length ? [place(`${SITE}/commons/picture-stories/`, newest(stories))] : []),
     ...writers.map(a => place(authorPage(a), newest(pieces.filter(p => p.author === a.id)))), ...collections.map(c => place(collectionPage(c), newest(c.pieces))), ...pieces.map(p => place(pageOf(p), p.updated_at))].join('\n')}
 </urlset>
 `);

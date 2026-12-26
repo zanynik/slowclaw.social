@@ -411,7 +411,7 @@ final class WorksTests: XCTestCase {
         let b = try XCTUnwrap(WorksStore.block(from: row))
         XCTAssertTrue(b.isSlideshow)
         XCTAssertEqual(b.pictures.count, 3)
-        XCTAssertEqual(b.label(workKind: "card"), "Slideshow")
+        XCTAssertEqual(b.label(workKind: "card"), "Picture story")
         XCTAssertEqual(WorksStore.row(from: b)["slides"] as? [String], [one, one])
         XCTAssertEqual(SlideFile.all(of: b).map(\.number), [1, 2, 3])
         XCTAssertEqual(SVGCheck.words(one), "Four chairs & a page")

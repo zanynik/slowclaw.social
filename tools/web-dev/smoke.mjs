@@ -147,9 +147,9 @@ try {
   check('projects show collections as covers, the newest first, and no idea for a book', (await page.locator('.shelf .cover-title').allInnerTexts()).join('|') === 'The reading group: a short film|Loose notes');
   check('a cover says how much it holds and when it changed', /2 scenes · today/.test(await page.locator('.shelf li >> nth=0').innerText()));
   check('an unsafe cover is not shown', (await page.locator('.shelf li >> nth=0 >> img[src^="data:image/svg+xml"]').count()) === 1 && (await page.locator('.shelf li >> nth=1 >> img').count()) === 0);
-  check('single pieces are listed by kind', (await page.locator('.singles li').allInnerTexts()).join('|') === 'Cards and slideshows · 3 pieces');
+  check('single pieces are listed by kind', (await page.locator('.singles li').allInnerTexts()).join('|') === 'Cards and picture stories · 3 pieces');
   await page.click('.filters button:has-text("Drafts")');
-  check('drafts: what has something unpublished', (await page.locator('.shelf li').count()) === 2 && (await page.locator('.singles li').innerText()) === 'Cards and slideshows · 2 drafts');
+  check('drafts: what has something unpublished', (await page.locator('.shelf li').count()) === 2 && (await page.locator('.singles li').innerText()) === 'Cards and picture stories · 2 drafts');
   await page.click('.filters button:has-text("Published")');
   await page.click('.singles button:has-text("Cards")');
   await page.waitForSelector('#b-block_4');

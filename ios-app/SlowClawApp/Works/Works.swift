@@ -142,7 +142,7 @@ struct Block: Codable, Identifiable, Hashable {
         case "essay": return "Essay"
         case "email": return "Letter"
         case "post": return "Short post"
-        case "card": return isSlideshow ? "Slideshow" : "Quote card"
+        case "card": return isSlideshow ? "Picture story" : "Quote card"
         case "game": return "Game"
         default: return isOpen ? "Piece" : "Document"
         }

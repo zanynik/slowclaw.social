@@ -392,11 +392,12 @@ the commons.
 
 ## Slideshows
 
-A piece in several upright pictures that people swipe through, with dots under it. It carries what one card cannot: a thought that has
+A piece in several upright pictures that people swipe through, with dots under it. The apps and the commons call it a **picture story**, and
+the commons lists all of them on a page of their own. It carries what one card cannot: a thought that has
 steps, or a scene that has moments. There are two kinds.
 
 **An explainer** builds one idea from the journal slide by slide, for someone who has never heard of it. It goes in the work
-`slideshows` (create it once: kind `card`, title "Slideshows", a cover, no `page_id`). `stage = 'image'`, `action = 'publish'`,
+`picture-stories` (create it once: kind `card`, title "Picture stories", a cover, no `page_id`). `stage = 'image'`, `action = 'publish'`,
 `caption` empty, `title` 2 to 6 words, `journal_ids` the entries.
 - `body`: the words of all slides, exactly as they stand there, one paragraph per slide. The apps read it to people who cannot see the
   pictures.

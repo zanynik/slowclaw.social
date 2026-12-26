@@ -934,7 +934,7 @@ function placement(b) {
   return { work: w, part: (w.kind === 'book' ? 'Chapter ' : 'Scene ') + (workBlocks(w.id).findIndex(x => x.id === b.id) + 1) };
 }
 function topLine(b, w) {
-  const kind = isProposal(b) ? 'Clip idea' : b.clip ? 'Voice clip' : safeClip(b.video) ? 'Short film' : w.kind === 'card' && slidesOf(b) ? 'Slideshow' : KIND_NAME[w.kind] || 'Document';
+  const kind = isProposal(b) ? 'Clip idea' : b.clip ? 'Voice clip' : safeClip(b.video) ? 'Short film' : w.kind === 'card' && slidesOf(b) ? 'Picture story' : KIND_NAME[w.kind] || 'Document';
   const entries = (b.journal_ids || []).map(id => state.journals.find(j => j.id === id)).filter(Boolean);
   const day = iso => { const d = new Date(iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
   const from = entries.length === 1 ? 'from your journal on ' + day(entries[0].created_at) : entries.length ? `from ${entries.length} journal entries` : null;
@@ -1053,7 +1053,7 @@ const projectFilterBar = () => filterBar(projectFilter, f => { projectFilter = f
 const nothingFiltered = f => h('p', { class: 'muted' }, f === 'published' ? 'Nothing published yet. Press Publish on a piece you like.' : 'No drafts here: everything is published.');
 const piecesOf = w => workBlocks(w.id).filter(PIECES[projectFilter].shows);
 const PART_NAME = { script: 'scene', book: 'chapter', essay: 'essay' };
-const SINGLES = { card: 'Cards and slideshows', post: 'Short posts', video: 'Clips' };
+const SINGLES = { card: 'Cards and picture stories', post: 'Short posts', video: 'Clips' };
 // The collections that have such a piece, the most recently worked-on first.
 const collections = () => state.works.works.filter(w => !w.deleted && isCollection(w) && piecesOf(w).length)
   .map(w => [w, lastActivity(w)]).sort((a, b) => b[1].localeCompare(a[1])).map(x => x[0]);

@@ -153,7 +153,7 @@ struct SinglesView: View {
 
     static func name(_ kind: String) -> String {
         switch kind {
-        case "card": return "Cards and slideshows"
+        case "card": return "Cards and picture stories"
         case "post": return "Short posts"
         case "video": return "Clips"
         default: return "Pieces"
