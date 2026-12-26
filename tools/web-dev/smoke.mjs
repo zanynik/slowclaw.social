@@ -99,8 +99,21 @@ try {
   check('feed shows the latest block first', /first evening/.test(await page.locator('.feed .block.card h2').first().innerText()));
   check('a block shows its whole text, plain', /Four chairs.*Nobody wants to read first/s.test(await page.locator('.feed .block-text').first().innerText())
     && (await page.locator('.feed mark').count()) === 0);
-  check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 2
-    && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 2);
+  check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 6
+    && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 6);
+  const strip = page.locator('#b-block_7 .strip'), count = page.locator('#b-block_7 .slide-count');
+  check('a slideshow has all its slides, described by their words', (await strip.locator('img').count()) === 3
+    && (await strip.locator('img >> nth=1').getAttribute('alt')) === 'Slide 2 of 3. Then two.' && (await page.locator('#b-block_7 .dots span').count()) === 3);
+  check('with an unsafe slide only the first picture is shown', (await page.locator('#b-block_8 img').count()) === 1 && (await page.locator('#b-block_8 .strip').count()) === 0);
+  await page.click('#b-block_7 .slide-on');
+  await page.waitForFunction(() => document.querySelector('#b-block_7 .slide-count').textContent === '2/3');
+  await strip.evaluate(s => s.scrollTo({ left: s.scrollWidth, behavior: 'instant' }));
+  await page.waitForFunction(() => document.querySelector('#b-block_7 .slide-count').textContent === '3/3');
+  check('it turns by arrow and by swipe, and the dots follow', (await page.locator('#b-block_7 .dots span').evaluateAll(all => all.map(d => +d.classList.contains('on')).join(''))) === '001'
+    && await page.locator('#b-block_7 .slide-on').isHidden());
+  await page.click('#b-block_2 button[title=Like]');
+  await page.waitForTimeout(200);
+  check('it stays where it was when something else changes', (await count.innerText()) === '3/3');
   check('a quote card is only its picture, described by its words', (await page.locator('#b-block_4 h2, #b-block_4 .block-text').count()) === 0
     && (await page.locator('#b-block_4 img').getAttribute('alt')) === 'Bring the page you would save from a fire.');
   check('an unsafe published link is not shown', (await page.locator('.reactions a[href^="javascript"]').count()) === 0);
@@ -114,7 +127,7 @@ try {
   await page.click('#b-block_3 .reactions button.primary');
   check('and the website says so', /in the iPhone app/.test(await page.locator('#status').innerText()));
   const rows = await page.locator('.feed .reactions').evaluateAll(all => all.map(r => [...r.querySelectorAll('button')].slice(0, 4).map(b => b.title || b.innerText).join()));
-  check('every card has the same buttons, whatever it is', rows.length === 6 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
+  check('every card has the same buttons, whatever it is', rows.length === 8 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
   check('a piece the agent did not mark for publishing can be published too', (await page.locator('#b-block_2 .reactions button.primary').innerText()) === 'Publish');
   check('a long piece shows three lines and more, a new version says so', (await page.locator('#b-block_1 .block-text.cut').count()) === 1
     && (await page.locator('.feed .renewed').count()) === 1);
@@ -134,11 +147,11 @@ try {
   check('projects show collections as covers, the newest first, and no idea for a book', (await page.locator('.shelf .cover-title').allInnerTexts()).join('|') === 'The reading group: a short film|Loose notes');
   check('a cover says how much it holds and when it changed', /2 scenes · today/.test(await page.locator('.shelf li >> nth=0').innerText()));
   check('an unsafe cover is not shown', (await page.locator('.shelf li >> nth=0 >> img[src^="data:image/svg+xml"]').count()) === 1 && (await page.locator('.shelf li >> nth=1 >> img').count()) === 0);
-  check('single pieces are listed by kind', (await page.locator('.singles li').allInnerTexts()).join('|') === 'Quote cards · 1 piece');
+  check('single pieces are listed by kind', (await page.locator('.singles li').allInnerTexts()).join('|') === 'Cards and slideshows · 3 pieces');
   await page.click('.filters button:has-text("Drafts")');
-  check('drafts: what has something unpublished', (await page.locator('.shelf li').count()) === 2 && (await page.locator('.singles li').count()) === 0);
+  check('drafts: what has something unpublished', (await page.locator('.shelf li').count()) === 2 && (await page.locator('.singles li').innerText()) === 'Cards and slideshows · 2 drafts');
   await page.click('.filters button:has-text("Published")');
-  await page.click('.singles button:has-text("Quote cards")');
+  await page.click('.singles button:has-text("Cards")');
   await page.waitForSelector('#b-block_4');
   check('published: a kind opens with its pieces', (await page.locator('.feed .block').count()) === 1);
   await page.click('button:has-text("← Projects")');

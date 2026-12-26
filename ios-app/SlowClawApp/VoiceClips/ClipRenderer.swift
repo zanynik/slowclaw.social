@@ -10,6 +10,8 @@ struct ClipPicture {
     let title: String
     let pages: [[ClipPlan.Word]]
     let length: Double
+    /// Pictures that are shown while the voice is heard, each from its moment on.
+    private let slides: [(image: UIImage, start: Double)]
     private let bars: [CGFloat]
     private let look: Look
     /// The background is drawn small and enlarged: it is all blur, and this keeps rendering quick.
@@ -32,7 +34,7 @@ struct ClipPicture {
     }
 
     /// `words` and `voice` are timed from the start of the clip, music included.
-    init?(title: String, words: [ClipPlan.Word], voice: [Float], length: Double, mood: ClipMood) {
+    init?(title: String, words: [ClipPlan.Word], voice: [Float], length: Double, mood: ClipMood, slides: ClipSlides? = nil) {
         guard let small = CGContext(data: nil, width: 270, height: 480, bitsPerComponent: 8, bytesPerRow: 0,
                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         self.small = small
@@ -40,6 +42,9 @@ struct ClipPicture {
         self.pages = ClipPlan.pages(words)
         self.length = length
         look = .of(mood)
+        let turns = slides.map { ClipPlan.turns(words, cues: $0.cues, count: $0.images.count) } ?? []
+        // Brought to their size once, and a little larger because they move closer.
+        self.slides = zip(slides?.images ?? [], turns).map { (Self.fitted($0, ground: Look.of(mood).bottom), $1) }
         let count = 56
         let levels = ClipAudio.levels(voice, step: max(1, (voice.count + count - 1) / count))
         let top = max(levels.max() ?? 0, 0.0001)
@@ -61,12 +66,58 @@ struct ClipPicture {
 
         let centred = NSMutableParagraphStyle()
         centred.alignment = .center
+        if !slides.isEmpty {
+            centred.lineBreakMode = .byTruncatingTail
+            NSAttributedString(string: title, attributes: [
+                .font: UIFont.systemFont(ofSize: 40, weight: .semibold), .foregroundColor: look.accent, .paragraphStyle: centred,
+            ]).draw(in: CGRect(x: 80, y: 86, width: size.width - 160, height: 54))
+            pictures(time)
+            words(time, middle: 1530, height: 230, largest: 64, smallest: 40)
+            wave(time, middle: 1730, tallest: 70)
+            return
+        }
         NSAttributedString(string: title, attributes: [
             .font: UIFont.systemFont(ofSize: 44, weight: .semibold), .foregroundColor: look.accent, .paragraphStyle: centred,
         ]).draw(with: CGRect(x: 110, y: 270, width: size.width - 220, height: 170),
                 options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
         words(time)
         wave(time)
+    }
+
+    static let frame = CGRect(x: 60, y: 170, width: 960, height: 1200)
+
+    private static func fitted(_ image: UIImage, ground: UIColor) -> UIImage {
+        let size = CGSize(width: frame.width * 1.05, height: frame.height * 1.05)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            ground.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let scale = min(size.width / max(image.size.width, 1), size.height / max(image.size.height, 1))
+            let w = image.size.width * scale, h = image.size.height * scale
+            image.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+        }
+    }
+
+    /// Which picture is shown at a moment.
+    func slide(at time: Double) -> Int? { slides.lastIndex { $0.start <= time } }
+
+    /// The picture of the moment, moving slowly closer, and the one before it while it fades.
+    private func pictures(_ time: Double) {
+        guard let now = slide(at: time), let context = UIGraphicsGetCurrentContext() else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        UIBezierPath(roundedRect: Self.frame, cornerRadius: 36).addClip()
+        func show(_ index: Int, alpha: Double) {
+            let start = slides[index].start, end = index + 1 < slides.count ? slides[index + 1].start : length
+            let closer = 0.05 * min(1, (time - start) / max(end - start, 1))
+            let r = Self.frame.insetBy(dx: -Self.frame.width * closer / 2, dy: -Self.frame.height * closer / 2)
+            slides[index].image.draw(in: r, blendMode: .normal, alpha: alpha)
+        }
+        let shown = now == 0 ? 1 : min(1, (time - slides[now].start) / 0.35)
+        if shown < 1 { show(now - 1, alpha: 1) }
+        show(now, alpha: shown)
     }
 
     private func background(_ time: Double) {
@@ -88,7 +139,7 @@ struct ClipPicture {
         pages.lastIndex { ($0.first?.start ?? 0) - 0.15 <= time }
     }
 
-    private func words(_ time: Double) {
+    private func words(_ time: Double, middle: Double = 930, height: Double = 860, largest: Int = 96, smallest: Int = 48) {
         guard let index = page(at: time) ?? (pages.isEmpty ? nil : 0) else { return }
         let page = pages[index]
         let current = page.lastIndex { $0.start <= time }
@@ -101,25 +152,25 @@ struct ClipPicture {
             if let current, i <= current { color = i == current ? look.accent : .white } else { color = UIColor.white.withAlphaComponent(0.34) }
             text.append(NSAttributedString(string: (i == 0 ? "" : " ") + w.text, attributes: [.foregroundColor: color]))
         }
-        let box = CGSize(width: Self.size.width - 180, height: 860)
+        let box = CGSize(width: Self.size.width - 180, height: height)
         var frame = CGRect.zero
         // The largest size that fits.
-        for points in stride(from: 96, through: 48, by: -8) {
+        for points in stride(from: largest, through: smallest, by: -8) {
             let font = UIFont.systemFont(ofSize: CGFloat(points), weight: .bold)
             text.addAttributes([.font: font, .paragraphStyle: style], range: NSRange(location: 0, length: text.length))
             frame = text.boundingRect(with: box, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
             let longest = page.map { ($0.text as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
             if frame.height <= box.height, longest <= box.width { break }
         }
-        text.draw(with: CGRect(x: 90, y: 930 - frame.height / 2, width: box.width, height: ceil(frame.height) + 4),
+        text.draw(with: CGRect(x: 90, y: middle - frame.height / 2, width: box.width, height: ceil(frame.height) + 4),
                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
     }
 
-    private func wave(_ time: Double) {
+    private func wave(_ time: Double, middle: Double = 1500, tallest: Double = 110) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
-        let left = 140.0, width = Self.size.width - 280, step = width / Double(bars.count), middle = 1500.0
+        let left = 140.0, width = Self.size.width - 280, step = width / Double(bars.count)
         for (i, level) in bars.enumerated() {
-            let height = max(8, level * 110)
+            let height = max(8, level * tallest)
             let played = Double(i) / Double(bars.count) <= time / length
             context.setFillColor(played ? look.accent.cgColor : UIColor.white.withAlphaComponent(0.25).cgColor)
             let bar = CGRect(x: left + Double(i) * step + step * 0.2, y: middle - height / 2, width: step * 0.6, height: height)
@@ -129,18 +180,21 @@ struct ClipPicture {
     }
 }
 
+/// The pictures of a clip, drawn, and the words at which they change.
+struct ClipSlides: @unchecked Sendable { var images: [UIImage]; var cues: [String] }
+
 /// Makes the files of one clip: the video, with its sound, and a still for the Feed.
 enum ClipRenderer {
     struct Files: Equatable, Sendable { var video: URL, still: URL }
 
     enum Problem: LocalizedError {
-        case video
-        var errorDescription: String? { "The video could not be made." }
+        case video, pictures
+        var errorDescription: String? { self == .pictures ? "The pictures for this clip could not be drawn." : "The video could not be made." }
     }
 
     /// `name` is what the files are called when shared. `folder` must exist.
     static func render(_ spec: ClipSpec, title: String, recording: URL, transcript: TimedTranscript,
-                       folder: URL, name: String, progress: @Sendable (Double) -> Void = { _ in }) async throws -> Files {
+                       folder: URL, name: String, slides: ClipSlides? = nil, progress: @Sendable (Double) -> Void = { _ in }) async throws -> Files {
         let files = Files(video: folder.appendingPathComponent(name + ".mp4"), still: folder.appendingPathComponent("still.jpg"))
         let source = try AVAudioFile(forReading: recording)
         let duration = Double(source.length) / source.processingFormat.sampleRate
@@ -157,7 +211,7 @@ enum ClipRenderer {
 
         let length = Double(mix.left.count) / ClipAudio.rate
         let words = plan.words.map { ClipPlan.Word(text: $0.text, start: $0.start + ClipAudio.intro) }
-        guard let picture = ClipPicture(title: title, words: words, voice: mix.voice, length: length, mood: spec.mood) else { throw Problem.video }
+        guard let picture = ClipPicture(title: title, words: words, voice: mix.voice, length: length, mood: spec.mood, slides: slides) else { throw Problem.video }
         let silent = folder.appendingPathComponent("silent.mp4")
         defer { try? FileManager.default.removeItem(at: silent) }
         try await draw(picture, to: silent, still: files.still, progress: progress)

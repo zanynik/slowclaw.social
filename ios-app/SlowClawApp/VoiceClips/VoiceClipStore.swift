@@ -35,7 +35,8 @@ final class VoiceClipStore: ObservableObject {
 
     static func key(for b: Block) -> String? {
         guard let clip = b.clip else { return nil }
-        return hash(([String(version), b.id, b.title, clip.journalID, clip.mood.rawValue] + clip.quotes).joined(separator: "\u{1F}"))
+        // Clips without pictures keep the key they had.
+        return hash(([String(version), b.id, b.title, clip.journalID, clip.mood.rawValue] + clip.quotes + b.pictures + (b.pictures.isEmpty ? [] : clip.cues ?? [])).joined(separator: "\u{1F}"))
     }
 
     func state(of b: Block) -> State? { Self.key(for: b).flatMap { states[$0] } }
@@ -131,11 +132,21 @@ final class VoiceClipStore: ObservableObject {
         let work = done.deletingLastPathComponent().appendingPathComponent(key + "-making", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: work) }
         do {
+            var slides: ClipSlides?
+            if !b.pictures.isEmpty {
+                var images: [UIImage] = []
+                for svg in b.pictures {
+                    guard let image = await SVGRaster.render(svg) else { throw ClipRenderer.Problem.pictures }
+                    images.append(image)
+                }
+                slides = ClipSlides(images: images, cues: clip.cues ?? [])
+            }
+            let drawn = slides
             try? FileManager.default.removeItem(at: work)
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             try await Task.detached(priority: .utility) {
                 try await Self.render(clip, title: title, recordings: recordings, folder: work,
-                                      name: files.video.deletingPathExtension().lastPathComponent) { done in
+                                      name: files.video.deletingPathExtension().lastPathComponent, slides: drawn) { done in
                     Task { @MainActor in
                         if case .making = VoiceClipStore.shared.states[key] { VoiceClipStore.shared.states[key] = .making(done) }
                     }
@@ -161,14 +172,14 @@ final class VoiceClipStore: ObservableObject {
 
     /// Uses the recording that holds the words. Recordings without word timings are transcribed
     /// again first, on this phone.
-    nonisolated private static func render(_ clip: ClipSpec, title: String, recordings: [URL], folder: URL, name: String,
+    nonisolated private static func render(_ clip: ClipSpec, title: String, recordings: [URL], folder: URL, name: String, slides: ClipSlides?,
                                            progress: @escaping @Sendable (Double) -> Void) async throws {
         var problem: Error = ClipPlan.Problem.notFound
         for url in recordings {
             if TimedTranscriptStore.load(for: url) == nil { _ = await Transcriber.transcribe(url: url, requireTiming: true) }
             guard let transcript = TimedTranscriptStore.load(for: url) else { continue }
             do {
-                _ = try await ClipRenderer.render(clip, title: title, recording: url, transcript: transcript, folder: folder, name: name, progress: progress)
+                _ = try await ClipRenderer.render(clip, title: title, recording: url, transcript: transcript, folder: folder, name: name, slides: slides, progress: progress)
                 return
             } catch let error as ClipPlan.Problem { problem = error }
         }

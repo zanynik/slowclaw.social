@@ -153,7 +153,7 @@ struct SinglesView: View {
 
     static func name(_ kind: String) -> String {
         switch kind {
-        case "card": return "Quote cards"
+        case "card": return "Cards and slideshows"
         case "post": return "Short posts"
         case "video": return "Clips"
         default: return "Pieces"
@@ -268,6 +268,8 @@ extension BlockCard {
                 VoiceClipView(block: block)
             } else if let video = block.video {
                 ClipView(path: video) { picture }
+            } else if block.isSlideshow {
+                SlidesView(block: block)
             } else if works.hasPicture(block) {
                 picture
             }
@@ -452,6 +454,10 @@ struct ReactionBar: View {
         } else if let file = block.video.flatMap({ clips.files[$0] }) {
             // Once the film has been played it is on the phone, so share the film itself.
             ShareLink(item: file, subject: Text(block.title), message: Text(block.title)) { label() }
+        } else if block.isSlideshow {
+            let slides = SlideFile.all(of: block)
+            ShareLink(items: slides, subject: Text(block.title), message: works.isCard(block) ? nil : Text(block.title),
+                      preview: { SharePreview("\(block.title.isEmpty ? "Slide" : block.title), \($0.number) of \(slides.count)") }) { label() }
         } else if let img = works.image(for: block) {
             let picture = Image(uiImage: img)
             let words = isPost ? text : block.caption.isEmpty ? block.title : block.caption

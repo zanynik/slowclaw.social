@@ -15,9 +15,11 @@ struct ClipSpec: Codable, Hashable, Sendable {
     /// Passages as they stand in the entry, in the order they are to be heard.
     var quotes: [String]
     var mood: ClipMood
+    /// For a clip with pictures (`Block.pictures`): the words at which each picture after the first comes up.
+    var cues: [String]?
 
-    init(journalID: String, quotes: [String], mood: ClipMood) {
-        self.journalID = journalID; self.quotes = quotes; self.mood = mood
+    init(journalID: String, quotes: [String], mood: ClipMood, cues: [String]? = nil) {
+        self.journalID = journalID; self.quotes = quotes; self.mood = mood; self.cues = cues
     }
 
     init?(row: Any?) {
@@ -25,10 +27,15 @@ struct ClipSpec: Codable, Hashable, Sendable {
               let quotes = r["quotes"] as? [String], (1...8).contains(quotes.count),
               quotes.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
               quotes.reduce(0, { $0 + $1.count }) <= 6000 else { return nil }
-        self.init(journalID: id, quotes: quotes, mood: ClipMood(rawValue: r["mood"] as? String ?? "") ?? .calm)
+        self.init(journalID: id, quotes: quotes, mood: ClipMood(rawValue: r["mood"] as? String ?? "") ?? .calm,
+                  cues: r["cues"] as? [String])
     }
 
-    var row: [String: Any] { ["journal_id": journalID, "quotes": quotes, "mood": mood.rawValue] }
+    var row: [String: Any] {
+        var r: [String: Any] = ["journal_id": journalID, "quotes": quotes, "mood": mood.rawValue]
+        r["cues"] = cues
+        return r
+    }
 }
 
 /// Finds an edited passage among the timed words of a recording. The passage is what should be heard:
@@ -230,6 +237,28 @@ struct ClipPlan: Equatable, Sendable {
         if start < whole.end { cuts.append(Cut(start: start, end: whole.end)) }
         // A sliver between two gaps would only be a click.
         return cuts.filter { $0.length > 0.06 }
+    }
+
+    /// When each of `count` pictures comes up. The first is there from the start, and each of the others comes with its
+    /// cue, looked for after the one before. A picture whose cue is not found shares the time between its neighbours.
+    static func turns(_ words: [Word], cues: [String], count: Int) -> [Double] {
+        guard count > 1, let last = words.last else { return count > 0 ? [0] : [] }
+        let keys = words.map { ClipAligner.key(Substring($0.text)) }
+        var turns = [Double?](repeating: nil, count: count), from = 1
+        turns[0] = 0
+        for (k, cue) in cues.prefix(count - 1).enumerated() {
+            let wanted = cue.split(whereSeparator: \.isWhitespace).map(ClipAligner.key).filter { !$0.isEmpty }
+            guard !wanted.isEmpty, from + wanted.count <= keys.count,
+                  let at = (from...(keys.count - wanted.count)).first(where: { Array(keys[$0..<($0 + wanted.count)]) == wanted }) else { continue }
+            turns[k + 1] = max(0, words[at].start - 0.1)
+            from = at + 1
+        }
+        for k in 1..<count where turns[k] == nil {
+            let after = turns[k...].firstIndex { $0 != nil } ?? count
+            let a = turns[k - 1] ?? 0, b = after < count ? turns[after] ?? a : last.start + 1
+            turns[k] = a + (b - a) / Double(after - k + 1)
+        }
+        return turns.map { $0 ?? 0 }
     }
 
     /// Words in groups that fit the screen, broken at the end of a sentence where possible.

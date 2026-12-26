@@ -59,6 +59,12 @@ try {
   check('a book has its cover, and its words stay text', (await page.locator('.cover img').evaluate(im => im.naturalWidth)) > 0 && /A <i>short<\/i> book/.test(await page.locator('.cover h1').innerText()));
   await page.click('.start');
   check('reading starts at the first chapter and goes on to the next', /The empty shelf/.test(await page.locator('h1').innerText()));
+  const slides = page.locator('.piece .slides img');
+  check('a slideshow shows all its pictures, described by their words', (await slides.evaluateAll(all => all.map(im => im.alt).join('|'))) === 'Slide 1 of 3. A shelf|Slide 2 of 3. Nobody "reads" <b>|Slide 3 of 3. The end'
+    && existsSync(join(out, 'commons/the-empty-shelf-0b0b0b/slide-3.png')) && !existsSync(join(out, 'commons/one-page-each-0f0e0d/slide-2.png')));
+  await page.click('.slide-on');
+  await page.waitForFunction(() => document.querySelector('.slide-count').textContent === '2/3');
+  check('it can be turned, and the next picture is there', await slides.nth(1).evaluate(async im => { await im.decode(); return im.naturalWidth === 1080; }));
   await page.click('.turn .next');
   check('the last chapter leads back to the book', /Four chairs/.test(await page.locator('h1').innerText())
     && (await page.locator('.turn a[rel=prev]').count()) === 1 && (await page.locator('.turn a.next').count()) === 0

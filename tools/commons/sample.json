@@ -60,7 +60,7 @@
    "kind": "book",
    "title": "The empty shelf",
    "body": "Before the chairs there was a shelf.",
-   "svg": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#1d2b4f\"/><text x=\"100\" y=\"600\">A shelf</text></svg>",
    "caption": "",
    "summary": "Where it began.",
    "ideas": [
@@ -71,7 +71,11 @@
    "published_at": "2026-01-01T12:00:00+00:00",
    "updated_at": "2026-01-01T12:00:00+00:00",
    "collection_id": "a-short-book",
-   "position": 10
+   "position": 10,
+   "slides": [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#7a3350\"/><text x=\"100\" y=\"600\">Nobody &quot;reads&quot; &lt;b&gt;</text></svg>",
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#2e8c6a\"/><text x=\"100\" y=\"600\">The end</text></svg>"
+   ]
   },
   {
    "id": "one-page-each-0f0e0d",
@@ -91,7 +95,10 @@
    "published_at": "2026-01-01T09:00:00+00:00",
    "updated_at": "2026-01-01T09:00:00+00:00",
    "collection_id": null,
-   "position": 0
+   "position": 0,
+   "slides": [
+    "<svg onload=\"alert(1)\"></svg>"
+   ]
   }
  ],
  "collections": [

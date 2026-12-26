@@ -404,6 +404,27 @@ final class WorksTests: XCTestCase {
         XCTAssertNil(WorksStore.block(from: row)?.svg)
     }
 
+    func testSlidesAreAllOrNone() throws {
+        let one = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><text x="1">Four <tspan>chairs</tspan></text><text>&amp; a page</text></svg>"#
+        var row: [String: Any] = ["id": "b1", "work_id": "w1", "stage": "image", "svg": one, "slides": [one, one],
+                                  "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        let b = try XCTUnwrap(WorksStore.block(from: row))
+        XCTAssertTrue(b.isSlideshow)
+        XCTAssertEqual(b.pictures.count, 3)
+        XCTAssertEqual(b.label(workKind: "card"), "Slideshow")
+        XCTAssertEqual(WorksStore.row(from: b)["slides"] as? [String], [one, one])
+        XCTAssertEqual(SlideFile.all(of: b).map(\.number), [1, 2, 3])
+        XCTAssertEqual(SVGCheck.words(one), "Four chairs & a page")
+        row["clip"] = ["journal_id": "j1", "quotes": ["One two three"], "mood": "warm", "cues": ["two"]]
+        let clip = try XCTUnwrap(WorksStore.block(from: row))
+        XCTAssertFalse(clip.isSlideshow)
+        XCTAssertEqual(clip.clip?.cues, ["two"])
+        row["slides"] = [one, #"<svg onload="x()"></svg>"#]
+        let unsafe = try XCTUnwrap(WorksStore.block(from: row))
+        XCTAssertNil(unsafe.slides)
+        XCTAssertNotNil(unsafe.svg)
+    }
+
     func testATapOnPublishCountsForTheTextItWasMadeOn() throws {
         var row: [String: Any] = ["id": "b1", "work_id": "w1", "action": "publish", "revised_at": "2026-12-20T10:00:00Z",
                                   "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
@@ -585,6 +606,37 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertEqual(pages.flatMap { $0 }, words)
         XCTAssertEqual(pages.first?.last?.text, "here.")
         XCTAssertTrue(pages.allSatisfy { $0.reduce(0) { $0 + $1.text.count + 1 } <= 91 })
+    }
+
+    func testPicturesTurnWithTheWords() {
+        let words = "Stay a while, and stay long. Then go home.".split(separator: " ").enumerated().map { ClipPlan.Word(text: String($1), start: Double($0) + 1) }
+        // "stay" is looked for after the picture before it.
+        XCTAssertEqual(ClipPlan.turns(words, cues: ["and stay", "Then go"], count: 3), [0, 3.9, 6.9])
+        XCTAssertEqual(ClipPlan.turns(words, cues: ["not said", "then go"], count: 3), [0, 3.45, 6.9])
+        XCTAssertEqual(ClipPlan.turns(words, cues: [], count: 1), [0])
+        let spread = ClipPlan.turns(words, cues: [], count: 4)
+        XCTAssertEqual(spread, spread.sorted())
+        XCTAssertEqual(Set(spread).count, 4)
+    }
+
+    func testAClipShowsItsPictures() throws {
+        func plain(_ color: UIColor) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: 108, height: 135)).image { color.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 108, height: 135)) }
+        }
+        let words = ["One", "two", "three", "four"].enumerated().map { ClipPlan.Word(text: $1, start: Double($0) + 1) }
+        let picture = try XCTUnwrap(ClipPicture(title: "Counting", words: words, voice: [Float](repeating: 0.1, count: 48_000 * 5), length: 6, mood: .calm,
+                                                slides: ClipSlides(images: [plain(.red), plain(.blue)], cues: ["three"])))
+        func middle(at time: Double) throws -> [UInt8] {
+            let w = Int(ClipPicture.size.width), h = Int(ClipPicture.size.height)
+            let context = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            picture.draw(at: time, in: context)
+            let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self), at = (770 * w + 540) * 4
+            return [data[at], data[at + 1], data[at + 2]]
+        }
+        let first = try middle(at: 1), second = try middle(at: 4)
+        XCTAssertGreaterThan(first[0], 200); XCTAssertLessThan(first[2], 60)
+        XCTAssertGreaterThan(second[2], 200); XCTAssertLessThan(second[0], 60)
     }
 
     func testClipRows() {

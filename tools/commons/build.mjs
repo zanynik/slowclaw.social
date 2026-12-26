@@ -36,7 +36,7 @@ async function published() {
   return {
     authors: await rows('commons_authors?select=id,name,url&order=id'),
     collections: await rows('commons_collections?select=id,author,kind,title,summary,svg,updated_at&order=id'),
-    pieces: await rows('commons_pieces?select=id,author,collection_id,position,work_title,kind,title,body,svg,caption,summary,ideas,link,has_film,published_at,updated_at&order=published_at.desc,id'),
+    pieces: await rows('commons_pieces?select=id,author,collection_id,position,work_title,kind,title,body,svg,slides,caption,summary,ideas,link,has_film,published_at,updated_at&order=published_at.desc,id'),
   };
 }
 
@@ -50,7 +50,7 @@ const safeSvg = svg => typeof svg === 'string' && svg.length <= 60000 && /^\s*<s
   && !/<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=/i
     .test(svg.replace(/xmlns(:xlink)?\s*=\s*"http:\/\/www\.w3\.org\/[0-9]{4}\/(svg|xlink)"/gi, ''));
 const KINDS = { script: 'Scene', book: 'Chapter', essay: 'Essay', document: 'Text', email: 'Letter', post: 'Post', card: 'Quote card', video: 'Film', game: 'Game' };
-const kindOf = p => p.has_film ? 'Film' : p.collection?.kind === 'book' && ['essay', 'document'].includes(p.kind) ? 'Chapter' : KINDS[p.kind] || 'Text';
+const kindOf = p => p.has_film ? 'Film' : p.kind === 'card' && p.rest ? 'Slideshow' : p.collection?.kind === 'book' && ['essay', 'document'].includes(p.kind) ? 'Chapter' : KINDS[p.kind] || 'Text';
 // What the whole is called, and one part of it.
 const COLLECTIONS = { script: ['Script', 'scene'], book: ['Book', 'chapter'], essay: ['Essays', 'essay'], email: ['Letter', 'part'] };
 const wholeOf = c => (COLLECTIONS[c.kind] || ['Series', 'part'])[0];
@@ -70,6 +70,14 @@ const shape = svg => {
 // A quote card says it all in its picture; its words go in the picture's description.
 const isCard = p => p.kind === 'card' && p.picture && !p.has_film;
 const altOf = p => isCard(p) ? p.body : p.caption;
+// A slideshow: picture.png is the first, slide-2.png and so on come after it.
+const wordsIn = svg => [...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/gi)]
+  .map(m => m[1].replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim())
+  .filter(Boolean).join(' ');
+const slidesOf = p => [{ file: 'picture.png', svg: p.svg, ...p.picture }, ...p.rest];
+const strip = p => `<div class="strip${p.picture.width < p.picture.height ? ' upright' : ''}" tabindex="0" role="group" aria-label="${p.rest.length + 1} slides">
+${slidesOf(p).map((s, i) => `<img src="${s.file}" alt="${esc(`Slide ${i + 1} of ${p.rest.length + 1}. ${wordsIn(s.svg)}`)}" width="${s.width}" height="${s.height}"${i ? ' loading="lazy"' : ''}>`).join('\n')}
+</div>`;
 const prose = p => p.kind === 'script' ? `<div class="script">${esc(p.body)}</div>`
   : p.body.split(/\n\s*\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('\n');
 
@@ -166,6 +174,7 @@ function piecePage(p, a, more) {
 <h1>${esc(p.title)}</h1>
 <p class="muted">${byline(p, a)}</p>
 ${film ? `<video controls playsinline preload="${p.picture ? 'none' : 'metadata'}" src="${esc(film)}"${p.picture ? ' poster="picture.png"' : ''}></video>`
+    : p.rest ? strip(p)
     : p.picture ? `<img class="picture${isCard(p) ? ' card' : ''}" src="picture.png" alt="${esc(altOf(p))}" width="${p.picture.width}" height="${p.picture.height}">` : ''}
 ${isCard(p) ? '' : prose(p)}
 ${turn(p)}
@@ -180,6 +189,7 @@ ${turn(p)}
 </footer>
 </article>
 ${more.length ? `<section><h2 class="more">More from the commons</h2>${list(more, allAuthors)}</section>` : ''}
+<script src="/slides.js" defer></script>
 <script src="/commons.js" defer></script>`,
   });
 }
@@ -205,7 +215,7 @@ const about = () => page({
 function rss({ title, description, url, self, pieces, authors }) {
   const item = p => {
     const a = authors.get(p.author), picture = pictureOf(p), film = filmOf(p);
-    const html = `${picture ? `<p><img src="${esc(picture)}" alt="${esc(altOf(p))}"></p>` : ''}${film ? `<p><a href="${esc(pageOf(p))}">Watch the film</a></p>` : ''}${p.kind === 'script' ? `<pre>${esc(p.body)}</pre>` : prose(p)}`;
+    const html = `${p.rest ? slidesOf(p).map(s => `<p><img src="${esc(pageOf(p) + s.file)}" alt="${esc(wordsIn(s.svg))}"></p>`).join('') : picture ? `<p><img src="${esc(picture)}" alt="${esc(altOf(p))}"></p>` : ''}${film ? `<p><a href="${esc(pageOf(p))}">Watch the film</a></p>` : ''}${p.kind === 'script' ? `<pre>${esc(p.body)}</pre>` : prose(p)}`;
     return `<item>
 <title>${esc(p.title)}</title>
 <link>${esc(pageOf(p))}</link>
@@ -241,12 +251,22 @@ async function drawPictures(out, pieces, collections) {
   try {
     const context = await browser.newContext({ viewport: { width: 960, height: 540 }, javaScriptEnabled: false, offline: true });
     const tab = await context.newPage();
-    for (const [p, path] of drawable) {
-      const ratio = shape(p.svg), width = ratio < 1 ? 1080 : 960, height = Math.round(width / ratio);
+    const draw = async (svg, path) => {
+      const ratio = shape(svg), width = ratio < 1 ? 1080 : 960, height = Math.round(width / ratio);
       await tab.setViewportSize({ width, height });
-      await tab.setContent(`<style>body{margin:0}svg{display:block;width:${width}px;height:${height}px}</style>${p.svg}`);
+      await tab.setContent(`<style>body{margin:0}svg{display:block;width:${width}px;height:${height}px}</style>${svg}`);
       await tab.screenshot({ path });
-      p.picture = { width, height };
+      return { width, height };
+    };
+    for (const [p, path] of drawable) {
+      p.picture = await draw(p.svg, path);
+      // All or none: a story with a page missing makes no sense.
+      if (p.has_film || !Array.isArray(p.slides) || !p.slides.length || !p.slides.every(safeSvg)) continue;
+      p.rest = [];
+      for (const [i, svg] of p.slides.entries()) {
+        const file = `slide-${i + 2}.png`;
+        p.rest.push({ file, svg, ...await draw(svg, join(path, '..', file)) });
+      }
     }
   } finally { await browser.close(); }
 }

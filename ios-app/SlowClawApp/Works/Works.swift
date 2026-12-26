@@ -98,6 +98,13 @@ struct Block: Codable, Identifiable, Hashable {
     var bookPosition: Double? = nil
     /// Set on an idea for a book: the pieces it would have, in order. Its work is the book as it would be.
     var gathers: [String]? = nil
+    /// The pictures after `svg`, for a piece that people swipe through, or that a voice clip shows while it is heard.
+    var slides: [String]? = nil
+
+    /// Every picture, in order.
+    var pictures: [String] { svg.map { [$0] + (slides ?? []) } ?? [] }
+    /// Told in several pictures. A film or a voice clip has them inside.
+    var isSlideshow: Bool { slides?.isEmpty == false && svg != nil && video == nil && clip == nil }
 
     /// The work it is shown in.
     var homeID: String { bookID ?? workID }
@@ -135,7 +142,7 @@ struct Block: Codable, Identifiable, Hashable {
         case "essay": return "Essay"
         case "email": return "Letter"
         case "post": return "Short post"
-        case "card": return "Quote card"
+        case "card": return isSlideshow ? "Slideshow" : "Quote card"
         case "game": return "Game"
         default: return isOpen ? "Piece" : "Document"
         }
@@ -250,6 +257,8 @@ final class WorksStore: ObservableObject {
     private var imageCache: [String: UIImage] = [:]
     @Published private var drawn: [String: UIImage] = [:]
     private var drawing: Set<String> = []
+    /// Slides as compressed pictures, because a piece can have ten and iOS lets go of the unpacked ones by itself.
+    @Published private var drawnSlides: [String: UIImage] = [:]
 
     private struct Snapshot: Codable {
         var works: [Work]
@@ -349,6 +358,20 @@ final class WorksStore: ObservableObject {
               let img = UIImage(data: data) else { return nil }
         imageCache[key] = img
         return img
+    }
+
+    private static func slideKey(_ b: Block, _ index: Int) -> String { b.id + "@" + CloudDates.format(b.updatedAt) + "#\(index)" }
+
+    /// One picture of a slideshow, once it has been drawn. The first is the block's own picture.
+    func slide(_ index: Int, of b: Block) -> UIImage? { index == 0 ? image(for: b) : drawnSlides[Self.slideKey(b, index)] }
+
+    func drawSlide(_ index: Int, of b: Block) async {
+        guard index > 0 else { return await drawPicture(b) }
+        let key = Self.slideKey(b, index), all = b.pictures
+        guard all.indices.contains(index), drawnSlides[key] == nil, !drawing.contains(key) else { return }
+        drawing.insert(key)
+        defer { drawing.remove(key) }
+        if let img = await SVGRaster.render(all[index]), let data = img.jpegData(compressionQuality: 0.9) { drawnSlides[key] = UIImage(data: data) }
     }
 
     /// A quote card: its words are in the picture, so they are not repeated under it.
@@ -725,7 +748,9 @@ final class WorksStore: ObservableObject {
                      video: (r["video"] as? String).flatMap { ClipStore.isSafe($0) ? $0 : nil },
                      clip: ClipSpec(row: r["clip"]), commonsID: r["commons_id"] as? String,
                      surfacedAt: CloudDates.parse(r["surfaced_at"] as? String), bookID: r["book_id"] as? String,
-                     bookPosition: (r["book_position"] as? NSNumber)?.doubleValue, gathers: r["gathers"] as? [String])
+                     bookPosition: (r["book_position"] as? NSNumber)?.doubleValue, gathers: r["gathers"] as? [String],
+                     // All or none: a story with a page missing makes no sense.
+                     slides: (r["slides"] as? [String]).flatMap { svg != nil && (1...9).contains($0.count) && $0.allSatisfy(SVGCheck.isSafe) ? $0 : nil })
     }
 
     nonisolated static func reaction(from r: [String: Any]) -> BlockReaction? {
@@ -751,7 +776,7 @@ final class WorksStore: ObservableObject {
         ["id": b.id, "work_id": b.workID, "parent_id": b.parentID.map { $0 as Any } ?? NSNull(), "position": b.position,
          "title": b.title, "stage": b.stage.rawValue, "body": b.body, "revised_at": CloudDates.format(b.revisedAt),
          "history": b.history.map { ["at": CloudDates.format($0.at), "body": $0.body] },
-         "image": b.image.map { $0 as Any } ?? NSNull(), "svg": b.svg.map { $0 as Any } ?? NSNull(),
+         "image": b.image.map { $0 as Any } ?? NSNull(), "svg": b.svg.map { $0 as Any } ?? NSNull(), "slides": b.slides.map { $0 as Any } ?? NSNull(),
          "video": b.video.map { $0 as Any } ?? NSNull(), "clip": b.clip.map { $0.row as Any } ?? NSNull(), "caption": b.caption, "action": b.action.rawValue,
          "action_to": b.actionTo, "done_at": b.doneAt.map { CloudDates.format($0) as Any } ?? NSNull(),
          "book_id": b.bookID.map { $0 as Any } ?? NSNull(), "book_position": b.bookPosition.map { $0 as Any } ?? NSNull(), "gathers": b.gathers.map { $0 as Any } ?? NSNull(),
@@ -782,6 +807,16 @@ enum SVGCheck {
                                                 with: "", options: [.regularExpression, .caseInsensitive])
         return stripped.range(of: #"(<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=)"#,
                               options: [.regularExpression, .caseInsensitive]) == nil
+    }
+
+    /// The words written in a drawing, for people who cannot see it.
+    nonisolated static func words(_ svg: String) -> String {
+        guard let text = try? NSRegularExpression(pattern: #"<text\b[^>]*>(.*?)</text>"#, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return "" }
+        return text.matches(in: svg, range: NSRange(svg.startIndex..., in: svg)).compactMap { Range($0.range(at: 1), in: svg) }.map { r in
+            var line = svg[r].replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+            for (code, sign) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")] { line = line.replacingOccurrences(of: code, with: sign) }
+            return line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// Width / height from the viewBox, for laying the picture out before it is drawn.

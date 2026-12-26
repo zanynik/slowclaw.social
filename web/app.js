@@ -716,6 +716,18 @@ const safeSvg = s => typeof s === 'string' && s.length <= 60000 && /^\s*<svg[\s>
   && !/(<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=)/i
     .test(s.replace(/xmlns(:xlink)?\s*=\s*"http:\/\/www\.w3\.org\/[0-9]{4}\/(svg|xlink)"/gi, '')) ? s : null;
 const pictureOf = b => safeSvg(b.svg) ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(b.svg) : safeImage(b.image);
+// A piece told in several pictures: the first is b.svg, the others are b.slides. All or none, as in Works.swift.
+const slidesOf = b => safeSvg(b.svg) && Array.isArray(b.slides) && b.slides.length && b.slides.length <= 9 && b.slides.every(safeSvg) && !b.clip && !safeClip(b.video) ? [b.svg, ...b.slides] : null;
+// The words written in a drawing, for people who cannot see it.
+const wordsIn = svg => [...new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll('text')].map(t => t.textContent.trim()).filter(Boolean).join(' ');
+// Which slide each piece shows, kept across renders.
+const turned = new Map();
+function slidesView(b, slides) {
+  const [wide, high] = (b.svg.match(/viewBox\s*=\s*"([^"]*)"/) || [, ''])[1].trim().split(/[\s,]+/).slice(2).map(Number);
+  const strip = h('div', { class: 'strip' + (wide < high ? ' upright' : ''), tabindex: '0', role: 'group', 'aria-label': `${slides.length} slides` }, slides.map((s, i) =>
+    h('img', { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s), alt: `Slide ${i + 1} of ${slides.length}. ${wordsIn(s)}` })));
+  return slideControls(strip, turned.get(b.id) || 0, i => turned.set(b.id, i));
+}
 // A short film of the block, in the owner's private bucket; same rule as the check on blocks.video.
 const safeClip = s => typeof s === 'string' && /^[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,120}\.mp4$/.test(s) ? s : null;
 const safeHttps = s => typeof s === 'string' && /^https:\/\//i.test(s) ? s : null;
@@ -768,6 +780,12 @@ async function shareBlock(b) {
   const post = workByID(b.work_id)?.kind === 'post';
   const text = post && b.body ? b.body : [b.title, b.body].filter(Boolean).join('\n\n');
   try {
+    const slides = slidesOf(b);
+    if (slides && navigator.canShare) {
+      const files = [];
+      for (const [i, s] of slides.entries()) files.push(new File([await (await fetch(await svgToPng(s))).blob()], `${(b.title || 'slide').replace(/[^\w-]+/g, '-')}-${i + 1}.png`, { type: 'image/png' }));
+      if (navigator.canShare({ files })) { await navigator.share({ files, title: b.title }); return; }
+    }
     const img = safeImage(b.image) || (safeSvg(b.svg) ? await svgToPng(b.svg) : null);
     if (img && navigator.canShare) {
       const blob = await (await fetch(img)).blob();
@@ -916,7 +934,7 @@ function placement(b) {
   return { work: w, part: (w.kind === 'book' ? 'Chapter ' : 'Scene ') + (workBlocks(w.id).findIndex(x => x.id === b.id) + 1) };
 }
 function topLine(b, w) {
-  const kind = isProposal(b) ? 'Clip idea' : b.clip ? 'Voice clip' : safeClip(b.video) ? 'Short film' : KIND_NAME[w.kind] || 'Document';
+  const kind = isProposal(b) ? 'Clip idea' : b.clip ? 'Voice clip' : safeClip(b.video) ? 'Short film' : w.kind === 'card' && slidesOf(b) ? 'Slideshow' : KIND_NAME[w.kind] || 'Document';
   const entries = (b.journal_ids || []).map(id => state.journals.find(j => j.id === id)).filter(Boolean);
   const day = iso => { const d = new Date(iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
   const from = entries.length === 1 ? 'from your journal on ' + day(entries[0].created_at) : entries.length ? `from ${entries.length} journal entries` : null;
@@ -945,7 +963,8 @@ function bookIdeaCard(b, inFeed) {
 function blockCard(b, inFeed) {
   if (isBookIdea(b)) return bookIdeaCard(b, inFeed);
   const w = workByID(homeOf(b)), img = pictureOf(b);
-  const picture = img ? h('img', { src: img, alt: (isCard(b) ? b.body : b.caption) || b.title || '', loading: 'lazy', class: isCard(b) ? 'upright' : '' }) : null;
+  const slides = slidesOf(b);
+  const picture = slides ? slidesView(b, slides) : img ? h('img', { src: img, alt: (isCard(b) ? b.body : b.caption) || b.title || '', loading: 'lazy', class: isCard(b) ? 'upright' : '' }) : null;
   const notes = reactionsFor(b.id).filter(r => r.kind === 'note');
   // Three lines are enough to decide whether to read on.
   const cut = inFeed && !opened.has(b.id) && isLong(b.body || '');
@@ -1034,7 +1053,7 @@ const projectFilterBar = () => filterBar(projectFilter, f => { projectFilter = f
 const nothingFiltered = f => h('p', { class: 'muted' }, f === 'published' ? 'Nothing published yet. Press Publish on a piece you like.' : 'No drafts here: everything is published.');
 const piecesOf = w => workBlocks(w.id).filter(PIECES[projectFilter].shows);
 const PART_NAME = { script: 'scene', book: 'chapter', essay: 'essay' };
-const SINGLES = { card: 'Quote cards', post: 'Short posts', video: 'Clips' };
+const SINGLES = { card: 'Cards and slideshows', post: 'Short posts', video: 'Clips' };
 // The collections that have such a piece, the most recently worked-on first.
 const collections = () => state.works.works.filter(w => !w.deleted && isCollection(w) && piecesOf(w).length)
   .map(w => [w, lastActivity(w)]).sort((a, b) => b[1].localeCompare(a[1])).map(x => x[0]);
