@@ -110,8 +110,17 @@ try {
     && (await page.locator('.feed video, .feed .clip').count()) === 0);
   check('a voice clip says where to hear it', (await page.locator('.feed :text("A clip in your own voice")').count()) === 1);
   check('a voice clip is published from the phone only', (await page.locator('#b-block_3').count()) === 1
-    && (await page.locator('#b-block_3 .reactions button.primary').count()) === 0);
-  await page.click('.feed .block.card >> nth=0 >> button.link.small.muted');
+    && (await page.locator('#b-block_3 .reactions button.primary').innerText()) === 'Publish');
+  await page.click('#b-block_3 .reactions button.primary');
+  check('and the website says so', /in the iPhone app/.test(await page.locator('#status').innerText()));
+  const rows = await page.locator('.feed .reactions').evaluateAll(all => all.map(r => [...r.querySelectorAll('button')].slice(0, 4).map(b => b.title || b.innerText).join()));
+  check('every card has the same buttons, whatever it is', rows.length === 5 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
+  check('a piece the agent did not mark for publishing can be published too', (await page.locator('#b-block_2 .reactions button.primary').innerText()) === 'Publish');
+  check('a long piece shows three lines and more, a new version says so', (await page.locator('#b-block_1 .block-text.cut').count()) === 1
+    && (await page.locator('.feed .renewed').count()) === 1);
+  await page.click('#b-block_1 button:has-text("more")');
+  check('more shows the whole text', (await page.locator('#b-block_1 .block-text.cut').count()) === 0);
+  await page.click('.feed .block.card >> nth=0 >> .top-line button');
   await page.waitForSelector('.feed.work details');
   check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');
 
@@ -190,8 +199,8 @@ try {
   await cloud.click('.feed .clip');
   await cloud.waitForSelector('.feed video');
   check('website: the video plays from a signed link', (await cloud.locator('.feed video').getAttribute('src')).endsWith('/storage/v1/object/sign/slowclaw-works/' + clip + '?token=t'));
-  await cloud.locator('.feed .block.card >> nth=0 >> button[title=Good]').click();
-  await cloud.waitForSelector('.feed button.on[title=Good]');
+  await cloud.locator('.feed .block.card >> nth=0 >> button[title=Like]').click();
+  await cloud.waitForSelector('.feed button.on[title=Like]');
   check('website: a reaction keeps the player', (await cloud.locator('.feed video').count()) === 1 && signs === 1);
 
   check('website: only a published block that was improved since offers an update', (await cloud.locator('button:has-text("Publish update")').count()) === 1);
@@ -200,15 +209,30 @@ try {
   await cloud.waitForSelector('#b-block_1 :text("Update goes out soon")');
   check('website: a tap sends the update out', (await cloud.locator('button:has-text("Publish update")').count()) === 0);
 
-  check('website: a clip idea can be asked for, and not published', (await cloud.locator('#b-block_5 button.primary').allInnerTexts()).join() === 'Make a short clip');
-  await cloud.click('#b-block_5 button:has-text("Make a short clip")');
-  await cloud.waitForSelector('#b-block_5 :text("Your clip is made on the next run")');
+  check('website: a clip idea can be asked for, and not published', (await cloud.locator('#b-block_5 button.primary').allInnerTexts()).join() === 'Make clip');
+  await cloud.click('#b-block_5 button:has-text("Make clip")');
+  await cloud.waitForSelector('#b-block_5 :text("Making it soon")');
   await cloud.click('#b-block_5 button:has-text("Undo")');
-  await cloud.click('#b-block_5 button:has-text("No thanks")');
+  await cloud.click('#b-block_5 button[title=Dislike]');
   await cloud.waitForSelector('#b-block_5', { state: 'detached' });
   await cloud.click('#status button:has-text("Undo")');
-  await cloud.waitForSelector('#b-block_5 button:has-text("Make a short clip")');
-  check('website: a clip idea is put away with No thanks, and comes back with Undo', true);
+  await cloud.waitForSelector('#b-block_5 button:has-text("Make clip")');
+  check('website: a clip idea is put away with a thumbs-down, and comes back with Undo', true);
+
+  check('website: a card says what it is and where it comes from', /^Quote card · from your journal on /.test(await cloud.locator('#b-block_4 .top-line button').innerText())
+    && /^Scene · The reading group: a short film/.test(await cloud.locator('#b-block_2 .top-line button').innerText()));
+  await cloud.dblclick('#b-block_2 h2');
+  await cloud.waitForSelector('#b-block_2 button.on[title=Like]');
+  await cloud.click('#b-block_2 button[title=Dislike]');
+  await cloud.waitForSelector('#b-block_2', { state: 'detached' });
+  await cloud.goto(`http://localhost:${port}/#/projects`);
+  await cloud.click('button:has-text("Disliked")');
+  await cloud.waitForSelector('#b-block_2 button.on[title=Dislike]');
+  await cloud.click('#b-block_2 button[title=Dislike]');
+  await cloud.waitForSelector('#b-block_2', { state: 'detached' });
+  await cloud.goto(`http://localhost:${port}/#/feed`);
+  await cloud.waitForSelector('#b-block_2');
+  check('website: double click likes, and a disliked piece waits in Projects', true);
 
   cloud.once('dialog', d => d.accept());
   await cloud.click('#b-block_4 button:has-text("Take out")');

@@ -798,6 +798,47 @@ final class OpenModelTests: XCTestCase {
         XCTAssertEqual(store.thumb(for: id), .down)
         XCTAssertFalse(store.dirtyReactions.contains { $0.blockID == id })
     }
+
+    @MainActor func testAThumbsDownTakesAPieceOutUntilThereIsANewVersion() throws {
+        let store = WorksStore()
+        var row: [String: Any] = ["id": "ch", "work_id": "w-book", "action": "share", "created_at": "2026-12-20T10:00:00Z",
+                                  "revised_at": "2026-12-20T10:00:00Z", "surfaced_at": "2026-12-20T10:00:00Z", "updated_at": "2026-12-22T10:00:00Z"]
+        store.applyRemote(work: try XCTUnwrap(WorksStore.work(from: ["id": "w-book", "kind": "book", "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-19T10:00:00Z"])))
+        let chapter = try XCTUnwrap(WorksStore.block(from: row))
+        store.applyRemote(block: chapter)
+        XCTAssertFalse(chapter.isRenewed, "a new picture is no new version")
+        XCTAssertEqual(chapter.label(workKind: "book"), "Chapter")
+        store.like(chapter)
+        store.like(chapter)
+        XCTAssertEqual(store.thumb(on: chapter), .up)
+        store.toggleThumb(.down, block: chapter)
+        XCTAssertFalse(store.feed.contains { $0.id == "ch" })
+        XCTAssertTrue(store.disliked.contains { $0.id == "ch" })
+        XCTAssertEqual(store.justPutAway?.id, "ch")
+        row["updated_at"] = CloudDates.format(Date().addingTimeInterval(60))
+        store.applyRemote(block: try XCTUnwrap(WorksStore.block(from: row)))
+        XCTAssertFalse(store.feed.contains { $0.id == "ch" }, "a new picture does not bring it back")
+        row["surfaced_at"] = row["updated_at"]
+        let new = try XCTUnwrap(WorksStore.block(from: row))
+        store.applyRemote(block: new)
+        XCTAssertTrue(new.isRenewed)
+        XCTAssertNil(store.thumb(for: "ch"))
+        XCTAssertTrue(store.feed.contains { $0.id == "ch" })
+    }
+
+    /// The row under a card asks the store what is left to do, also for pieces that never had an approval.
+    @MainActor func testAnOpenPieceIsPublishedAndThenImproved() throws {
+        let store = WorksStore(), now = Date()
+        var b = Block(id: Block.openPrefix + "aa-1", workID: OpenKind.clip.workID, parentID: nil, position: 1, title: "t", stage: .video, body: "b", revisedAt: now,
+                      history: [], image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [],
+                      createdAt: now, updatedAt: now, deleted: false)
+        XCTAssertEqual(store.publishState(b), .draft)
+        b.commonsID = "t-0a1b2c"
+        b.doneAt = now.addingTimeInterval(5)
+        XCTAssertEqual(store.publishState(b), .out)
+        b.revisedAt = now.addingTimeInterval(9)
+        XCTAssertEqual(store.publishState(b), .improved)
+    }
 }
 
 /// The version for friends: nothing syncs, ideas come first, and only general subjects are searched.

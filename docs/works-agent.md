@@ -4,7 +4,7 @@ A scheduled Claude session follows this file every few hours. It turns the owner
 **finished things**, like a scene of a script, a passage, a storyboard frame or an email draft. It
 keeps each one as a small **block** of a **work** and shows it in the Feed of the app and of
 slowclaw.social. The owner never talks to it. They journal, look at the Feed, and react: 👍, 👎, a
-note saying what to change, **Make a short clip** or **Publish**. The owner set this up and asked for it to run without
+note saying what to change, **Make clip** or **Publish**. The owner set this up and asked for it to run without
 asking each time. Edit this file to change how it behaves.
 
 How it fits together:
@@ -121,11 +121,15 @@ Fields (see `supabase/migrations/20261220120000_works.sql`):
 - **Film:** `video` is the path of the clip. Never write it yourself: the upload sets it, and sets
   `stage = 'video'`. Keep the block's `svg`: it is the picture the owner taps to play.
 - **Voice clip:** `clip`, only as described under Voice clips.
-- **What the owner can do with it:** `action` is `share`, `send` (an email: set `action_to` to the
+- **What it is for:** `action`, see step 6. Older blocks may say `share`; they can be published all the same. The values are `share`, `send` (an email: set `action_to` to the
   address) or `publish`.
 - **Where it came from:** `journal_ids`, the entries it was made from.
 
 Always set `updated_at = now()` when you change a row.
+
+**When a piece is back at the top of the Feed:** when its text was really rewritten (about one word in seven or more), when its
+film arrives, or with your first change after a comment. A new picture or a small fix does not do it. The database decides this and keeps it
+in `surfaced_at`: never write that column, and never reword a text only to bring it up.
 
 **Writing.** Stay close to what the owner said: their scenes, their images, their words where they
 gave them. Fill in craft, like format, rhythm, stage directions and dialogue that serves their idea,
@@ -150,7 +154,7 @@ and how to make them. Follow it, with the owner's `idea-to-video` skill for voic
 skill is not available, skip the clip, say so in the run summary, and do everything else as usual.
 
 **Only when asked.** Never make a film on your own idea. Propose it, and make it when the owner taps
-**Make a short clip** (a `film` reaction). The one exception: an entry or a note that asks for a film of something
+**Make clip** (a `film` reaction). The one exception: an entry or a note that asks for a film of something
 counts as the tap. Make the proposal block and the film in the same run.
 
 **Proposing.** Look for what others would gain from: something in the entries, ideas, pieces or their `thinking` that
@@ -165,7 +169,7 @@ could be shared as a short clip. It need not be a scene, nor be a block yet. Put
 - A proposal that got no answer in seven days: set `deleted = true` on it, so a better one can take its place.
 
 A proposal is a block of its own in the work it comes from, just after its source: `stage = 'video'`, no `video`,
-no `clip`, `action = 'none'`. The apps know it by exactly that and show Make a short clip and No thanks.
+no `clip`, `action = 'none'`. The apps know it by exactly that and show Make clip in the place of Publish. A 👎 puts it away.
 - If it comes from no work, put it in the work `short-clips` (create it once: kind `video`, title "Short clips", a cover, no
   `page_id`).
 - `parent_id`: the block it comes from, if there is one. `journal_ids`: the entries.
@@ -177,6 +181,7 @@ no `clip`, `action = 'none'`. The apps know it by exactly that and show Make a s
 **Answers.** Look at all proposals in every run, not only at reactions after the mark:
 - `film`, and no `video` yet: make the film. The oldest tap first, at most one film per run. The others wait.
 - `note`: change the proposal as asked. With a `film` as well, make the film as the note says.
+- `up`: the owner likes the idea but has not asked for the film. Wait for the tap.
 - `down`: the owner said no. Leave it, and learn from it what not to propose.
 - The film did not work out: say why in one plain line in the block's `caption`, and try again in the next run.
   Put the kind back when the film is there.
@@ -185,7 +190,7 @@ no `clip`, `action = 'none'`. The apps know it by exactly that and show Make a s
 film, as plain readable text, and `action = 'publish'`. The upload adds the film. Then the usual rules apply: 👍, 👎, a
 note, Publish.
 
-**Changing a film.** If a `note` or a 👎 on a block with a film asks for a change to it, remake that film. This
+**Changing a film.** If a `note` on a block with a film asks for a change to it, remake that film. This
 needs no new tap, comes before new films, and counts as the one film of the run. Never remake the film of a block that
 waits to be published (an `approve` that counts, see step 4): the owner approved the film they saw.
 
@@ -330,7 +335,7 @@ no `page_id`). One block per post, `stage = 'text'`, `action = 'publish'`:
 - `svg`: optional, a picture of 960×540 like the others, when one makes the post better. Then `stage = 'image'`.
 - `journal_ids`: the entry.
 
-A `note` or 👎 is handled as in step 4, and `position` counts up by 10 in both works. When a thought clearly
+A `note` or a 👎 is handled as in step 4, and `position` counts up by 10 in both works. When a thought clearly
 belongs to a work that exists, it may still be a card or a post: name that work in the `summary` you give
 the commons.
 
@@ -356,7 +361,9 @@ the commons.
    - **Works:** all `works`, and the `blocks` of any work involved.
 4. **Act on reactions first.** They are the owner steering.
    - `note`: change the block as asked. If the note asks for something new, start a new block.
-   - `down` without a note: try a clearly different take on the block.
+   - `down`: the owner does not want this piece, and the apps have taken it out of the Feed. Learn from it what not to make.
+     Do not write another take, and from then on do not improve, continue, illustrate, film or publish that block. Only a
+     `note` that is newer than the `down` changes this: make the version it asks for, and the piece is back in the Feed.
    - `up`: leave the text; it may move to the next stage.
    - `film`: the owner wants the clip you proposed. Make it in step 7, as described under Videos. It is not
      a tap on Publish. Answers to a proposal are under Videos, too, not here.
@@ -383,7 +390,7 @@ the commons.
    - **A passage worth hearing:** make a voice clip of it, as described under Voice clips.
    - **A thought that stands alone:** make a quote card or a short post of it, as described there.
    - **Nothing new at all** (no new entries and no reactions): take the work whose last change is
-     oldest among those with no 👎 waiting (not voice clips, quote cards or short posts), and move it one step: improve a
+     oldest (not disliked pieces, voice clips, quote cards or short posts), and move it one step: improve a
      piece that says less than its idea's `thinking` and linked entries now do, or add the next block it clearly needs
      (the next scene, the next essay in a series, a storyboard frame for a text block with a 👍),
      using only what earlier journals already said. One block per quiet run, never more.
@@ -395,7 +402,7 @@ the commons.
    - Keep what works: the title, the opening and the lines that carry it. Change the passage that the new entry
      bears on. The database keeps the earlier version, and the owner can open it.
    - Add the entries you used to `journal_ids`, and name the piece and what is new in the run summary.
-   - Leave alone: a piece that waits to be published (`approve` newer than `revised_at`, and `done_at` null
+   - Leave alone: a piece with a 👎, a piece that waits to be published (`approve` newer than `revised_at`, and `done_at` null
      or older than the `approve`), one with a `video`, one with a 👍 unless the entry changes its point, quote
      cards, short posts, voice clips, and anything the owner has sent.
    - **A published piece** (`done_at` set) may be improved too. What is public stays as it is: change only the
@@ -403,10 +410,10 @@ the commons.
      nothing goes out before the owner taps it.
 
    In `journal_ids` of every block, name all the entries it draws on, not only the newest.
-6. **Write the blocks** as described above. Choose `action`:
-   - `publish` for pieces of a public work (script, book, essay);
-   - `send` for an email, with `action_to` set;
-   - `share` for anything else worth showing.
+6. **Write the blocks** as described above. Set `action = 'publish'`, whatever the kind of work, books and documents
+   too. Only an email to someone is `send`, with the address in `action_to`, and a clip idea is `none`. The owner sees the same
+   buttons under every piece, Publish among them, so `action` never says whether something is fit to be
+   published: the owner's tap and hard rule 2 decide that.
 7. **Bring something to Discover:** follow `docs/discovery-agent.md`. It has its own limits, separate
    from the blocks. Do it even when there is nothing new for the Feed, and before the video, so a
    long film never crowds it out. Then, as described under Videos, make at most one
@@ -449,7 +456,7 @@ the commons.
       `https://zanynik.com/works/<work id>.html`.
    6. **Put it in the commons,** where every SlowClaw user's Discover can find it. Take every block
       that is published but has no piece yet, so that one that failed earlier is caught up:
-      `select id from public.blocks b where user_id = '<owner id>' and action = 'publish' and done_at
+      `select id from public.blocks b where user_id = '<owner id>' and done_at
       is not null and not deleted and not exists (select 1 from public.commons_pieces p where
       p.user_id = b.user_id and p.block_id = b.id and (p.status <> 'live' or p.updated_at >= b.done_at -
       interval '10 minutes'));`.

@@ -40,8 +40,30 @@ struct FeedView: View {
             }
             .navigationTitle("Feed")
             .refreshable { await cloud.sync(); writer.kick() }
+            .safeAreaInset(edge: .bottom) { if let b = works.justPutAway { PutAwayNote(block: b) } }
         }
         .onDisappear { works.markLooked() }
+    }
+}
+
+/// Offers for a few seconds to take a thumbs-down back.
+struct PutAwayNote: View {
+    @EnvironmentObject private var works: WorksStore
+    let block: Block
+
+    var body: some View {
+        HStack {
+            Text("Out of your Feed. It is in Projects, under Disliked.").font(.footnote)
+            Spacer()
+            Button("Undo") { withAnimation { works.toggleThumb(.down, block: block) } }.font(.footnote.weight(.semibold))
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal).padding(.bottom, 8)
+        .task(id: block.id) {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled, works.justPutAway?.id == block.id { withAnimation { works.justPutAway = nil } }
+        }
     }
 }
 
@@ -181,50 +203,43 @@ struct ProjectView: View {
     }
 }
 
-/// One block: its work, stage, picture, text, and what the owner can do with it.
+/// One block, built the same for every kind: where it comes from, the picture, the words, and one row of buttons.
 struct BlockCard: View {
     @EnvironmentObject private var works: WorksStore
+    @EnvironmentObject private var store: Store
     @ObservedObject private var writer = OpenWriter.shared
     let block: Block
     var inFeed = false
+    @State private var showsAll = false
+    @State private var justLiked = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if inFeed, let w = works.work(block.workID) {
                 NavigationLink { WorkView(workID: w.id, focus: block.id) } label: {
-                    HStack(spacing: 6) {
-                        Text(w.title).font(.caption.weight(.semibold))
-                        Text("· \(block.isProposal ? "Clip idea" : block.stage.label) · \(block.changedAt.formatted(.relative(presentation: .named)))")
-                            .font(.caption)
-                        Spacer()
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(topLine(w)).font(.caption).lineLimit(2).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        if block.isRenewed { Text("Updated").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor) }
                         if let source { Text(source.label).font(.caption2.weight(.semibold)).foregroundStyle(source.colour) }
                         Image(systemName: "chevron.right").font(.caption2)
                     }
                     .foregroundStyle(.secondary)
                 }
             }
-            // A quote card says it all in its picture.
-            if !block.title.isEmpty, !isCard { Text(block.title).font(.headline) }
-            if block.clip != nil {
-                VoiceClipView(block: block)
-            } else if let video = block.video {
-                ClipView(path: video) { picture }
-            } else if works.hasPicture(block) {
-                picture
-            }
-            if !block.body.isEmpty, !isCard {
-                Text(block.body)
-                    .font(works.work(block.workID)?.kind == "script" && !block.isProposal ? .system(.callout, design: .monospaced) : .body)
-                    .lineLimit(inFeed ? 10 : nil)
-                    .textSelection(.enabled)
-            }
-            if !block.caption.isEmpty, !isCard {
-                Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
-            }
+            piece
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { like() }
+                .overlay {
+                    if justLiked {
+                        Image(systemName: "hand.thumbsup.fill").font(.system(size: 64)).foregroundStyle(.white).shadow(radius: 8)
+                            .transition(.scale.combined(with: .opacity)).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
             if writer.rewriting.contains(block.id) {
                 HStack(spacing: 8) { ProgressView(); Text("Changing it…").font(.footnote).foregroundStyle(.secondary) }
             }
-            if block.isProposal { ProposalBar(block: block) } else { ReactionBar(block: block) }
+            ReactionBar(block: block)
         }
         .padding(inFeed ? 14 : 0)
         .background(inFeed && source != nil ? AnyShapeStyle(source!.colour.opacity(0.14)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 14))
@@ -236,6 +251,60 @@ extension BlockCard {
     /// Who made it. Only told apart once the open model is on trial.
     private var source: PieceSource? { writer.since == nil || CloudSync.shared.phoneOnly ? nil : block.isOpen ? .open : .claude }
     private var isCard: Bool { works.isCard(block) }
+    /// Three lines are enough to decide whether to read on.
+    private var isCut: Bool { inFeed && !showsAll && Self.isLong(block.body) }
+    static func isLong(_ text: String) -> Bool { text.count > 140 || text.filter(\.isNewline).count > 2 }
+
+    /// "Chapter · Zero Profit · from your journal on 23 December"
+    private func topLine(_ w: Work) -> String {
+        // Cards, posts and clips lie in one big work each, whose name says nothing new.
+        let named = !block.isOpen && !["card", "post", "video"].contains(w.kind)
+        let entries = block.journalIDs.compactMap { store.journal($0) }.filter { !$0.deleted }
+        var from: String?
+        if entries.count == 1, let at = entries.first?.createdAt {
+            let thisYear = Calendar.current.isDate(at, equalTo: Date(), toGranularity: .year)
+            from = "from your journal on " + at.formatted(thisYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
+        } else if entries.count > 1 { from = "from \(entries.count) journal entries" }
+        return [block.label(workKind: w.kind), named ? w.title : nil, from].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func like() {
+        works.like(block)
+        withAnimation(.spring(duration: 0.25)) { justLiked = true }
+        Task {
+            try? await Task.sleep(for: .seconds(0.7))
+            withAnimation { justLiked = false }
+        }
+    }
+
+    /// The picture first, then the words. A quote card says it all in its picture.
+    private var piece: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if block.clip != nil {
+                VoiceClipView(block: block)
+            } else if let video = block.video {
+                ClipView(path: video) { picture }
+            } else if works.hasPicture(block) {
+                picture
+            }
+            if !block.title.isEmpty, !isCard { Text(block.title).font(.headline) }
+            if !block.body.isEmpty, !isCard {
+                Text(block.body)
+                    .font(works.work(block.workID)?.kind == "script" && !block.isProposal ? .system(.callout, design: .monospaced) : .body)
+                    .lineLimit(isCut ? 3 : nil)
+                    .textSelection(.enabled)
+                if isCut {
+                    Button("more") { withAnimation { showsAll = true } }
+                        .buttonStyle(.borderless).font(.callout).foregroundStyle(.secondary)
+                        .accessibilityLabel("Show the whole text")
+                }
+            }
+            if !block.caption.isEmpty, !isCard, !isCut || block.isProposal {
+                Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     /// The block's picture, or a grey frame while it is drawn (or when a video has no picture).
     fileprivate var picture: some View {
@@ -254,33 +323,8 @@ extension BlockCard {
     }
 }
 
-/// Under an idea for a short clip: nothing is made until the owner asks for it.
-struct ProposalBar: View {
-    @EnvironmentObject private var works: WorksStore
-    let block: Block
-    @State private var writingNote = false
-
-    var body: some View {
-        HStack(spacing: 18) {
-            if works.filmAsked(block.id) {
-                Label("Your clip is made on the next run", systemImage: "clock").font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("Undo") { works.toggleFilm(block) }.font(.callout)
-            } else {
-                Button("No thanks") { withAnimation { works.toggleThumb(.down, block: block) } }.foregroundStyle(.secondary)
-                Button { writingNote = true } label: { Image(systemName: "text.bubble") }
-                    .accessibilityLabel("Say what to change")
-                Spacer()
-                Button { works.toggleFilm(block) } label: { Label("Make a short clip", systemImage: "film") }
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .buttonStyle(.borderless)
-        .sheet(isPresented: $writingNote) { NoteSheet(block: block) }
-    }
-}
-
-/// Thumbs, a note, and the one button that sends the block into the world.
+/// The same row under every card, whatever it is: like, dislike, comment, share, and on the right the one step
+/// that is left to the owner. That is Publish, or for an idea for a clip, having it made.
 struct ReactionBar: View {
     @EnvironmentObject private var works: WorksStore
     @ObservedObject private var clips = ClipStore.shared
@@ -294,20 +338,31 @@ struct ReactionBar: View {
     @State private var publishingOpen = false
 
     var body: some View {
-        let thumb = works.thumb(for: block.id)
+        let thumb = works.thumb(on: block)
         HStack(spacing: 18) {
             Button { works.toggleThumb(.up, block: block) } label: {
                 Image(systemName: thumb == .up ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
-            .accessibilityLabel("Good")
-            Button { works.toggleThumb(.down, block: block) } label: {
+            .accessibilityLabel("Like")
+            // The piece leaves the Feed with this.
+            Button { withAnimation { works.toggleThumb(.down, block: block) } } label: {
                 Image(systemName: thumb == .down ? "hand.thumbsdown.fill" : "hand.thumbsdown")
             }
-            .accessibilityLabel("Not right")
+            .accessibilityLabel("Dislike")
             Button { writingNote = true } label: { Image(systemName: "text.bubble") }
-                .accessibilityLabel("Say what to change")
-            Spacer()
-            primary
+                .accessibilityLabel("Comment")
+            if block.action == .send, let url = mailURL {
+                Menu {
+                    Button { openURL(url) } label: { Label("Send as email", systemImage: "envelope") }
+                    share { Label("Share", systemImage: "square.and.arrow.up") }
+                } label: { shareIcon }
+                .accessibilityLabel("Share")
+            } else {
+                share { shareIcon }.accessibilityLabel("Share")
+            }
+            Spacer(minLength: 0)
+            Group { if block.isProposal { film } else { publish } }
+                .lineLimit(1).minimumScaleFactor(0.8)
         }
         .buttonStyle(.borderless)
         .font(.body)
@@ -322,7 +377,8 @@ struct ReactionBar: View {
                 ? "This clip, with your voice, is uploaded now. It goes to the commons on slowclaw.social, where anyone can play it, on the next run of your works agent. The rest of the recording stays on this iPhone."
                 : block.isPublished
                 ? "It was improved since you published it. On the next run of your works agent, this version takes the place of the public one."
-                : "It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
+                : (works.work(block.workID)?.kind == "email" ? "This was written as a letter to someone. " : "")
+                    + "It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
         }
         .confirmationDialog("Take this out of the commons?", isPresented: $confirmWithdraw, titleVisibility: .visible) {
             Button("Take it out", role: .destructive) {
@@ -342,92 +398,82 @@ struct ReactionBar: View {
         } message: { Text(problem ?? "") }
     }
 
-    @ViewBuilder private var primary: some View {
-        switch block.action {
-        case .none:
-            EmptyView()
-        case .share:
-            HStack(spacing: 14) {
-                share
-                if block.isOpen, block.clip == nil { openPublish }
-            }
-        case .send:
-            HStack(spacing: 14) {
-                share
-                if let url = mailURL {
-                    Button { openURL(url) } label: { Label("Send", systemImage: "paperplane") }
-                        .buttonStyle(.borderedProminent)
+    /// Nothing is made of a clip idea until the owner asks for it.
+    @ViewBuilder private var film: some View {
+        if works.filmAsked(block.id) {
+            Menu {
+                Section("It is made on the next run of your works agent.") {
+                    Button { works.toggleFilm(block) } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                 }
-            }
-        case .publish:
-            let state = works.publishState(block)
-            HStack(spacing: 14) {
-                share
-                if state == .improved, block.clip == nil {
-                    Button("Publish update") { confirmPublish = true }.buttonStyle(.bordered).font(.callout)
-                } else if state == .updating {
-                    Image(systemName: "clock").foregroundStyle(.secondary).accessibilityLabel("The update goes out soon")
-                }
-                if let url = block.commonsURL {
-                    published(url)
-                } else if let url = block.safeDoneURL {
-                    Link(destination: url) { Label("Published", systemImage: "checkmark.circle") }
-                } else if block.doneAt != nil {
-                    Label("Published", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-                } else if voiceClips.publishing.contains(block.id) {
-                    ProgressView()
-                } else if state == .queued, voiceClips.isUploaded(block) {
-                    Label("Publishing soon", systemImage: "clock").foregroundStyle(.secondary).font(.callout)
-                } else {
-                    Button { confirmPublish = true } label: { Label("Publish", systemImage: "globe") }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(block.clip != nil && voiceClips.files(for: block) == nil)
-                }
-            }
-        }
-    }
-
-    private func published(_ url: URL) -> some View {
-        Menu {
-            Link(destination: url) { Label("Open in the commons", systemImage: "globe") }
-            if let own = block.safeDoneURL { Link(destination: own) { Label("Open on \(own.host() ?? "the web")", systemImage: "safari") } }
-            Button(role: .destructive) { confirmWithdraw = true } label: { Label("Take out of the commons", systemImage: "minus.circle") }
-        } label: { Label("Published", systemImage: "checkmark.circle") }
-    }
-
-    /// A piece made on this phone goes out from this phone, right after the tap.
-    @ViewBuilder private var openPublish: some View {
-        if let url = block.commonsURL {
-            if let doneAt = block.doneAt, block.revisedAt > doneAt {
-                Button("Publish update") { publishingOpen = true }.buttonStyle(.bordered).font(.callout)
-            }
-            published(url)
+            } label: { Label("Making it soon", systemImage: "clock") }
+            .font(.callout)
         } else {
-            Button { publishingOpen = true } label: { Label("Publish", systemImage: "globe") }.buttonStyle(.borderedProminent)
+            Button { works.toggleFilm(block) } label: { Label("Make clip", systemImage: "film") }
+                .buttonStyle(.borderedProminent)
         }
     }
 
-    @ViewBuilder private var share: some View {
+    /// Always asks before anything goes out.
+    @ViewBuilder private var publish: some View {
+        let state = works.publishState(block)
+        if voiceClips.publishing.contains(block.id) {
+            ProgressView()
+        } else if block.isPublished {
+            published(state)
+        } else if state == .queued, voiceClips.isUploaded(block) {
+            Label("Publishing soon", systemImage: "clock").foregroundStyle(.secondary).font(.callout)
+        } else {
+            Button { askToPublish() } label: { Label("Publish", systemImage: "globe") }
+                .buttonStyle(.borderedProminent)
+                .disabled(block.clip != nil && voiceClips.files(for: block) == nil)
+        }
+    }
+
+    /// A piece made on this phone goes out from this phone, right after the tap; the works agent sends out the rest.
+    private func askToPublish() {
+        if block.isOpen { publishingOpen = true } else { confirmPublish = true }
+    }
+
+    @ViewBuilder private func published(_ state: PublishState) -> some View {
+        // The works agent makes a changed clip a new one, which the phone has to upload first.
+        let improved = state == .improved && (block.clip == nil || block.isOpen)
+        if improved || block.commonsURL != nil || block.safeDoneURL != nil {
+            Menu {
+                if improved { Button { askToPublish() } label: { Label("Publish update", systemImage: "arrow.up.circle") } }
+                if state == .updating { Text("The update goes out soon") }
+                if let url = block.commonsURL { Link(destination: url) { Label("Open in the commons", systemImage: "globe") } }
+                if let own = block.safeDoneURL { Link(destination: own) { Label("Open on \(own.host() ?? "the web")", systemImage: "safari") } }
+                if block.commonsURL != nil {
+                    Button(role: .destructive) { confirmWithdraw = true } label: { Label("Take out of the commons", systemImage: "minus.circle") }
+                }
+            } label: {
+                if improved { Label("Update", systemImage: "arrow.up.circle") }
+                else if state == .updating { Label("Updating soon", systemImage: "clock") }
+                else { Label("Published", systemImage: "checkmark.circle") }
+            }
+        } else {
+            Label("Published", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        }
+    }
+
+    private var shareIcon: some View { Image(systemName: "square.and.arrow.up") }
+
+    @ViewBuilder private func share<L: View>(@ViewBuilder label: () -> L) -> some View {
         // A post goes out as it is written; its title is only a label here.
         let isPost = works.work(block.workID)?.kind == "post"
         let text = isPost && !block.body.isEmpty ? block.body : [block.title, block.body].filter { !$0.isEmpty }.joined(separator: "\n\n")
         if let files = voiceClips.files(for: block) {
-            ShareLink(item: files.video, subject: Text(block.title)) { Image(systemName: "square.and.arrow.up") }
-            .accessibilityLabel("Share clip")
+            ShareLink(item: files.video, subject: Text(block.title)) { label() }
         } else if let file = block.video.flatMap({ clips.files[$0] }) {
             // Once the film has been played it is on the phone, so share the film itself.
-            ShareLink(item: file, subject: Text(block.title), message: Text(block.title)) {
-                Image(systemName: "square.and.arrow.up")
-            }
+            ShareLink(item: file, subject: Text(block.title), message: Text(block.title)) { label() }
         } else if let img = works.image(for: block) {
             let picture = Image(uiImage: img)
             let words = isPost ? text : block.caption.isEmpty ? block.title : block.caption
             ShareLink(item: picture, subject: Text(block.title), message: works.isCard(block) ? nil : Text(words),
-                      preview: SharePreview(block.title.isEmpty ? "Picture" : block.title, image: picture)) {
-                Image(systemName: "square.and.arrow.up")
-            }
+                      preview: SharePreview(block.title.isEmpty ? "Picture" : block.title, image: picture)) { label() }
         } else {
-            ShareLink(item: text, subject: Text(block.title)) { Image(systemName: "square.and.arrow.up") }
+            ShareLink(item: text, subject: Text(block.title)) { label() }
         }
     }
 
