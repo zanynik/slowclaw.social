@@ -1,0 +1,29 @@
+name: TestFlight for friends
+
+# Gives the newest TestFlight build to the group behind the public link and sends it to Apple's TestFlight check. Run it by
+# hand from the Actions tab. It submits nothing to the App Store.
+
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: store-friends
+    cancel-in-progress: false
+
+jobs:
+    send:
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+            - name: Send the newest build
+              env:
+                  ASC_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+                  ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+                  APP_BUNDLE_ID: com.slowclaw.app
+              run: node tools/store/friends.mjs
