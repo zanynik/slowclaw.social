@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The open-model half of the Feed, on trial beside the works agent: after an entry is ready, this phone gathers
-/// what belongs to it, asks the sealed model whether anything is worth making, has it written, and keeps the result
+/// what belongs to it, asks the open model whether anything is worth making, has it written, and keeps the result
 /// here. Nothing it makes is synced. It works only while the app is open, or for a moment after.
 /// On a phone-only account it is the only writer, and it also keeps the ideas: each entry first updates the map, and
 /// pieces are then written with only the ideas the entry touches.
@@ -92,7 +92,7 @@ final class OpenWriter: ObservableObject {
             } catch {
                 guard !Task.isCancelled else { status = nil; return }
                 status = error.localizedDescription
-                if (error as? SealedAI.Problem)?.waits == true { tries[j.id] = 0 }
+                if (error as? OpenModel.Problem)?.waits == true { tries[j.id] = 0 }
                 return
             }
         }
@@ -120,7 +120,7 @@ final class OpenWriter: ObservableObject {
         while enabled, !Task.isCancelled, next() == nil, let b = nextPicture(), let kind = OpenKind(workID: b.workID), let rules = OpenDraw.rules(kind) {
             status = "Drawing a picture…"
             do {
-                let reply = try await SealedAI.shared.ask(rules: rules, material: "<piece>\n\(b.title)\n\n\(b.body)\n</piece>", effort: "low")
+                let reply = try await OpenModel.ask(rules: rules, material: "<piece>\n\(b.title)\n\n\(b.body)\n</piece>", effort: "low")
                 if let drawing = OpenDraw.svg(reply, kind: kind), let svg = kind == .card ? OpenCard.svg(b.body, on: drawing) : drawing, SVGCheck.isSafe(svg) {
                     WorksStore.shared.setPicture(svg, on: b)
                     pictures[Self.pictureKey(b)] = 9
@@ -156,8 +156,8 @@ final class OpenWriter: ObservableObject {
         guard mapsIdeas, !atlas.isMapped(j) else { return }
         status = "Connecting it to your ideas…"
         let material = Self.entry(j) + "\n\n" + (await atlas.outline(near: j.body))
-        let reply = try await SealedAI.shared.ask(rules: IdeaPrompt.rules, material: material, effort: "high")
-        guard let answer = IdeaPrompt.answer(reply) else { throw SealedAI.Problem(message: "The open model's answer could not be read.") }
+        let reply = try await OpenModel.ask(rules: IdeaPrompt.rules, material: material, effort: "high")
+        guard let answer = IdeaPrompt.answer(reply) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
         // The entry may have been edited or deleted meanwhile.
         guard enabled, let now = Store.shared.journal(j.id), !now.deleted, now.updatedAt == j.updatedAt else { return }
         atlas.apply(answer, to: j)
@@ -180,8 +180,8 @@ final class OpenWriter: ObservableObject {
         let material = await material(for: j)
         status = "Deciding what to make…"
         let new = mapsIdeas && works.blocks.filter { $0.isOpen && !$0.deleted }.count < 3
-        let first = try await SealedAI.shared.ask(rules: OpenPrompt.decide(kinds, new: new), material: material, effort: "high")
-        guard let plans = OpenPrompt.plans(first, allowed: kinds) else { throw SealedAI.Problem(message: "The open model's answer could not be read.") }
+        let first = try await OpenModel.ask(rules: OpenPrompt.decide(kinds, new: new), material: material, effort: "high")
+        guard let plans = OpenPrompt.plans(first, allowed: kinds) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
         var made: [(OpenKind, OpenPrompt.Draft)] = []
         for plan in plans {
             status = plan.kind.doing
@@ -200,7 +200,7 @@ final class OpenWriter: ObservableObject {
     /// Nil when two answers in a row were not usable: then the piece is left out.
     private func write(_ kind: OpenKind, request: String, entry: String) async throws -> OpenPrompt.Draft? {
         for _ in 0..<2 {
-            let answer = try await SealedAI.shared.ask(rules: OpenPrompt.write(kind), material: request, effort: "high")
+            let answer = try await OpenModel.ask(rules: OpenPrompt.write(kind), material: request, effort: "high")
             if let d = OpenPrompt.draft(answer, kind: kind, entry: entry) { return d }
         }
         return nil
@@ -227,7 +227,7 @@ final class OpenWriter: ObservableObject {
                 do {
                     let request = await self.material(for: j) + "\n\nThis \(kind.rawValue) was made from the entry:\n<current>\n\(b.title)\n\n\(b.body)\n</current>\nThe person asks for this change, so make it, and keep the rest as it is:\n<note>\n\(note)\n</note>"
                     guard let d = try await self.write(kind, request: request, entry: j.body) else {
-                        throw SealedAI.Problem(message: "The change did not work out. Try saying it another way.")
+                        throw OpenModel.Problem(message: "The change did not work out. Try saying it another way.")
                     }
                     var new = self.block(kind, d, id: b.id, workID: b.workID, journal: journal)
                     new.createdAt = b.createdAt
@@ -299,21 +299,23 @@ final class OpenWriter: ObservableObject {
 /// In Settings: the switch, what leaves the phone, and the score so far.
 struct OpenModelSection: View {
     @ObservedObject private var writer = OpenWriter.shared
+    @AppStorage(OpenModel.privateKey) private var privateAI = false
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var cloud: CloudSync
 
     var body: some View {
         Section {
             Toggle("Make pieces with an open model, too", isOn: $writer.enabled).disabled(!cloud.signedIn && !writer.enabled)
+            Toggle("Private AI", isOn: $privateAI)
             if writer.since != nil {
                 row("Claude", writer.tally(open: false, in: works), PieceSource.claude)
-                row(SealedAI.modelName, writer.tally(open: true, in: works), PieceSource.open)
+                row(OpenModel.name, writer.tally(open: true, in: works), PieceSource.open)
             }
             if let s = writer.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
         } header: {
             Text("Claude or open model")
         } footer: {
-            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone locks the entry, its ideas and a few earlier entries, and sends them to \(SealedAI.modelName) in a sealed machine at Tinfoil. The iPhone checks that machine first. SlowClaw's server passes the request on and cannot read it; it sees your account, the time, the size and the cost. The pieces stay on this iPhone. It works while SlowClaw is open, not every hour.")
+            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone sends the entry, its ideas and a few earlier entries \(OpenModel.handling(privateAI ? .sealed : .hosted)) The pieces stay on this iPhone. It works while SlowClaw is open, not every hour.")
         }
     }
 

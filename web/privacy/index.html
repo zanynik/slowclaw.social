@@ -16,17 +16,27 @@
 <header><a class="home" href="https://slowclaw.social/">SlowClaw</a><nav><a href="https://slowclaw.social/commons/">The commons</a></nav></header>
 <main class="piece">
 <h1>Privacy</h1>
-<p class="lead">Your journal belongs to you. This page says what stays on your iPhone, what leaves it, and how to delete it. Last changed on 25 December 2026.</p>
+<p class="lead">Your journal belongs to you. This page says what stays on your iPhone, what leaves it, and how to delete it. Last changed on 26 December 2026.</p>
 
 <h2>What stays on your iPhone</h2>
 <p>Your recordings are written down and tidied up on the iPhone. If you joined with an invite code, your journals, to-dos, ideas, Feed, Discover and reactions are kept on the iPhone and are never stored on our server. If your iPhone has an iCloud backup, they are part of it, under Apple's rules.</p>
 
 <h2>What leaves it to make your Feed</h2>
-<p>This happens only after you turn on your Feed. For a new entry, the iPhone sends the entry, the ideas it touches and a few earlier entries to an open AI model that runs in a sealed machine at <a href="https://tinfoil.sh/security-and-privacy-faq">Tinfoil</a>. The iPhone first checks proof of what that machine runs, and then locks the text to a key that only the machine holds. If the check fails, nothing is sent.</p>
-<p>Our server passes the locked text on and cannot read it. Tinfoil says that it cannot read the text either, and that it does not keep it after answering. Your text is not used to train AI models.</p>
+<p>This happens only after you turn on your Feed. For a new entry, the iPhone sends the entry, the ideas it touches and a few earlier entries to an open AI model, which runs at an outside company. The text goes over our server, which adds our key, and through <a href="https://openrouter.ai/docs/guides/privacy/data-collection">OpenRouter</a>, a service that passes it to a company that runs the model.</p>
+<p>The connection is encrypted, but the text can be read on our server, at OpenRouter and at the company that runs the model while they work on it. This is what limits it:</p>
+<ul>
+<li>Our server passes the text on and does not store or log it.</li>
+<li>Every request asks for companies that promise to keep nothing and not to train AI models on it. We only allow DeepInfra, CoreWeave, DigitalOcean, Fireworks, Together, Baseten and Modal. When none of them can take it on these terms, the request fails.</li>
+<li>OpenRouter says that it does not store the text, except when it is flagged as child sexual abuse material, which may be kept for review and reporting. It also sorts a small sample of requests by topic, and keeps that without any account.</li>
+<li>OpenRouter and those companies get no name, account or address of yours. All requests come from SlowClaw. What you write about yourself in an entry is part of the text.</li>
+</ul>
+<p>These companies can be in other countries, such as the United States. If you do not want this, leave the Feed off: recording, writing and to-dos work without it.</p>
+
+<h2>Private AI</h2>
+<p>If you want nobody to be able to read along, turn on Private AI in Settings. Your requests then go to the same model in a sealed machine at <a href="https://tinfoil.sh/security-and-privacy-faq">Tinfoil</a>. The iPhone first checks proof of what that machine runs, and then locks the text to a key that only the machine holds. Our server passes it on and cannot read it. Tinfoil says that it cannot read it either, and that it does not keep it after answering. If the check fails, nothing is sent, and it never falls back to the way above. It is off until you turn it on.</p>
 
 <h2>What leaves it for Discover</h2>
-<p>The iPhone reads the whole public list of published pieces, so nobody learns which ones suit you, and matches it with your ideas in the same sealed way. A few times a week the machine also searches the web. The model that searches only gets general subjects, not your entries or ideas. The searches go to a search company, Exa, without your name, account or address. Discover shows you every search, word for word. When you open a page or video, that website sees your visit, as with any link.</p>
+<p>The iPhone reads the whole public list of published pieces, so nobody learns which ones suit you, and matches it with your ideas through the same model and in the same way. A few times a week the model also searches the web. That request only gets general subjects, not your entries or ideas. The searches go to a search company, Exa, without your name, account or address, and Exa may keep them. Discover shows you every search, word for word. When you open a page or video, that website sees your visit, as with any link.</p>
 
 <h2>What our server knows</h2>
 <ul>

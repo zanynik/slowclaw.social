@@ -724,9 +724,9 @@ final class OpenModelTests: XCTestCase {
     }
 
     func testRelayRefusalsAreExplained() throws {
-        XCTAssertThrowsError(try SealedAI.answer(Data(#"{"error":"KEY_MISSING"}"#.utf8), status: 503)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, true) }
-        XCTAssertThrowsError(try SealedAI.answer(Data(), status: 502)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, false) }
-        XCTAssertEqual(try SealedAI.answer(Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8), status: 200).text, "ok")
+        XCTAssertThrowsError(try OpenModel.answer(Data(#"{"error":"KEY_MISSING"}"#.utf8), status: 503)) { XCTAssertEqual(($0 as? OpenModel.Problem)?.waits, true) }
+        XCTAssertThrowsError(try OpenModel.answer(Data(), status: 502)) { XCTAssertEqual(($0 as? OpenModel.Problem)?.waits, false) }
+        XCTAssertEqual(try OpenModel.answer(Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8), status: 200).text, "ok")
     }
 
     /// Against the live relay: a sealed machine passes the check, a request is locked to it, and the relay turns
@@ -735,11 +735,38 @@ final class OpenModelTests: XCTestCase {
         do {
             _ = try await SealedAI.shared.send(rules: "Test", material: "Test", effort: "low", token: "none")
             XCTFail("The relay answered a stranger")
-        } catch let p as SealedAI.Problem {
+        } catch let p as OpenModel.Problem {
             if p.message.hasPrefix("Could not reach") { throw XCTSkip(p.message) }
             XCTAssertNotNil(SealedAI.shared.checkedAt, p.message)
             XCTAssertTrue(p.waits, p.message)
         }
+    }
+
+    /// Against the live server, without an account: it must be turned away before anything reaches a model.
+    @MainActor func testHostedModelTurnsStrangersAway() async throws {
+        do {
+            _ = try await OpenModel.hosted(rules: "Test", material: "Test", effort: "low", token: "none")
+            XCTFail("The server answered a stranger")
+        } catch let p as OpenModel.Problem {
+            if p.message.hasPrefix("Could not reach") { throw XCTSkip(p.message) }
+            XCTAssertTrue(p.waits, p.message)
+        }
+    }
+
+    func testPrivateAIPicksTheSealedRoute() {
+        let d = UserDefaults.standard, before = d.object(forKey: OpenModel.privateKey)
+        defer { d.set(before, forKey: OpenModel.privateKey) }
+        d.removeObject(forKey: OpenModel.privateKey)
+        XCTAssertEqual(OpenModel.route, .hosted)
+        d.set(true, forKey: OpenModel.privateKey)
+        XCTAssertEqual(OpenModel.route, .sealed)
+    }
+
+    func testHostedAnswers() throws {
+        let found = try OpenModel.answer(Data(#"{"text":"ok","queries":["public benches"],"sources":[{"url":"https://example.com/a"}]}"#.utf8), status: 200)
+        XCTAssertEqual(found, .init(text: "ok", queries: ["public benches"], sources: [.init(url: "https://example.com/a", published: nil)]))
+        XCTAssertThrowsError(try OpenModel.answer(Data(#"{"text":" "}"#.utf8), status: 200))
+        XCTAssertThrowsError(try OpenModel.answer(Data(#"{"error":"OUT_OF_CREDIT"}"#.utf8), status: 503)) { XCTAssertEqual(($0 as? OpenModel.Problem)?.waits, true) }
     }
 
     func testEntriesAreReadOnceUnlessTheyGrow() {
@@ -849,7 +876,7 @@ final class PhoneOnlyTests: XCTestCase {
             ["type": "reasoning"],
             ["type": "message", "content": [["type": "output_text", "text": text]]],
         ]
-        let reply = try SealedAI.answer(JSONSerialization.data(withJSONObject: ["output": output]), status: 200)
+        let reply = try OpenModel.answer(JSONSerialization.data(withJSONObject: ["output": output]), status: 200)
         XCTAssertEqual(reply.queries, ["public benches"])
         XCTAssertEqual(reply.sources.last?.url, "https://example.com/opened")
         let now = try XCTUnwrap(CloudDates.parse("2026-12-25T12:00:00Z"))
