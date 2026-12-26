@@ -245,6 +245,24 @@ $$;
 create trigger commons_authors_check before insert or update of name on public.commons_authors
   for each row execute function public.commons_authors_check();
 
+-- The same for a book that exists only on a phone: its title, summary and cover are public, too.
+create function public.commons_collections_check()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.work_id not like 'open:%' then return new; end if;
+  if exists (select 1 from public.commons_authors where user_id = new.user_id and banned) then raise exception 'BANNED'; end if;
+  if tg_op = 'UPDATE' and (new.title, new.summary, new.svg) is not distinct from (old.title, old.summary, old.svg) then return new; end if;
+  if not public.commons_checked(new.user_id, array[new.title, new.summary, new.svg]) then raise exception 'NOT_CHECKED'; end if;
+  return new;
+end;
+$$;
+create trigger commons_collections_check before insert or update of title, summary, svg on public.commons_collections
+  for each row execute function public.commons_collections_check();
+
 -- For the person who runs SlowClaw: takes all pieces of an author down and stops new ones.
 create function public.commons_ban(p_author text)
 returns void
@@ -262,7 +280,7 @@ $$;
 
 revoke all on function public.open_ai_spent(), public.sealed_ai_why(uuid), public.commons_fingerprint(text[]),
   public.commons_check_take(uuid), public.commons_check_pass(uuid, text[]), public.commons_checked(uuid, text[]),
-  public.commons_pieces_check(), public.commons_authors_check(), public.commons_ban(text)
+  public.commons_pieces_check(), public.commons_authors_check(), public.commons_collections_check(), public.commons_ban(text)
   from public, anon, authenticated, service_role;
 grant execute on function public.open_ai_spent(), public.sealed_ai_why(uuid), public.commons_check_take(uuid),
   public.commons_check_pass(uuid, text[]) to service_role;
