@@ -31,6 +31,10 @@ verify_jwt = false
 # Plays films of published pieces for anyone; only live pieces have one.
 verify_jwt = false
 
+[functions.commons-check]
+# The handler checks the user's JWT.
+verify_jwt = false
+
 [functions.sealed-ai]
 # The handler checks the user's JWT; only the public attestation documents are open to anyone.
 verify_jwt = false
