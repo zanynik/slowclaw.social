@@ -5,7 +5,7 @@ struct WelcomeView: View {
     /// Set when it closes with "Record".
     @Binding var record: Bool
     @Environment(\.dismiss) private var dismiss
-    @State var page = 0
+    @State private var page = 0
 
     private static let key = "slowclaw.welcomed"
 
@@ -16,7 +16,7 @@ struct WelcomeView: View {
 
     var body: some View {
         TabView(selection: $page) {
-            screen("mic", "Just talk", "Say what is on your mind. SlowClaw writes it down, tidies it up and picks out your to-dos. Your recordings and journals stay on this iPhone.") {
+            screen("mic", "Just talk", "Say what is on your mind. SlowClaw writes it down, tidies it up and picks out your to-dos. Your recordings and journals are kept on this iPhone.") {
                 next("Continue")
             }
             .tag(0)
