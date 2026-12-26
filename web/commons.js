@@ -1,4 +1,5 @@
-// The report form at the bottom of a piece in the commons. Everything else on those pages is plain HTML.
+// The controls of a slideshow, and the report form at the bottom of a piece in the commons. Everything else on those pages is plain HTML.
+document.querySelectorAll('.strip').forEach(strip => slideControls(strip));
 const form = document.querySelector('.report');
 form?.querySelector('button').addEventListener('click', async e => {
   const button = e.currentTarget, status = form.querySelector('[role=status]');

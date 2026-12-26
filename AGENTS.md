@@ -55,9 +55,10 @@ Read `README.md` first.
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions. A block with stage `video`, no film and no voice clip is a clip
     idea: only in the Feed, and filmed after a `film` reaction.
+    `blocks.slides` are the pictures after `svg`: `SlidesView.swift` swipes and shares them; on a voice clip the video shows them.
     A collection (any work but `card`, `post`, `video`) holds its own blocks and those gathered into it (`blocks.book_id`): use `homeID`, not `workID`, for where
     a piece is shown. A block with `gathers` is an idea for a book. Making one goes through `book_save`; on a phone-only account it stays on the phone.
-  - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage and a mood (`blocks.clip`);
+  - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage, a mood and the words at which its pictures change (`blocks.clip`);
     `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
     and music, `ClipRenderer.swift` draws the video, `VoiceClipStore.swift` makes them one at a time and shows
     them. `Music/` is made by `tools/clip-music/make.py`.
@@ -77,6 +78,7 @@ Read `README.md` first.
     (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98).
 - `ios-app/Tests/` — unit tests; the PR check runs them on the simulator.
 - `web/` — static site, plain JS. Set text with `textContent` only (the `h()` helper does this).
+  `slides.js` turns slideshows, here and in the commons.
   Cloud and local mode share `app.js`; keep `LocalServer.swift`'s `/api/data` rows in the same
   shape as the Supabase tables, and `tools/web-dev/server.mjs` (sample data) in the same shape as
   `LocalServer.swift`.

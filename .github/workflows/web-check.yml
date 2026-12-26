@@ -30,6 +30,7 @@ jobs:
               run: |
                   node --check web/app.js
                   node --check web/commons.js
+                  node --check web/slides.js
                   node --check tools/web-dev/server.mjs
 
             - name: Install a browser

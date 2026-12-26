@@ -8,7 +8,7 @@ enum SampleData {
     static var tab: AppTab? {
         switch UserDefaults.standard.string(forKey: "sample") {
         case "journal": return .journal
-        case "feed", "piece": return .feed
+        case "feed", "piece", "slides": return .feed
         case "projects": return .projects
         case "discover": return .discover
         default: return nil
@@ -51,6 +51,14 @@ enum SampleData {
         }
         let cardFirst = UserDefaults.standard.string(forKey: "sample") != "piece"
         add(.card, "slow", "Slow things", "Slow things were the ones that stayed.", OpenCard.svg("Slow things were the ones that stayed.", mood: .warm, seed: "sample"), from: "s5", at(0, cardFirst ? 9 : 5))
+        // Told in slides: the card, and two more after it.
+        if UserDefaults.standard.string(forKey: "sample") == "slides" {
+            let lines = ["Slow things were the ones that stayed.", "The fast ones waved from the train.", "What are you still walking beside?"]
+            let all = lines.compactMap { OpenCard.svg($0, mood: .warm, seed: "sample") }
+            WorksStore.shared.saveOpen(Block(id: Block.openPrefix + "sample-slides", workID: OpenKind.card.workID(idea: "slow"), parentID: nil, position: 0, title: "Slow things",
+                stage: .image, body: lines.joined(separator: "\n\n"), revisedAt: at(0, 10), history: [], image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil,
+                journalIDs: ["s5"], createdAt: at(0, 10), updatedAt: at(0, 10), deleted: false, svg: all.first, slides: Array(all.dropFirst())), kind: .card, idea: "slow")
+        }
         add(.piece, "bench", "A bench is a small country",
             "A bench by the canal has no menu and no closing time. You sit down, and after a while the stranger beside you stops being one. Perhaps that is all a town needs: more places that ask for nothing.", bench, from: "s1", at(0, 8))
         add(.post, "table", "One table, one question", "First Sunday of the month. One long table in the middle of our street. Bring something you cooked and one question you cannot answer alone.", table, from: "s2", at(-1, 20))

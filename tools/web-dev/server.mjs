@@ -15,6 +15,8 @@ const port = Number(process.env.PORT || 8787);
 const ago = (days, hour = 9) => { const d = new Date(Date.now() - days * 864e5); d.setHours(hour, 12, 0, 0); return d.toISOString(); };
 const row = (extra, days = 0, hour) => ({ created_at: ago(days, hour), updated_at: ago(days, hour), deleted: false, ...extra });
 
+const slide = (words, colour, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"${extra}><rect width="1080" height="1350" fill="${colour}"/><text x="100" y="600" font-size="96" fill="#fff">${words}</text></svg>`;
+
 const data = {
   device: 'Sample iPhone',
   journals: [
@@ -69,6 +71,12 @@ const data = {
       body: 'Bring the page you would save from a fire.', history: [], image: null, caption: '', action: 'publish', action_to: '',
       svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#f1dfb8"/></svg>',
       done_at: ago(8), done_url: null, commons_id: 'one-page-each-0f0e0d', journal_ids: ['journal_3'] }, 8), revised_at: ago(8) },
+    // A slideshow, and one with an unsafe slide, which shows only its first picture.
+    ...[['block_7', 'How a table fills', 11, ''], ['block_8', 'One bad slide', 12, ' onload="alert(1)"']].map(([id, title, days, bad]) => (
+      { ...row({ id, work_id: 'quote-cards', parent_id: null, position: 2, title, stage: 'image',
+        body: 'First one chair.\n\nThen two.\n\nThen a table.', history: [], image: null, caption: '', action: 'publish', action_to: '',
+        svg: slide('First one chair.', '#1d2b4f'), slides: [slide('Then two.', '#7a3350'), slide('Then a table.', '#2e8c6a', bad)],
+        done_at: null, done_url: null, journal_ids: ['journal_3'] }, days), revised_at: ago(days) })),
     // An idea for a book of two pieces, waiting for an answer.
     { ...row({ id: 'block_6', work_id: 'book-idea', parent_id: null, position: 0, title: 'Four Chairs', stage: 'text', gathers: ['block_4', 'block_2'],
       body: 'Both ask what a page needs before it can be read aloud.', history: [], image: null, svg: null, caption: '', action: 'none', action_to: '',
