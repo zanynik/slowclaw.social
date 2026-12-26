@@ -7,6 +7,8 @@ struct RecordView: View {
     @EnvironmentObject private var store: Store
     /// When set, the recording is added to this entry instead of starting a new one.
     var continuing: String? = nil
+    /// When set, the entry answers this card in Discover and keeps it as its context.
+    var about: JournalContext? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var saving = false
@@ -21,6 +23,14 @@ struct RecordView: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal)
+                } else if let about {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Your reply to “\(about.title)”", systemImage: "arrowshape.turn.up.left")
+                            .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                        if !about.question.isEmpty { Text(about.question).font(.title3.weight(.semibold)) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
                 } else {
                     TextField("Title (optional)", text: $title)
                         .font(.title3.weight(.semibold))
@@ -125,7 +135,8 @@ struct RecordView: View {
         if let id = continuing {
             processor.appendRecording(to: id, transcript: recorder.transcript, audioURL: recorder.recordedFileURL)
         } else {
-            processor.saveRecording(title: title, transcript: recorder.transcript, audioURL: recorder.recordedFileURL)
+            processor.saveRecording(title: title, transcript: recorder.transcript, audioURL: recorder.recordedFileURL, about: about)
+            if let about { DiscoverStore.shared.answered(about.findID) }
         }
         recorder.recordedFileURL = nil
         recorder.transcript = ""

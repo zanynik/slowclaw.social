@@ -149,6 +149,68 @@ final class DiscoverTests: XCTestCase {
         XCTAssertNil(DiscoverStore.find(from: row())?.commonsID)
     }
 
+    private let svg = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="9" height="9"/></svg>"#
+
+    func testACardHasItsHookPicturesAndStart() throws {
+        let f = try XCTUnwrap(DiscoverStore.find(from: row(["hook": "Look at this", "svg": svg, "slides": [svg, svg], "starts_at": 125, "surprise": true, "page_ids": [String]()])))
+        XCTAssertEqual(f.headline, "Look at this")
+        XCTAssertTrue(f.drawing.isSlideshow)
+        XCTAssertEqual(f.drawing.pictures.count, 3)
+        XCTAssertEqual(f.startsAt, 125)
+        XCTAssertTrue(f.isSurprise)
+        let r = DiscoverStore.row(from: f)
+        XCTAssertEqual(r["starts_at"] as? Int, 125)
+        XCTAssertEqual((r["slides"] as? [String])?.count, 2)
+
+        let bad = try XCTUnwrap(DiscoverStore.find(from: row(["svg": "<svg onload=\"a()\"></svg>", "slides": [svg]])))
+        XCTAssertNil(bad.svg)
+        XCTAssertNil(bad.slides)
+        XCTAssertEqual(bad.headline, bad.title)
+    }
+
+    func testFindsSavedByAnEarlierVersionStillOpen() throws {
+        let f = try XCTUnwrap(DiscoverStore.find(from: row()))
+        var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(f)) as? [String: Any])
+        for key in ["hook", "svg", "slides", "startsAt", "surprise"] { saved[key] = nil }
+        let back = try JSONDecoder().decode(Find.self, from: JSONSerialization.data(withJSONObject: saved))
+        XCTAssertEqual(back.id, f.id)
+        XCTAssertFalse(back.isSurprise)
+    }
+
+    func testYouTubeAddresses() {
+        for a in ["https://www.youtube.com/watch?v=abcdefghi_-&t=3", "https://youtu.be/abcdefghi_-?si=x", "https://youtube.com/shorts/abcdefghi_-"] {
+            XCTAssertEqual(YouTube.id(a), "abcdefghi_-", a)
+        }
+        for a in ["http://www.youtube.com/watch?v=abcdefghi_-", "https://www.youtube.com/@user_a", "https://example.com/watch?v=abcdefghi_-", "https://www.youtube.com/watch?v=a\"onload=1"] {
+            XCTAssertNil(YouTube.id(a), a)
+        }
+        XCTAssertEqual(YouTube.clock(125), "2:05")
+        XCTAssertEqual(YouTube.clock(3725), "1:02:05")
+    }
+
+    func testNewCardsComeBeforeTheEnd() {
+        let finds = ["a", "b", "c"].compactMap { DiscoverStore.find(from: row(["id": $0])) }
+        let parts = DiscoverStore.split(finds, before: ["b"])
+        XCTAssertEqual(parts.new.map(\.id), ["a", "c"])
+        XCTAssertEqual(parts.earlier.map(\.id), ["b"])
+    }
+
+    @MainActor
+    func testAReplyKeepsItsCard() throws {
+        let f = try XCTUnwrap(DiscoverStore.find(from: row(["gist": "What it says", "question": "And you?"])))
+        let j = Journal(id: "j1", title: "", body: "My own words", transcript: nil, audioPath: nil, moreAudio: nil, createdAt: Date(), updatedAt: Date(),
+                        status: .ready, organized: false, deleted: false, dirty: true, about: JournalContext(f))
+        let r = CloudSync.row(from: j, user: nil)
+        XCTAssertEqual((r["about"] as? [String: Any])?["find_id"] as? String, "find_1")
+        let back = try XCTUnwrap(CloudSync.journal(from: r))
+        XCTAssertEqual(back.about, j.about)
+        XCTAssertEqual(back.body, "My own words")
+        let told = try XCTUnwrap(back.about?.forModel)
+        XCTAssertTrue(told.contains("not the person's words"))
+        XCTAssertTrue(told.contains("And you?"))
+        XCTAssertNil(JournalContext(row: NSNull()))
+    }
+
     func testCommonsPagesHaveSafeAddresses() {
         XCTAssertEqual(Commons.page("four-chairs-0a1b2c")?.absoluteString, "https://slowclaw.social/commons/four-chairs-0a1b2c/")
         XCTAssertNil(Commons.page("../secret"))

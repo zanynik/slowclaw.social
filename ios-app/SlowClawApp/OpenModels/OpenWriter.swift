@@ -265,6 +265,7 @@ final class OpenWriter: ObservableObject {
 
     private static func entry(_ j: Journal) -> String {
         "<entry date=\"\(j.createdAt.formatted(.iso8601.year().month().day()))\">\n\(j.title)\n\n\(j.body.prefix(24_000))\n</entry>"
+            + (j.about.map { "\n\n" + $0.forModel } ?? "")
     }
 
     /// The entry, the ideas it touches with where the thinking stands, a few earlier entries on them, and what the

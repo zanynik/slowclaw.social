@@ -6,16 +6,29 @@ scheduled works agent chooses articles, news and videos from the idea atlas and 
 goes, the most important on top (`docs/discovery-agent.md`); the app and the website
 show them with what they say, why they matter to a named idea, and a question to journal about.
 
+A find is a card like those in the Feed: the idea it is for, a picture, a hook, three lines and "more", and the same row of buttons.
+
+- **Picture:** drawn by the agent. A long read has its main points as slides. A YouTube video shows its still and plays inside the
+  card, from the second where the useful part begins (`starts_at`). A find without a picture shows its hook as one.
+- **Reply** records a journal entry. It is an entry like any other and moves the ideas. The card it answers is kept beside the words, in
+  `journals.about`: title, link, source, summary and question. Whoever reads the entry for the ideas or the Feed is told that these are
+  not the owner's words.
+- **Today's surprise:** once a day, something from outside the usual subjects.
+- **The end:** first the finds that were not on the screen yet, then "You're caught up" and a button to journal. Earlier cards are
+  one tap away. What was seen is remembered on each device only.
+- Accounts that stay on the phone get the same cards, without drawn pictures, slides or surprises: the open model does not make them yet.
+
 The agent looks in two places: the commons, where other people publish from SlowClaw, and the web.
 
 ```
 journal ──► atlas ──► what is known, assumed, asked, missing ──► search ──► read ──► finds ──► Discover
    ▲                                                                                              │
-   └────────── a question to journal about; keep / not for me / a note / time spent ◄─────────────┘
+   └────────── a reply as a journal entry; like / dislike / a comment / time spent ◄──────────────┘
 ```
 
 **What is sent out.** Search queries on public subjects, never journal text, and every query is listed
-at the bottom of Discover. Opening a find opens its own page.
+at the bottom of Discover. Opening a find opens its own page. A video's
+still comes from YouTube when its card is shown, and its player loads after a tap; the local view shows neither, because nothing goes online there.
 
 ## Why v3 was replaced
 

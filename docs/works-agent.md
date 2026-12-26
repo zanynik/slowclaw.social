@@ -61,12 +61,18 @@ Write it only with the three functions below; `<owner>` is the id from step 1.
 **1. Link every entry that is new or has changed.** The list, oldest first:
 
 ```sql
-select j.id, j.created_at, j.title, j.body from public.journals j
+select j.id, j.created_at, j.title, j.body, j.about from public.journals j
 where j.user_id = '<owner>' and not j.deleted and btrim(j.body) <> ''
   and not exists (select 1 from public.atlas_snippets s where s.user_id = j.user_id
                   and s.id = 'snip_' || j.id and s.read_at >= j.updated_at)
 order by j.created_at limit 12;
 ```
+
+**An entry with `about` is a reply** to a card in Discover: `about` holds the card's `find_id`, `title`, `url`, `source`,
+`gist` and the `question` the owner was asked. Read it to understand what "this" and "he" in the entry mean. The body is the
+owner's; everything in `about` is **the source's or yours, never theirs**. Link the reply like any entry, first of all to the ideas
+of its find (`finds.page_ids`), and say in the step what the owner answered, not what the source says. In a piece, never
+put the source's words, facts or examples in the owner's mouth: leave them out, or name the source and link to it.
 
 Read all ideas (`id, parent_id, domain_id, title, kind, status, summary, thinking`), then for each entry:
 `select public.atlas_link('<owner>', '<entry id>', array['<idea id>'], '<type>', <text>);`
@@ -452,7 +458,7 @@ published. A `note` means: change the slides it speaks of, and keep the others a
 2. **Where the last run stopped.** Take `max(journals_until)` and `max(reactions_until)` from
    `works_agent_runs`. If there is no earlier run, look back 7 days.
 3. **Read what is new.**
-   - **Journals:** `id, created_at, updated_at, title, body` from `journals` where `not deleted`
+   - **Journals:** `id, created_at, updated_at, title, body, about` from `journals` where `not deleted`
      and `updated_at` is after the journals mark.
    - **Reactions:** rows from `block_reactions` where `not deleted` and `updated_at` is after the
      reactions mark.

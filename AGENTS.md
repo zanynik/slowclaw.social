@@ -71,8 +71,10 @@ Read `README.md` first.
     `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).
     The prompts were tried on real entries first (rule 7); try a change there again before shipping it.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
-    `DiscoverViews.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
+    `DiscoverViews.swift` (cards like the Feed's), `YouTubePlayer.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
     writes reactions, and reports or blocks for pieces from the commons. See `docs/discover.md`.
+    A reply to a card is a journal entry with `Journal.about` (`JournalContext`, column `journals.about`): the source's words. Every
+    prompt that reads an entry must keep them apart from the owner's (`JournalContext.forModel`).
   - `Sync/` — `CloudSync.swift` (Supabase auth + PostgREST pull/push, dirty flags, server cursor),
     `LocalServer.swift` (Wi-Fi web server + JSON API for the local view), `QRScanner.swift`
     (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98).

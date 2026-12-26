@@ -3,7 +3,7 @@ import Foundation
 // Discover: things from the outside world, chosen for the ideas in your atlas.
 // The works agent (docs/discovery-agent.md) writes the finds; this app only reads them.
 // The owner's reactions (keep, not for me, a note, opened) are written here and read by the agent.
-// Keep in step with supabase/migrations/20261223160000_discover_finds.sql and web/app.js.
+// Keep in step with supabase/migrations/20261223160000_discover_finds.sql, 20261226180000_discover_cards.sql and web/app.js.
 
 /// What a find is for. Every find has exactly one job.
 enum FindRole: String, Codable, CaseIterable, Identifiable {
@@ -67,6 +67,25 @@ struct Find: Codable, Identifiable, Hashable {
     var deleted: Bool
     /// Set when the find is a piece another person published in the commons.
     var commonsID: String? = nil
+    /// One line that makes someone want to know more. The title stays as published.
+    var hook: String? = nil
+    /// The card's picture, and for a long read the slides after it with its main points, drawn by the agent.
+    var svg: String? = nil
+    var slides: [String]? = nil
+    /// Where in the video the part that matters begins, in seconds.
+    var startsAt: Int? = nil
+    /// From outside the usual subjects, once a day.
+    var surprise: Bool? = nil
+
+    var isSurprise: Bool { surprise == true }
+    var headline: String { hook.flatMap { $0.isEmpty ? nil : $0 } ?? title }
+    var youTubeID: String? { YouTube.id(url) }
+    /// The drawing, in the shape that the Feed's views draw, turn and share.
+    var drawing: Block {
+        Block(id: id, workID: "", parentID: nil, position: 0, title: headline, stage: .image, body: gist, revisedAt: updatedAt, history: [],
+              image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [], createdAt: createdAt,
+              updatedAt: updatedAt, deleted: false, svg: svg, slides: slides)
+    }
 
     var link: URL? { url.lowercased().hasPrefix("https://") ? URL(string: url) : nil }
 
@@ -78,6 +97,28 @@ struct Find: Codable, Identifiable, Hashable {
             parts.append(date.formatted(.dateTime.month(.abbreviated).year()))
         }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+enum YouTube {
+    /// The video's id, from the addresses YouTube uses; nil for anything else.
+    nonisolated static func id(_ address: String) -> String? {
+        guard let c = URLComponents(string: address), c.scheme?.lowercased() == "https", let host = c.host?.lowercased() else { return nil }
+        let parts = c.path.split(separator: "/").map(String.init)
+        var found: String?
+        if host == "youtu.be" { found = parts.first }
+        else if ["youtube.com", "www.youtube.com", "m.youtube.com"].contains(host) {
+            if c.path == "/watch" { found = c.queryItems?.first { $0.name == "v" }?.value }
+            else if parts.count == 2, ["shorts", "embed", "live"].contains(parts[0]) { found = parts[1] }
+        }
+        guard let found, found.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else { return nil }
+        return found
+    }
+
+    /// "12:05", "1:02:05"
+    nonisolated static func clock(_ seconds: Int) -> String {
+        let h = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }
 
@@ -125,6 +166,11 @@ final class DiscoverStore: ObservableObject {
     /// What was read in earlier versions of Discover (read once from their file, never changed).
     let earlierReading: [ReadRecord]
     var onLocalChange: (@MainActor () -> Void)?
+    /// The find that a thumbs-down has just hidden, while Undo is offered.
+    @Published var justPutAway: Find?
+    /// Finds that were on the screen, on this phone. What is not in here is new.
+    private(set) var seen = Set(UserDefaults.standard.stringArray(forKey: DiscoverStore.seenKey) ?? [])
+    private static let seenKey = "slowclaw.discover.seen"
     private var saveTask: Task<Void, Never>?
 
     private struct Snapshot: Codable {
@@ -209,9 +255,33 @@ final class DiscoverStore: ObservableObject {
             }
     }
 
+    /// What to go through now, and what was seen or opened before. `before` is held still while someone looks, so that no
+    /// card moves away under the thumb.
+    nonisolated static func split(_ list: [Find], before: Set<String>) -> (new: [Find], earlier: [Find]) {
+        (list.filter { !before.contains($0.id) }, list.filter { before.contains($0.id) })
+    }
+
+    var seenOrOpened: Set<String> { seen.union(reactions.filter { $0.kind == .opened && !$0.deleted }.map(\.findID)) }
+
+    func markSeen(_ id: String) {
+        guard seen.insert(id).inserted else { return }
+        // Finds that are gone need no memory.
+        let there = Set(finds.map(\.id))
+        if there.contains(id) { seen.formIntersection(there) }
+        UserDefaults.standard.set(Array(seen), forKey: Self.seenKey)
+    }
+
     // MARK: - Owner actions
 
-    /// Keep or not for me; tapping the same one again takes it back.
+    /// A double tap likes, and never takes a like back.
+    func like(_ f: Find) { if !has(.up, f.id) { toggle(.up, f) } }
+
+    /// A spoken reply counts as having looked at it.
+    func answered(_ findID: String) {
+        if let f = finds.first(where: { $0.id == findID }) { markOpened(f) }
+    }
+
+    /// Like or dislike; tapping the same one again takes it back.
     func toggle(_ kind: FindReactionKind, _ f: Find) {
         let had = has(kind, f.id)
         let now = Date()
@@ -220,6 +290,7 @@ final class DiscoverStore: ObservableObject {
             reactions[i].deleted = true; reactions[i].updatedAt = now; reactions[i].dirty = true
         }
         if !had { add(kind, f) }
+        justPutAway = kind == .down && !had ? f : nil
         changed()
     }
 
@@ -325,6 +396,7 @@ final class DiscoverStore: ObservableObject {
               let title = r["title"] as? String, let url = r["url"] as? String,
               let created = CloudDates.parse(r["created_at"] as? String),
               let updated = CloudDates.parse(r["updated_at"] as? String) else { return nil }
+        let svg = (r["svg"] as? String).flatMap { SVGCheck.isSafe($0) ? $0 : nil }
         return Find(id: id, role: role, pageIDs: r["page_ids"] as? [String] ?? [], title: title, url: url,
                     source: r["source"] as? String ?? "", author: r["author"] as? String ?? "",
                     format: FindFormat(rawValue: r["format"] as? String ?? "") ?? .article,
@@ -332,7 +404,9 @@ final class DiscoverStore: ObservableObject {
                     gist: r["gist"] as? String ?? "", why: r["why"] as? String ?? "", question: r["question"] as? String ?? "",
                     rank: (r["rank"] as? NSNumber)?.intValue,
                     createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false,
-                    commonsID: r["commons_id"] as? String)
+                    commonsID: r["commons_id"] as? String, hook: r["hook"] as? String, svg: svg,
+                    slides: (r["slides"] as? [String]).flatMap { svg != nil && (1...9).contains($0.count) && $0.allSatisfy(SVGCheck.isSafe) ? $0 : nil },
+                    startsAt: (r["starts_at"] as? NSNumber)?.intValue, surprise: r["surprise"] as? Bool)
     }
 
     nonisolated static func reaction(from r: [String: Any]) -> FindReaction? {
@@ -375,6 +449,11 @@ final class DiscoverStore: ObservableObject {
         r["updated_at"] = CloudDates.format(f.updatedAt)
         r["deleted"] = f.deleted
         r["commons_id"] = f.commonsID.map { $0 as Any } ?? NSNull()
+        r["hook"] = f.hook ?? ""
+        r["svg"] = f.svg.map { $0 as Any } ?? NSNull()
+        r["slides"] = f.slides.map { $0 as Any } ?? NSNull()
+        r["starts_at"] = f.startsAt.map { $0 as Any } ?? NSNull()
+        r["surprise"] = f.isSurprise
         return r
     }
 

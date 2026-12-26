@@ -88,9 +88,12 @@ try {
     check(name + ' page', true);
   }
 
-  check('discover shows safe finds only, in the agent\'s order', (await page.locator('.find .find-role').allInnerTexts()).join('|') === 'Fill a gap|Think again');
-  check('a find names the idea it is for', (await page.locator('.find >> nth=0 >> .find-why button').allInnerTexts()).join('|') === 'Find a host for the first evening');
+  check('discover shows safe finds only, in the agent\'s order', (await page.locator('.find .find-role').allInnerTexts()).join('|') === 'Fill a gap|Think again|Today’s surprise');
+  check('a find names the idea it is for', (await page.locator('.find >> nth=0 >> .find-top button').allInnerTexts()).join('|') === '· Find a host for the first evening →');
   check('discover lists the searches it sent', (await page.locator('.agent-run li').count()) === 2);
+  check('local view: no picture or player from YouTube', (await page.locator('.find .video, .find img[src^="http"]').count()) === 0 && (await page.locator('.find .words-cover').count()) === 2);
+  check('a long read is told in slides', (await page.locator('#f-find_1 .strip img').count()) === 3);
+  check('discover has an end', (await page.locator('.find + .caught-up').count()) === 1);
   await page.click('.filters button:has-text("Fill a gap")');
   check('discover filters by role', (await page.locator('.find').count()) === 1);
 
@@ -274,20 +277,35 @@ try {
 
   await cloud.goto(`http://localhost:${port}/#/discover`);
   await cloud.waitForSelector('.find');
-  const [opened] = await Promise.all([cloud.waitForEvent('popup'), cloud.locator('.find >> nth=0 >> a.button').click()]);
-  await opened.close();
-  await cloud.waitForSelector('.find.opened');
-  check('website: an opened find moves under Opened', (await cloud.locator('.discover h3 + .find.opened').count()) === 1);
-  await cloud.locator('.find >> nth=1 >> button:has-text("Keep")').click();
-  await cloud.waitForSelector('.find button:has-text("Kept")');
-  await cloud.click('.filters button:has-text("Kept")');
-  check('website: a kept find is under Kept', (await cloud.locator('.find').count()) === 1);
+  check('website: an unseen find is new, and the end comes after it', (await cloud.locator('.find').count()) === 3 && (await cloud.locator('.find + .caught-up').count()) === 1);
+  await cloud.click('#f-find_2 .still');
+  const player = await cloud.locator('#f-find_2 iframe').getAttribute('src');
+  check('website: a video plays in its card, from the part that matters', /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghijk\?.*start=125$/.test(player));
+  await cloud.click('#f-find_2 button[title=Like]');
+  await cloud.waitForSelector('#f-find_2 button.on[title=Like]');
+  check('website: a like keeps the player', (await cloud.locator('#f-find_2 iframe').count()) === 1);
+  await cloud.click('.filters button:has-text("Liked")');
+  check('website: a liked find is under Liked', (await cloud.locator('.find').count()) === 1);
   await cloud.click('.filters button:has-text("All")');
-  await cloud.locator('.find >> nth=0 >> button:has-text("Not for me")').click();
-  await cloud.waitForFunction(() => document.querySelectorAll('.find').length === 1);
+  await cloud.click('#f-find_1 button:has-text("more")');
+  check('website: more shows why it is here', /best case against/.test(await cloud.locator('#f-find_1 .find-why').innerText()));
+  await cloud.click('#f-find_1 button[title=Dislike]');
+  await cloud.waitForSelector('#f-find_1', { state: 'detached' });
   await cloud.click('#status button:has-text("Undo")');
-  await cloud.waitForFunction(() => document.querySelectorAll('.find').length === 2);
-  check('website: a find can be turned down and brought back', true);
+  await cloud.waitForSelector('#f-find_1');
+  check('website: a find can be disliked and brought back', true);
+
+  await cloud.click('#f-find_1 button.primary');
+  await cloud.waitForSelector('.answers');
+  check('website: a reply shows the card and its question', /fall apart/.test(await cloud.locator('.answers').innerText()) && /hold your group/.test(await cloud.locator('.answers').innerText()));
+  const [sent] = await Promise.all([cloud.waitForRequest(r => r.method() === 'POST' && /\/journals/.test(r.url())), cloud.fill('.editor textarea', 'The people, not the book.')]);
+  const entry = sent.postDataJSON()[0];
+  check('website: a reply is a journal entry, with the card apart from the words', entry.body === 'The people, not the book.' && entry.about.find_id === 'find_1' && entry.about.url === 'https://example.com/groups');
+  await cloud.goto(`http://localhost:${port}/#/discover`);
+  await cloud.waitForSelector('.caught-up');
+  await cloud.click('.earlier');
+  check('website: seen finds are earlier ones on the next visit', (await cloud.locator('.caught-up ~ .find').count()) >= 1);
+  check('website: a card leads to the reply', (await cloud.locator('#f-find_1 button:has-text("You replied")').count()) === 1);
 
   check('no page errors' + (errors.length ? ': ' + errors.join('; ') : ''), errors.length === 0);
 } catch (e) {
