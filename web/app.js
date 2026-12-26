@@ -434,7 +434,7 @@ function shell() {
       feedBlocks().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
       navItem('Journal', '#/journals', state.journals.length, r.view === 'journals'),
       navItem('To-dos', '#/todos', openTodos().length, r.view === 'todos'),
-      state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', r.view === 'projects' || r.view === 'project') : null,
+      state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', ['projects', 'project', 'disliked'].includes(r.view)) : null,
       state.atlas.pages.length ? navItem('Idea atlas', '#/atlas', state.atlas.pages.length, r.view === 'atlas' || r.view === 'idea') : null,
       state.discover.finds.length ? navItem('Discover', '#/discover', visibleFinds().filter(f => !findHas(f.id, 'opened')).length || '', r.view === 'discover') : null),
     h('div', { class: 'side-foot' },
@@ -451,6 +451,7 @@ function shell() {
   else if (r.view === 'idea') content = ideaView(r.id);
   else if (r.view === 'feed') content = feedView();
   else if (r.view === 'work') content = workView(r.id);
+  else if (r.view === 'disliked') content = dislikedView();
   else if (r.view === 'projects') content = projectsView();
   else if (r.view === 'project') content = projectView(r.id);
   else if (r.view === 'discover') content = discoverView();
@@ -684,14 +685,23 @@ function ideaView(id) {
 // ---------- feed: the finished blocks your journaling produced (written by the works agent) ----------
 const LOOKED_KEY = 'slowclaw.feed.looked';
 const workByID = id => state.works.works.find(w => w.id === id && !w.deleted);
+// When it last deserved the top of the Feed: made, really rewritten, filmed, or changed after a comment. Kept by the database.
+const shownAt = b => b.surfaced_at || b.revised_at || b.created_at;
 const changedAt = b => (b.revised_at > b.updated_at ? b.revised_at : b.updated_at) || b.updated_at;
-// An idea for a short clip, which the agent makes only when asked. It is only in the Feed, and "No thanks" puts it away.
+// An idea for a short clip, which the agent makes only when asked. It is only in the Feed.
 const isProposal = b => b.stage === 'video' && !b.video && !b.clip;
-const feedBlocks = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id) && !(isProposal(b) && thumbOf(b.id) === 'down')).sort((a, b) => changedAt(b).localeCompare(changedAt(a)));
+const cards = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id)).sort((a, b) => Date.parse(shownAt(b)) - Date.parse(shownAt(a)));
+// A thumbs-down takes a piece out of the Feed. Projects still has it, under Disliked.
+const feedBlocks = () => cards().filter(b => thumbOf(b) !== 'down');
+const dislikedBlocks = () => cards().filter(b => thumbOf(b) === 'down');
 const workBlocks = id => state.works.blocks.filter(b => b.work_id === id && !b.deleted && !isProposal(b))
   .sort((a, b) => (a.position - b.position) || a.created_at.localeCompare(b.created_at));
 const reactionsFor = id => state.works.reactions.filter(r => r.block_id === id && !r.deleted).sort((a, b) => a.created_at.localeCompare(b.created_at));
-const thumbOf = id => reactionsFor(id).filter(r => r.kind === 'up' || r.kind === 'down').pop()?.kind;
+// A thumbs-down is about the version it was given to: a new one that the owner asked for starts without it.
+const thumbOf = b => {
+  const r = reactionsFor(b.id).filter(r => r.kind === 'up' || r.kind === 'down').pop();
+  return r && !(r.kind === 'down' && Date.parse(r.updated_at) < Date.parse(shownAt(b))) ? r.kind : undefined;
+};
 const safeImage = s => typeof s === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : null;
 // Same rule as the database check (supabase/migrations/20261220140000_blocks_svg.sql). Drawn as an
 // <img>, an SVG can neither run scripts nor load anything.
@@ -703,17 +713,19 @@ const pictureOf = b => safeSvg(b.svg) ? 'data:image/svg+xml;charset=utf-8,' + en
 const safeClip = s => typeof s === 'string' && /^[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,120}\.mp4$/.test(s) ? s : null;
 const safeHttps = s => typeof s === 'string' && /^https:\/\//i.test(s) ? s : null;
 const lastLook = () => localStorage.getItem(LOOKED_KEY) || '';
-const newSinceLook = () => { const l = lastLook(); return feedBlocks().filter(b => !l || changedAt(b) > l).length; };
+const newSinceLook = () => { const l = lastLook(); return feedBlocks().filter(b => !l || Date.parse(shownAt(b)) > Date.parse(l)).length; };
 
 const versionsOf = b => [...(Array.isArray(b.history) ? b.history : []).filter(v => v && typeof v.body === 'string' && v.at), { at: b.revised_at || b.created_at, body: b.body || '' }];
-function blockText(b) {
-  return h('div', { class: 'block-text' + (workByID(b.work_id)?.kind === 'script' && !isProposal(b) ? ' script' : '') }, b.body);
+function blockText(b, cut = false) {
+  return h('div', { class: 'block-text' + (cut ? ' cut' : '') + (workByID(b.work_id)?.kind === 'script' && !isProposal(b) ? ' script' : '') }, b.body);
 }
 async function react(b, kind, note = '') {
   if (MODE === 'local') { flash('React on your iPhone, or on slowclaw.social.'); return; }
-  const now = new Date().toISOString();
+  let now = new Date().toISOString();
   if (kind === 'up' || kind === 'down') {
-    const current = thumbOf(b.id);
+    // Never older than the version it is about, also when this computer's clock is behind.
+    now = new Date(Math.max(Date.now(), Date.parse(shownAt(b)) + 1)).toISOString();
+    const current = thumbOf(b);
     for (const r of reactionsFor(b.id).filter(r => r.kind === 'up' || r.kind === 'down')) await saveReaction({ ...r, deleted: true, updated_at: now });
     if (current === kind) { render(); return; }
   }
@@ -826,60 +838,90 @@ function publishState(b) {
   if (!current) return 'improved';
   return b.done_at && tap > Date.parse(b.done_at) ? 'updating' : 'out';
 }
-function proposalBar(b) {
+// The same row under every card, as ReactionBar in WorksViews.swift: like, dislike, comment, share, and on the right
+// the one step that is left to the owner.
+function reactionBar(b) {
+  const t = thumbOf(b), idea = isProposal(b);
+  const mail = b.action === 'send' ? 'mailto:' + encodeURIComponent((b.action_to || '').trim()) + '?subject=' + encodeURIComponent(b.title || '') + '&body=' + encodeURIComponent(b.body || '') : null;
+  return h('div', { class: 'reactions' },
+    h('button', { class: 'icon' + (t === 'up' ? ' on' : ''), title: 'Like', 'aria-label': 'Like', onclick: () => react(b, 'up') }, '👍'),
+    h('button', { class: 'icon' + (t === 'down' ? ' on' : ''), title: 'Dislike', 'aria-label': 'Dislike', onclick: async () => {
+      await react(b, 'down');
+      if (thumbOf(b) === 'down') flash('Out of your Feed. It is in Projects, under Disliked.', { undo: () => react(b, 'down') });
+    } }, '👎'),
+    h('button', { class: 'icon', title: 'Comment', 'aria-label': 'Comment', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, '💬'),
+    h('button', { class: 'link small', onclick: () => shareBlock(b) }, 'Share'),
+    mail ? h('a', { class: 'small', href: mail }, 'Send as email') : null,
+    h('span', { class: 'grow' }),
+    idea ? filmStep(b) : publishStep(b));
+}
+// Nothing is made of a clip idea until the owner asks for it.
+function filmStep(b) {
   const asked = reactionsFor(b.id).filter(r => r.kind === 'film');
-  if (asked.length) return h('div', { class: 'reactions' },
-    h('span', { class: 'muted small grow' }, 'Your clip is made on the next run'),
+  if (!asked.length) return h('button', { class: 'primary', onclick: () => react(b, 'film') }, 'Make clip');
+  return [h('span', { class: 'muted small' }, 'Making it soon'),
     h('button', { class: 'link small', onclick: async () => {
       if (MODE === 'local') { react(b, 'film'); return; }
       for (const r of asked) await saveReaction({ ...r, deleted: true, updated_at: new Date().toISOString() });
       render();
-    } }, 'Undo'));
-  return h('div', { class: 'reactions' },
-    h('button', { class: 'link small muted', onclick: async () => { await react(b, 'down'); if (thumbOf(b.id) === 'down') flash('Put away.', { undo: () => react(b, 'down') }); } }, 'No thanks'),
-    h('button', { class: 'link small', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, 'Say what to change'),
-    h('span', { class: 'grow' }),
-    h('button', { class: 'primary', onclick: () => react(b, 'film') }, 'Make a short clip'));
+    } }, 'Undo')];
 }
-function reactionBar(b) {
-  const t = thumbOf(b.id), state = publishState(b);
-  const done = safeHttps(b.done_url);
-  const mail = b.action === 'send' ? 'mailto:' + encodeURIComponent((b.action_to || '').trim()) + '?subject=' + encodeURIComponent(b.title || '') + '&body=' + encodeURIComponent(b.body || '') : null;
-  return h('div', { class: 'reactions' },
-    h('button', { class: 'icon' + (t === 'up' ? ' on' : ''), title: 'Good', 'aria-label': 'Good', onclick: () => react(b, 'up') }, '👍'),
-    h('button', { class: 'icon' + (t === 'down' ? ' on' : ''), title: 'Not right', 'aria-label': 'Not right', onclick: () => react(b, 'down') }, '👎'),
-    h('button', { class: 'link small', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, 'Say what to change'),
-    h('span', { class: 'grow' }),
-    b.action !== 'none' ? h('button', { class: 'link small', onclick: () => shareBlock(b) }, 'Share') : null,
-    commonsURL(b.commons_id) ? h('a', { class: 'small', href: commonsURL(b.commons_id), target: '_blank', rel: 'noopener' }, 'In the commons') : null,
-    commonsURL(b.commons_id) && MODE === 'cloud' ? h('button', { class: 'link small muted', onclick: () => withdraw(b) }, 'Take out') : null,
-    mail ? h('a', { class: 'button', href: mail }, 'Send') : null,
-    b.action === 'publish' && state === 'improved' && !b.clip ? h('button', { onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '” again, as it is now? It was improved since you published it. On the agent’s next run, this version takes the place of the public one.')) react(b, 'approve'); } }, 'Publish update') : null,
-    b.action === 'publish' && state === 'updating' ? h('span', { class: 'muted small' }, 'Update goes out soon') : null,
-    b.action === 'publish' ? (done ? h('a', { href: done, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓')
-      : b.done_at ? h('span', { class: 'muted small' }, 'Published ✓')
-      : b.clip && !safeClip(b.video) ? null
-      : state === 'queued' ? h('span', { class: 'muted small' }, 'Publishing soon')
-      : h('button', { class: 'primary', onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '”? It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish')) : null);
+// Always asks before anything goes out.
+function publishStep(b) {
+  const state = publishState(b), commons = commonsURL(b.commons_id), own = safeHttps(b.done_url);
+  const name = '“' + (b.title || 'this') + '”';
+  if (isPublished(b)) return [
+    state === 'improved' && !b.clip ? h('button', { onclick: () => { if (confirm('Publish ' + name + ' again, as it is now? It was improved since you published it. On the agent’s next run, this version takes the place of the public one.')) react(b, 'approve'); } }, 'Publish update') : null,
+    state === 'updating' ? h('span', { class: 'muted small' }, 'Update goes out soon') : null,
+    commons && MODE === 'cloud' ? h('button', { class: 'link small muted', onclick: () => withdraw(b) }, 'Take out') : null,
+    commons || own ? h('a', { class: 'small', href: commons || own, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓') : h('span', { class: 'muted small' }, 'Published ✓')];
+  // The recording is only on the phone, so a voice clip goes out from there.
+  if (b.clip && !safeClip(b.video)) return h('button', { class: 'primary', onclick: () => flash('Publish this one in the iPhone app: the recording is only there.') }, 'Publish');
+  if (state === 'queued') return h('span', { class: 'muted small' }, 'Publishing soon');
+  const letter = workByID(b.work_id)?.kind === 'email' ? 'This was written as a letter to someone. ' : '';
+  return h('button', { class: 'primary', onclick: () => { if (confirm('Publish ' + name + '? ' + letter + 'It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish');
 }
+// What a card is and where it comes from, as in WorksViews.swift.
+const KIND_NAME = { script: 'Scene', book: 'Chapter', essay: 'Essay', email: 'Letter', post: 'Short post', card: 'Quote card', game: 'Game' };
+function topLine(b, w) {
+  const kind = isProposal(b) ? 'Clip idea' : b.clip ? 'Voice clip' : safeClip(b.video) ? 'Short film' : KIND_NAME[w.kind] || 'Document';
+  const entries = (b.journal_ids || []).map(id => state.journals.find(j => j.id === id)).filter(Boolean);
+  const day = iso => { const d = new Date(iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
+  const from = entries.length === 1 ? 'from your journal on ' + day(entries[0].created_at) : entries.length ? `from ${entries.length} journal entries` : null;
+  // Cards, posts and clips lie in one big work each, whose name says nothing new.
+  return [kind, ['card', 'post', 'video'].includes(w.kind) ? null : w.title, from].filter(Boolean).join(' · ');
+}
+// Back in the Feed with a new text, and not only with the film it was waiting for.
+const isRenewed = b => Date.parse(shownAt(b)) - Date.parse(b.created_at) > 60000 && (!safeClip(b.video) || !!b.clip);
+const isLong = text => text.length > 140 || (text.match(/\n/g) || []).length > 2;
+const opened = new Set();
 // A quote card says it all in its picture, so its words are not repeated under it.
 const isCard = b => workByID(b.work_id)?.kind === 'card' && !!pictureOf(b);
 function blockCard(b, inFeed) {
   const w = workByID(b.work_id), img = pictureOf(b);
   const picture = img ? h('img', { src: img, alt: (isCard(b) ? b.body : b.caption) || b.title || '', loading: 'lazy', class: isCard(b) ? 'upright' : '' }) : null;
   const notes = reactionsFor(b.id).filter(r => r.kind === 'note');
-  return h('article', { class: 'block' + (inFeed ? ' card' : ''), id: 'b-' + b.id },
-    inFeed && w ? h('button', { class: 'link small muted', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)); } },
-      w.title + ' · ' + (isProposal(b) ? 'Clip idea' : { text: 'Text', image: 'Picture', '3d': '3D', video: 'Video' }[b.stage] || b.stage) + ' · ' + dayLabel(changedAt(b)) + ' →') : null,
-    b.title && !isCard(b) ? h('h2', {}, b.title) : null,
+  // Three lines are enough to decide whether to read on.
+  const cut = inFeed && !opened.has(b.id) && isLong(b.body || '');
+  const like = e => {
+    if (e.target.closest('button, a, video, summary')) return;
+    getSelection()?.removeAllRanges();
+    if (thumbOf(b) !== 'up') react(b, 'up');
+  };
+  return h('article', { class: 'block' + (inFeed ? ' card' : ''), id: 'b-' + b.id, ondblclick: like },
+    inFeed && w ? h('div', { class: 'top-line' },
+      h('button', { class: 'link small muted', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)); } }, topLine(b, w) + ' →'),
+      isRenewed(b) ? h('span', { class: 'small renewed' }, 'Updated') : null) : null,
     safeClip(b.video) ? clipView(b, picture) : picture,
     b.clip && !safeClip(b.video) ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play, share and publish it in the iPhone app: the recording is only there.') : null,
-    b.body && !isCard(b) ? blockText(b) : null,
-    b.caption && !isCard(b) ? h('p', { class: 'muted small caption' }, b.caption) : null,
+    b.title && !isCard(b) ? h('h2', {}, b.title) : null,
+    b.body && !isCard(b) ? blockText(b, cut) : null,
+    cut && !isCard(b) ? h('button', { class: 'link small muted', 'aria-label': 'Show the whole text', onclick: () => { opened.add(b.id); render(); } }, 'more') : null,
+    b.caption && !isCard(b) && (!cut || isProposal(b)) ? h('p', { class: 'muted small caption' }, b.caption) : null,
     !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
     !inFeed && (b.history || []).length ? h('details', { class: 'small' }, h('summary', { class: 'muted' }, `${b.history.length + 1} versions`),
       versionsOf(b).reverse().map(v => h('div', { class: 'version' }, h('div', { class: 'muted' }, dayLabel(v.at)), h('p', {}, v.body)))) : null,
-    isProposal(b) ? proposalBar(b) : reactionBar(b));
+    reactionBar(b));
 }
 function feedView() {
   localStorage.setItem(LOOKED_KEY, new Date().toISOString());
@@ -889,6 +931,15 @@ function feedView() {
     agentStatus(),
     list.length ? list.map(b => blockCard(b, true))
       : h('p', { class: 'muted' }, 'Nothing made yet. Keep journaling: when an entry turns into something real, like a scene, a passage or a picture, it appears here.'));
+}
+// What a thumbs-down took out of the Feed.
+function dislikedView() {
+  const list = dislikedBlocks();
+  return h('div', { class: 'feed' },
+    h('button', { class: 'link small', onclick: () => go('#/projects') }, '← Projects'),
+    h('h1', {}, 'Disliked'),
+    h('p', { class: 'muted small' }, list.length ? 'Press 👎 again to bring a piece back to the Feed, or comment to ask for another version.' : 'Nothing here. A piece you dislike moves here from the Feed.'),
+    list.map(b => blockCard(b, true)));
 }
 function workView(id) {
   const w = workByID(id);
@@ -966,7 +1017,8 @@ function projectsView() {
     state.works.works.some(w => !w.deleted) ? projectFilterBar() : null,
     groups.length ? h('div', { class: 'thumbs' }, groups.map(g => thumb(coverOf(g.works[0]), g.title,
       `${g.works.length} ${g.works.length === 1 ? 'work' : 'works'} · ${whenLabel(lastActivity(g.works[0]))}`, KIND_MARK[g.works[0].kind], () => go('#/project/' + encodeURIComponent(g.key)))))
-      : projectFilter === 'all' ? h('p', { class: 'muted' }, 'No works yet.') : nothingFiltered(projectFilter));
+      : projectFilter === 'all' ? h('p', { class: 'muted' }, 'No works yet.') : nothingFiltered(projectFilter),
+    dislikedBlocks().length ? h('p', {}, h('button', { class: 'link', onclick: () => go('#/disliked') }, 'Disliked'), h('span', { class: 'muted small' }, ` · taken out of your Feed: ${dislikedBlocks().length}`)) : null);
 }
 function projectView(key) {
   const g = projectGroups().find(g => g.key === key);
