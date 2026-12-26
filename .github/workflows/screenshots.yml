@@ -1,14 +1,10 @@
 name: App Store screenshots
 
-# Takes pictures of the app with made-up content (SampleData.swift) in the simulator. Run it by hand from the Actions tab,
-# or by changing one of the files below in a pull request. The pictures are an artifact of the run.
+# Takes pictures of the app with made-up content (SampleData.swift) in the simulator. Run it by hand from the Actions tab.
+# The pictures are an artifact of the run; tools/store/pictures.mjs puts the words above them.
 
 on:
     workflow_dispatch:
-    pull_request:
-        paths:
-            - ".github/workflows/screenshots.yml"
-            - "ios-app/SlowClawApp/App/SampleData.swift"
 
 permissions:
     contents: read
