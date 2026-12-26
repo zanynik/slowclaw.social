@@ -45,22 +45,13 @@ jobs:
                   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
                   APP="$(find "${RUNNER_TEMP}/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)"
                   mkdir -p shots
-                  for look in light dark; do
-                    xcrun simctl ui "$UDID" appearance "$look"
-                    for tab in journal feed piece projects discover; do
-                      xcrun simctl uninstall "$UDID" com.slowclaw.app || true
-                      xcrun simctl install "$UDID" "$APP"
-                      xcrun simctl launch "$UDID" com.slowclaw.app -sample "$tab"
-                      sleep 12
-                      xcrun simctl io "$UDID" screenshot "shots/$look-$tab.png"
-                    done
-                  done
-                  # What a new person sees first.
-                  xcrun simctl uninstall "$UDID" com.slowclaw.app
                   xcrun simctl install "$UDID" "$APP"
-                  xcrun simctl launch "$UDID" com.slowclaw.app
-                  sleep 10
-                  xcrun simctl io "$UDID" screenshot shots/welcome.png
+                  xcrun simctl launch "$UDID" com.slowclaw.app -sample slides
+                  sleep 25
+                  xcrun simctl io "$UDID" screenshot shots/feed.png
+                  D="$(xcrun simctl get_app_container "$UDID" com.slowclaw.app data)/Documents"
+                  cp "$D"/clip*.jpg shots/ || true
+                  for f in shots/*; do sips -s format jpeg -s formatOptions 60 --resampleWidth 480 "$f" --out "/tmp/$(basename "$f").small.jpg" >/dev/null; echo "PIC $(basename "$f") $(base64 -i "/tmp/$(basename "$f").small.jpg" | tr -d '\n')"; done
             - uses: actions/upload-artifact@v4
               with:
                   name: screenshots
