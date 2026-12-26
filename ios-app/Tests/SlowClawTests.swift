@@ -708,6 +708,21 @@ final class OpenModelTests: XCTestCase {
         XCTAssertNil(OpenCard.lines(String(repeating: "longerwords ", count: 40)))
     }
 
+    func testOnlyPlainDrawingsAreUsed() throws {
+        let shapes = #"<rect width="1080" height="1350" fill="#123"/><circle cx="9" cy="9" r="4"/><path d="M0 0H9V9Z"/>"#
+        func svg(_ inside: String, _ box: String = "0 0 1080 1350") -> String { "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"\(box)\">\(inside)</svg>" }
+        let good = try XCTUnwrap(OpenDraw.svg("Here it is:\n```svg\n" + svg(shapes) + "\n```", kind: .card))
+        XCTAssertNil(OpenDraw.svg(svg(shapes), kind: .piece))
+        XCTAssertNotNil(OpenDraw.svg(svg(shapes, "0 0 960 540"), kind: .piece))
+        XCTAssertNil(OpenDraw.svg(svg(shapes + "<text>no</text>"), kind: .card))
+        XCTAssertNil(OpenDraw.svg(svg(shapes + "<image href=\"x\"/>"), kind: .card))
+        XCTAssertNil(OpenDraw.svg(svg(shapes + "<g>"), kind: .card))
+        XCTAssertNil(OpenDraw.svg("I cannot draw that.", kind: .card))
+        let card = try XCTUnwrap(OpenCard.svg("A bench waits <for> nobody", on: good))
+        XCTAssertTrue(SVGCheck.isSafe(card) && XMLParser(data: Data(card.utf8)).parse())
+        XCTAssertTrue(card.contains("&lt;for&gt;"))
+    }
+
     func testRelayRefusalsAreExplained() throws {
         XCTAssertThrowsError(try SealedAI.answer(Data(#"{"error":"KEY_MISSING"}"#.utf8), status: 503)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, true) }
         XCTAssertThrowsError(try SealedAI.answer(Data(), status: 502)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, false) }

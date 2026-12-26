@@ -432,6 +432,16 @@ final class WorksStore: ObservableObject {
         scheduleSave()
     }
 
+    /// Gives an open-model piece its picture, unless its words changed meanwhile. It keeps its place in the Feed.
+    func setPicture(_ svg: String, on b: Block) {
+        guard let i = blocks.firstIndex(where: { $0.id == b.id && $0.revisedAt == b.revisedAt && !$0.deleted }) else { return }
+        blocks[i].svg = svg
+        blocks[i].stage = .image
+        // Drawn pictures are kept by this time, so it has to move.
+        blocks[i].updatedAt = blocks[i].updatedAt.addingTimeInterval(0.002)
+        scheduleSave()
+    }
+
     /// A piece made on this phone is in the commons now.
     func published(_ id: String, as piece: String) {
         guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }

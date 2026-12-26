@@ -61,6 +61,7 @@ Read `README.md` first.
     entry once (decide first, then write), rewrites after a note, and counts the comparison in Settings; `OpenPiece.swift` has the
     rules, the answers and the card drawing; `SealedAI.swift` is the locked connection. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
+    `OpenDraw.swift` has the picture rules and checks each drawing.
     `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) and `PublishSheet.swift` serve phone-only accounts.
     The prompts were tried on real entries first (rule 7); try a change there again before shipping it.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),

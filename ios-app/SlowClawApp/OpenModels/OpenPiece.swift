@@ -172,26 +172,36 @@ enum OpenPrompt {
     }
 }
 
-/// Draws a quote card on the phone, because the open model only writes the words.
+/// Sets the words of a quote card on the phone, on a simple ground until the open model has drawn one (`OpenDraw`).
 enum OpenCard {
     static func svg(_ words: String, mood: ClipMood, seed: String) -> String? {
-        guard let lines = lines(words), let longest = lines.map(\.count).max() else { return nil }
-        let size = min(120, max(64, 1600 / max(1, longest)))
+        guard let letters = letters(words) else { return nil }
         let c = colours(mood)
         // Another place for the sun and the hills on every card.
         let n = seed.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
         let sun = 200 + n % 680, sunY = 900 + n / 7 % 110, dip = 1020 + n / 3 % 90
-        let step = Int(Double(size) * 1.28)
-        let text = lines.enumerated().map { k, line in "<text x=\"100\" y=\"\(230 + k * step)\">\(escape(line))</text>" }.joined()
         return """
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">\
         <stop offset="0" stop-color="\(c.top)"/><stop offset="1" stop-color="\(c.low)"/></linearGradient></defs>\
         <rect width="1080" height="1350" fill="url(#g)"/><circle cx="\(sun)" cy="\(sunY)" r="\(56 + n % 40)" fill="\(c.sun)"/>\
         <path d="M0 \(dip) Q270 \(dip - 110) 540 \(dip - 20) T1080 \(dip - 60) V1350 H0Z" fill="\(c.hill)"/>\
         <path d="M0 1190 Q\(260 + n % 300) 1080 660 1170 T1080 1140 V1350 H0Z" fill="\(c.near)"/>\
-        <g font-family="Georgia, 'Times New Roman', serif" fill="#fff8ec" font-size="\(size)">\(text)</g>\
-        <text x="100" y="1275" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#fff8ec" opacity=".75">SlowClaw</text></svg>
+        \(letters)</svg>
         """
+    }
+
+    /// The words on a ground the open model drew.
+    static func svg(_ words: String, on ground: String) -> String? {
+        guard let letters = letters(words), let end = ground.range(of: "</svg>", options: [.caseInsensitive, .backwards]) else { return nil }
+        return String(ground[..<end.lowerBound]) + letters + "</svg>"
+    }
+
+    private static func letters(_ words: String) -> String? {
+        guard let lines = lines(words), let longest = lines.map(\.count).max() else { return nil }
+        let size = min(120, max(64, 1600 / max(1, longest))), step = Int(Double(size) * 1.28)
+        let text = lines.enumerated().map { k, line in "<text x=\"100\" y=\"\(230 + k * step)\">\(escape(line))</text>" }.joined()
+        return "<g font-family=\"Georgia, 'Times New Roman', serif\" fill=\"#fff8ec\" font-size=\"\(size)\">\(text)</g>"
+            + "<text x=\"100\" y=\"1275\" font-family=\"Helvetica, Arial, sans-serif\" font-size=\"32\" fill=\"#fff8ec\" opacity=\".75\">SlowClaw</text>"
     }
 
     /// At most six lines, as even as possible, none too long for the smallest type.

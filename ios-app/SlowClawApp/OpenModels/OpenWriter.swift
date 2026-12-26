@@ -64,10 +64,16 @@ final class OpenWriter: ObservableObject {
     /// Reads what is new, one entry at a time. Safe to call at any moment.
     func kick() {
         guard enabled, work == nil, CloudSync.shared.signedIn else { return }
-        guard next() != nil else { OpenDiscover.shared.kick(); return }
+        guard next() != nil || nextPicture() != nil else { OpenDiscover.shared.kick(); return }
         working = true
         work = Task {
-            await holdingTheApp { await self.drain() }
+            await holdingTheApp {
+                // An entry that came in while pictures were drawn goes first.
+                repeat {
+                    await self.drain()
+                    await self.drawPictures()
+                } while self.enabled && self.status == nil && self.next() != nil
+            }
             work = nil
             working = false
             OpenDiscover.shared.kick()
@@ -87,6 +93,44 @@ final class OpenWriter: ObservableObject {
                 guard !Task.isCancelled else { status = nil; return }
                 status = error.localizedDescription
                 if (error as? SealedAI.Problem)?.waits == true { tries[j.id] = 0 }
+                return
+            }
+        }
+    }
+
+    // MARK: - Pictures
+
+    /// How often each version of a piece was tried, by id and time of writing.
+    private var pictures: [String: Int] {
+        get { UserDefaults.standard.dictionary(forKey: "slowclaw.open.pictures") as? [String: Int] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "slowclaw.open.pictures") }
+    }
+
+    private static func pictureKey(_ b: Block) -> String { "\(b.id)@\(Int(b.revisedAt.timeIntervalSince1970))" }
+
+    /// The newest piece of the last days that has no picture of the open model yet.
+    private func nextPicture() -> Block? {
+        let done = pictures, since = Date().addingTimeInterval(-3 * 86_400)
+        return WorksStore.shared.feed.first { b in
+            b.isOpen && b.clip == nil && b.revisedAt > since && done[Self.pictureKey(b), default: 0] < 2 && WorksStore.shared.thumb(for: b.id) != .down
+        }
+    }
+
+    private func drawPictures() async {
+        while enabled, !Task.isCancelled, next() == nil, let b = nextPicture(), let kind = OpenKind(workID: b.workID), let rules = OpenDraw.rules(kind) {
+            status = "Drawing a picture…"
+            do {
+                let reply = try await SealedAI.shared.ask(rules: rules, material: "<piece>\n\(b.title)\n\n\(b.body)\n</piece>", effort: "low", model: SealedAI.drawingModel)
+                if let drawing = OpenDraw.svg(reply, kind: kind), let svg = kind == .card ? OpenCard.svg(b.body, on: drawing) : drawing, SVGCheck.isSafe(svg) {
+                    WorksStore.shared.setPicture(svg, on: b)
+                    pictures[Self.pictureKey(b)] = 9
+                } else {
+                    pictures[Self.pictureKey(b), default: 0] += 1
+                }
+                status = nil
+            } catch {
+                // The piece is fine without it, so this is tried again another time.
+                status = nil
                 return
             }
         }
@@ -191,11 +235,14 @@ final class OpenWriter: ObservableObject {
                     new.history = b.versions.suffix(30)
                     // The public copy stays as it was until the next tap on Publish.
                     new.commonsID = b.commonsID
+                    // Until the changed words have a picture of their own.
+                    if new.svg == nil, let svg = b.svg { new.svg = svg; new.stage = .image }
                     new.doneAt = b.doneAt
                     WorksStore.shared.saveOpen(new, kind: kind)
                     self.status = nil
                 } catch { self.status = error.localizedDescription }
             }
+            kick()
         }
     }
 

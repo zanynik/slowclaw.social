@@ -4,7 +4,9 @@
 // Never log a request, a response or a header here. Protocol: https://docs.tinfoil.sh/guides/proxy-server
 import {admin,optional,Problem,user} from '../_shared/http.ts';
 
-const MODEL='glm-5-3',MAX_BODY=600_000,MAX_OUTPUT=20_000;
+/** The first is for words and searches, the second for pictures. */
+const MODELS=['glm-5-3','deepseek-v4-1-flash'];
+const MAX_BODY=600_000,MAX_OUTPUT=20_000;
 /** The second is the one that searches the web, which has a limit of its own. */
 const PATHS=new Set(['/v1/chat/completions','/v1/responses']);
 
@@ -57,6 +59,8 @@ async function handle(req:Request):Promise<Response>{
  // Without this header the request is not locked. Refuse it, so readable text never passes through.
  const locked=req.headers.get('Ehbp-Encapsulated-Key');
  if(!locked)throw new Problem('NOT_LOCKED');
+ const model=req.headers.get('X-SlowClaw-Model')||MODELS[0];
+ if(!MODELS.includes(model))throw new Problem('MODEL_NOT_ALLOWED');
  const origin=enclaveOrigin(req.headers.get('X-Tinfoil-Enclave-Url'));
  if(Number(req.headers.get('Content-Length')||0)>MAX_BODY)throw new Problem('REQUEST_TOO_LARGE',413);
  const sealed=new Uint8Array(await req.arrayBuffer());
@@ -66,7 +70,7 @@ async function handle(req:Request):Promise<Response>{
  const r=await fetch(origin+path,{method:'POST',redirect:'error',body:sealed,signal:AbortSignal.timeout(140_000),headers:{
   'Content-Type':'application/json','Authorization':'Bearer '+key,'Ehbp-Encapsulated-Key':locked,
   // The sealed machine enforces these three against what is inside the locked request.
-  'X-Tinfoil-Model':MODEL,'X-Tinfoil-Max-Output-Tokens':String(MAX_OUTPUT),...(search?{}:{'X-Tinfoil-Completion-Count':'1'}),
+  'X-Tinfoil-Model':model,'X-Tinfoil-Max-Output-Tokens':String(MAX_OUTPUT),...(search?{}:{'X-Tinfoil-Completion-Count':'1'}),
   'X-Tinfoil-Request-Usage-Metrics':'true'}});
  const spent=usage(r.headers.get('X-Tinfoil-Usage-Metrics'));
  if(spent.cost||spent.prompt)await db.rpc('sealed_ai_record',{p_user:uid,p_prompt:spent.prompt,p_completion:spent.completion,p_cost:spent.cost,p_search:spent.searched&&!search});

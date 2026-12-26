@@ -8,6 +8,8 @@ import Tinfoil
 final class SealedAI {
     static let shared = SealedAI()
     static let model = "glm-5-3"
+    /// For pictures. The relay allows these two.
+    static let drawingModel = "deepseek-v4-1-flash"
     static let modelName = "GLM-5.3"
 
     struct Problem: LocalizedError {
@@ -42,8 +44,8 @@ final class SealedAI {
 
     struct Source: Equatable { var url: String; var published: String? }
 
-    func ask(rules: String, material: String, effort: String) async throws -> String {
-        try await send(rules: rules, material: material, effort: effort, token: CloudSync.shared.accessToken()).text
+    func ask(rules: String, material: String, effort: String, model: String = SealedAI.model) async throws -> String {
+        try await send(rules: rules, material: material, effort: effort, token: CloudSync.shared.accessToken(), model: model).text
     }
 
     /// Lets the sealed machine search the web. Its search company sees the queries, so `subjects` must be general and
@@ -52,7 +54,7 @@ final class SealedAI {
         try await send(rules: rules, material: subjects, effort: "low", token: CloudSync.shared.accessToken(), web: true)
     }
 
-    func send(rules: String, material: String, effort: String, token: String, web: Bool = false) async throws -> Reply {
+    func send(rules: String, material: String, effort: String, token: String, web: Bool = false, model: String = SealedAI.model) async throws -> Reply {
         do {
             let router = try await connection()
             try await router.ensureVerified()
@@ -62,11 +64,13 @@ final class SealedAI {
             r.timeoutInterval = 150
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            // The machine compares this with the locked request, so the relay can keep to its list without reading it.
+            r.setValue(model, forHTTPHeaderField: "X-SlowClaw-Model")
             let body: [String: Any] = web ? [
-                "model": Self.model, "chat_template_kwargs": ["reasoning_effort": effort], "max_output_tokens": 20_000,
+                "model": model, "chat_template_kwargs": ["reasoning_effort": effort], "max_output_tokens": 20_000,
                 "instructions": rules, "input": material, "tools": [["type": "web_search"]], "include": ["web_search_call.action.sources"],
             ] : [
-                "model": Self.model, "reasoning_effort": effort, "max_tokens": 20_000,
+                "model": model, "reasoning_effort": effort, "max_tokens": 20_000,
                 "messages": [["role": "system", "content": rules], ["role": "user", "content": material]],
             ]
             r.httpBody = try JSONSerialization.data(withJSONObject: body)
