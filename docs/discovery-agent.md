@@ -3,8 +3,8 @@
 This is the Discover part of the works agent's run (`docs/works-agent.md`, step 7). It reads the owner's
 idea atlas and recent journals, looks at the outside world, and brings back **a few things worth their
 time**: articles, news, videos, and pieces that other people published from SlowClaw. Each one is a **find**, shown in Discover in the app and on
-slowclaw.social, the most important on top. The owner opens, keeps, turns down or leaves a note, and the
-next run reads that. Edit this file to change how it behaves.
+slowclaw.social as a card like those in the Feed, the most important on top. The owner likes, dislikes, comments or
+replies with a journal entry, and the next run reads that. Edit this file to change how it behaves.
 
 Discover exists to bring in what the owner's own thinking cannot produce:
 
@@ -40,15 +40,20 @@ Discover exists to bring in what the owner's own thinking cannot produce:
 ## Steps
 
 1. **Read the reactions** changed since the newest `reactions_until` in `discover_runs`.
-   - `up` (kept) and a long `opened`: this subject, kind of source and depth work.
+   - A journal entry whose `about->>'find_id'` names a find is a spoken reply to it: the strongest sign there is. Read what it
+     says about the subject and look for what answers it next.
+   - `up` (liked) and a long `opened`: this subject, kind of source and depth work.
    - `down`: do not bring this kind of thing again. Look at what the turned-down ones share.
-   - `note`: the owner's own words on what they want. It outranks everything else here.
+   - `note` (a comment): the owner's own words on what they want. It outranks everything else here.
    - Not opened for two weeks: weak evidence that the pitch or the subject was wrong.
 2. **Decide whether to search.** The owner wants something new here several times a day. Search when a
    journal or a note arrived since the last row in `discover_runs`, or when that row started more than
    100 minutes ago (so every second hourly run, day and night). The limits are **twelve finds in 24
    hours** and four in any six hours, which spreads them over the day. If a limit is reached, or it is
    not time, go straight to ranking (step 9), and only if something changed since the last one.
+
+   **One find a day is a surprise** (see Today's surprise). It counts in the twelve. Bring it in the first search after
+   midnight UTC, or as soon as you see that the day has none.
 
    Then count the finds of the last 24 hours by kind and **look for the kind that is furthest behind:**
 
@@ -127,6 +132,8 @@ Discover exists to bring in what the owner's own thinking cannot produce:
       it is a week old;
    5. how long it has sat near the top without being opened: let it sink.
 
+   Today's surprise gets a place between 4 and 8, and no rank once a newer one is there.
+
    Never put two of the same idea, or three of the same kind, in a row at the top. Change `updated_at`
    only on rows whose rank changed.
 10. **Record it** in `discover_runs` when you searched: `id` (`drun_<UTC timestamp>`), `journals_until`
@@ -138,11 +145,15 @@ Discover exists to bring in what the owner's own thinking cannot produce:
 
 ## A find
 
-Fields (see `supabase/migrations/20261223160000_discover_finds.sql`): `id` (`find_<date>_<short
-name>`), `role`, `page_ids` (one or two atlas ideas, always at least one), `journal_ids` (the entries
+Fields (see `supabase/migrations/20261223160000_discover_finds.sql` and `20261226180000_discover_cards.sql`): `id` (`find_<date>_<short
+name>`), `role`, `page_ids` (one or two atlas ideas, always at least one, except for a surprise), `journal_ids` (the entries
 that led to it, if any), `title` (as published), `url` (https, the original rather than a copy),
 `source`, `author`, `format` (`news` for an event, `video` for something to watch), `rank`, `minutes`
-(honest, empty if unknown), `published_on`, and three short texts:
+(honest, empty if unknown), `published_on`, and four short texts:
+
+- **`hook`**: the headline of the card, up to 90 characters. The one thing in it that makes someone stop: its best fact, turn or
+  claim, in plain words. It must be true and the piece must deliver it. No "you won't believe", no question the card does not
+  answer. The published `title` stands smaller below it, so do not repeat it.
 
 - **`gist`**: what it says, in two or three plain sentences with its most telling fact. Someone who
   never opens it should still learn something.
@@ -150,6 +161,43 @@ that led to it, if any), `title` (as published), `url` (https, the original rath
   missing piece or the disagreement. Not "this relates to your interest in".
 - **`question`**: one question it leaves open for them, good enough to record a journal about. Leave
   it empty rather than write a weak one.
+
+### The picture
+
+**A video on YouTube** needs none: the card shows the video's own still and plays it in place. Set `starts_at`, in seconds, to where
+the part that matters for the idea begins, when a transcript or the chapters in the description give you the time. Start a
+sentence early rather than late. Never guess it: without a source for the time leave it empty, and the video starts at the
+beginning. `url` must be the plain address (`https://www.youtube.com/watch?v=…`).
+
+**Everything else gets `svg`,** one picture of `viewBox="0 0 960 540"`, drawn by the rules under Pictures in
+`docs/works-agent.md`: shapes, paths, gradients and text only, under 20 KB. Draw the thing itself (the sewer, the
+shop, the eel), not a symbol for the topic. Few large shapes, two or three strong colours, at most five words. The hook stands right
+under it, so do not write it in the picture. Never copy a photo, logo or drawing from the page.
+
+**A long read (about eight minutes or more) becomes slides:** its main points, so that someone who swipes through has the substance.
+`svg` is the first slide and `slides` a JSON list of the three to five after it, all of `viewBox="0 0 1080 1350"`, by the rules under Slideshows
+in `docs/works-agent.md` (sizes, margins, fonts, looking at each one before you write the row).
+1. The first slide makes them want the second: a drawing and up to twelve words.
+2. Then one point on each slide, up to 20 words, with the numbers and names that carry it. **In your own words.** At most one
+   quote of up to 15 words in the whole set, in quotation marks and with its author.
+3. The last slide says what remains open or disputed, and "Read the original", with the name of the author and the source.
+   Not the owner's name: this is not their work.
+4. Every point must be in the piece itself. Slides are a summary by you: never add your own argument, and never put
+   the owner's journal in them.
+A piece that is mainly a story, a joke or beautiful prose loses by this: give it one picture. The same for anything you could not read in full.
+
+### Today's surprise
+
+One find a day has `surprise = true`: something wonderful from **outside** the owner's usual subjects. It fights the bubble that all the
+other rules build. Take a field that no idea in the atlas and no find of the last month touches: how eels navigate, the
+history of the zipper, a dance, a proof. Go to another corner of the world and of knowledge every day. It must be *from someone who
+knows*, *open* and *honest* like the rest, and a stranger should want to tell someone about it at dinner. The rules on
+subjects to skip hold here, too.
+
+`page_ids` is empty (`'{}'`). `why` says in one sentence what is astonishing about it, not how it fits an idea. Only when there is a true
+and unexpected link to an idea, name it there. Give it `role = 'extend'`; the card shows "Today's surprise" instead.
+
+### From the commons
 
 For a piece from the commons: `url` is `https://slowclaw.social/commons/<piece id>/`, `source` is
 `SlowClaw commons`, `author` is the author's `name`, `format` is `video` with a film and `essay` without,

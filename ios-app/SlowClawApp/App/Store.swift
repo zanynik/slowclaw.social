@@ -104,6 +104,11 @@ final class Store: ObservableObject {
 
     func journal(_ id: String) -> Journal? { journals.first { $0.id == id } }
 
+    /// The entries that answer a card in Discover, newest first.
+    func replies(to findID: String) -> [Journal] {
+        journals.filter { !$0.deleted && $0.about?.findID == findID }.sorted { $0.createdAt > $1.createdAt }
+    }
+
     var openTodos: [SpaceItem] {
         items.filter { $0.kind == .todo && !$0.done && !$0.deleted }.sorted { $0.createdAt > $1.createdAt }
     }
@@ -122,11 +127,11 @@ final class Store: ObservableObject {
 
     @discardableResult
     func addJournal(title: String, body: String, transcript: String? = nil, audioPath: String? = nil,
-                    status: JournalStatus = .ready, createdAt: Date = Date(), id: String? = nil) -> Journal {
+                    status: JournalStatus = .ready, createdAt: Date = Date(), id: String? = nil, about: JournalContext? = nil) -> Journal {
         let now = Date()
         let j = Journal(id: id ?? newID("journal"), title: title, body: body, transcript: transcript,
                         audioPath: audioPath, moreAudio: nil, createdAt: createdAt, updatedAt: now,
-                        status: status, organized: false, deleted: false, dirty: true)
+                        status: status, organized: false, deleted: false, dirty: true, about: about)
         journals.append(j)
         changed()
         return j
@@ -144,7 +149,7 @@ final class Store: ObservableObject {
     }
 
     func deleteJournal(_ id: String) {
-        updateJournal(id) { $0.deleted = true; $0.body = ""; $0.title = ""; $0.transcript = nil }
+        updateJournal(id) { $0.deleted = true; $0.body = ""; $0.title = ""; $0.transcript = nil; $0.about = nil }
         // Items that came from this journal go too.
         for item in items where item.journalID == id && !item.deleted {
             updateItem(item.id) { $0.deleted = true }
@@ -221,7 +226,7 @@ final class Store: ObservableObject {
             let local = journals[i]
             guard r.updatedAt > local.updatedAt else { return }
             var merged = local
-            merged.title = r.title; merged.body = r.body
+            merged.title = r.title; merged.body = r.body; merged.about = r.about
             merged.deleted = r.deleted; merged.updatedAt = r.updatedAt; merged.dirty = false
             journals[i] = merged
             if r.deleted { VoiceClipStore.shared.journalDeleted(r.id) }

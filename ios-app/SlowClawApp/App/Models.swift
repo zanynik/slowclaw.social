@@ -8,6 +8,42 @@ enum JournalStatus: String, Codable {
     case ready
 }
 
+/// What an entry answers: a card in Discover. The words are the source's and never the owner's, so they are kept apart from
+/// the entry. A copy, so that the entry keeps its context when the find is gone. Column `about` in the cloud.
+struct JournalContext: Codable, Hashable {
+    var findID: String
+    var title: String
+    var url: String
+    var source: String
+    var gist: String
+    var question: String
+
+    enum CodingKeys: String, CodingKey { case findID = "find_id", title, url, source, gist, question }
+
+    init(_ f: Find) {
+        findID = f.id; title = f.title; url = f.url; source = f.source; gist = f.gist; question = f.question
+    }
+
+    init?(row: Any?) {
+        guard let r = row as? [String: Any], let id = r["find_id"] as? String, let title = r["title"] as? String else { return nil }
+        findID = id
+        self.title = title
+        url = r["url"] as? String ?? ""
+        source = r["source"] as? String ?? ""
+        gist = r["gist"] as? String ?? ""
+        question = r["question"] as? String ?? ""
+    }
+
+    var row: [String: Any] { ["find_id": findID, "title": title, "url": url, "source": source, "gist": gist, "question": question] }
+    var link: URL? { url.lowercased().hasPrefix("https://") ? URL(string: url) : nil }
+
+    /// For a model that reads the entry: marked as someone else's words.
+    var forModel: String {
+        "<answers source=\"\(source)\">\nThe entry answers this piece by someone else. These are not the person's words or views.\n\(title)\n\(gist)"
+            + (question.isEmpty ? "" : "\nThe question they were asked: \(question)") + "\n</answers>"
+    }
+}
+
 struct Journal: Codable, Identifiable, Hashable {
     var id: String
     var title: String
@@ -26,6 +62,8 @@ struct Journal: Codable, Identifiable, Hashable {
     var deleted: Bool
     /// True when this record has local changes the cloud has not seen yet.
     var dirty: Bool
+    /// Set when the entry answers a card in Discover.
+    var about: JournalContext? = nil
 
     var displayTitle: String {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)

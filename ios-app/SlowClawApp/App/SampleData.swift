@@ -66,7 +66,7 @@ enum SampleData {
 
         func find(_ n: Int, _ role: FindRole, _ idea: String, _ title: String, _ source: String, _ format: FindFormat, _ minutes: Int, _ gist: String, _ why: String, _ question: String) -> Find {
             Find(id: "f\(n)", role: role, pageIDs: [idea], title: title, url: "https://example.com/\(n)", source: source, author: source, format: format, minutes: minutes, publishedOn: nil,
-                 gist: gist, why: why, question: question, rank: n, createdAt: at(0, 9), updatedAt: at(0, 9), deleted: false)
+                 gist: gist, why: why, question: question, rank: n, createdAt: at(0, 9), updatedAt: at(0, 9), deleted: false, svg: n == 1 ? bench : n == 2 ? table : nil)
         }
         DiscoverStore.shared.addOpen([
             find(1, .extend, "bench", "What people do when a square has chairs", "City Notes", .essay, 9, "A year of watching one square before and after loose chairs were put out.", "You wrote that people talk on the bench because nothing is sold there. This looks at the same thing with numbers.", "Would your bench work as well if it could be moved?"),

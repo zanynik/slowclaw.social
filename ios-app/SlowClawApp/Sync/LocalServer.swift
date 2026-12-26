@@ -282,7 +282,7 @@ final class LocalServer: ObservableObject {
                     store.updateJournal(id) { $0.title = title; $0.body = body }
                 }
             } else if !deleted {
-                store.addJournal(title: title, body: body, id: id)
+                store.addJournal(title: title, body: body, id: id, about: JournalContext(row: r["about"]))
                 Processor.shared.kick()
             }
             return store.journal(id).map { CloudSync.row(from: $0, user: nil) }

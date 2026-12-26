@@ -126,9 +126,9 @@ async function fetchAll(table) {
   return rows;
 }
 
-// Background refreshes must not rebuild the editor under the cursor.
+// Background refreshes must not rebuild the editor under the cursor, or a video that plays.
 const editorOpen = () => !!document.querySelector('.editor');
-const renderUnlessEditing = () => { if (!editorOpen()) render(); };
+const renderUnlessEditing = () => { if (!editorOpen() && !document.querySelector('.find iframe')) render(); };
 
 async function loadAll() {
   state.loading = true; state.error = null; renderUnlessEditing();
@@ -437,7 +437,7 @@ function shell() {
       navItem('To-dos', '#/todos', openTodos().length, r.view === 'todos'),
       state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', ['projects', 'singles', 'disliked'].includes(r.view)) : null,
       state.atlas.pages.length ? navItem('Idea atlas', '#/atlas', state.atlas.pages.length, r.view === 'atlas' || r.view === 'idea') : null,
-      state.discover.finds.length ? navItem('Discover', '#/discover', visibleFinds().filter(f => !findHas(f.id, 'opened')).length || '', r.view === 'discover') : null),
+      state.discover.finds.length ? navItem('Discover', '#/discover', visibleFinds().filter(isNewFind).length || '', r.view === 'discover') : null),
     h('div', { class: 'side-foot' },
       MODE === 'local' ? h('span', {}, 'Local view · nothing goes online') : h('a', { href: '/commons/' }, 'The commons'),
       h('span', {}, /@phone\.slowclaw\.invalid$/.test(state.session.email || '') ? 'Signed in with your iPhone' : state.session.email),
@@ -446,7 +446,7 @@ function shell() {
   let content;
   if (state.loading && !state.journals.length) content = h('p', { class: 'muted' }, 'Loading…');
   else if (r.view === 'journal') content = journalView(r.id);
-  else if (r.view === 'new') content = journalView(null);
+  else if (r.view === 'new') content = journalView(null, r.id);
   else if (r.view === 'todos') content = todosView();
   else if (r.view === 'atlas') content = atlasView();
   else if (r.view === 'idea') content = ideaView(r.id);
@@ -532,12 +532,14 @@ function itemRow(item) {
     h('button', { class: 'icon', title: 'Remove', 'aria-label': 'Remove: ' + item.text, onclick: remove }, '×'));
 }
 
-function journalView(id) {
+function journalView(id, findID = null) {
   // id === null is a new entry that is only stored once it has some text.
   let j = id === null ? null : state.journals.find(x => x.id === id);
   if (id !== null && !j) return h('p', { class: 'muted' }, 'This entry was not found.');
   const isNew = !j;
   if (isNew) j = { id: uid('journal'), title: '', body: '', created_at: new Date().toISOString(), deleted: false };
+  const answers = isNew && findID ? state.discover.finds.find(f => f.id === findID) : null;
+  if (answers) j.about = aboutFind(answers);
   let stored = !isNew;
   const title = h('input', { class: 'title-input', type: 'text', value: j.title, placeholder: 'Title', 'aria-label': 'Title' });
   const body = h('textarea', { value: j.body, placeholder: isNew ? 'Write…' : null, 'aria-label': 'Entry text' });
@@ -585,10 +587,11 @@ function journalView(id) {
     h('button', { class: 'link', onclick: () => history.back() }, '← Back'),
     title,
     h('div', { class: 'small muted' }, new Date(j.created_at).toLocaleString([], { dateStyle: 'full', timeStyle: 'short' }), count, ' · saves automatically'),
+    answeredCard(j.about),
     body,
     h('div', { class: 'toolbar' },
       h('button', { class: 'primary', onclick: () => go('#/') }, 'Done'),
-      isNew ? null : h('button', { onclick: () => { if (confirm('Delete this entry?')) { closed = true; clearTimeout(timer); save('journals', { ...j, deleted: true, title: '', body: '' }); go('#/'); } } }, 'Delete')),
+      isNew ? null : h('button', { onclick: () => { if (confirm('Delete this entry?')) { closed = true; clearTimeout(timer); save('journals', { ...j, deleted: true, title: '', body: '', about: null }); go('#/'); } } }, 'Delete')),
     fromThis.length ? h('div', { class: 'card' }, h('h2', {}, 'To-dos'),
       h('ul', { class: 'items' }, fromThis.map(i => h('li', {}, h('span', { class: 'text' }, i.text))))) : null,
     ideasFor(isNew ? null : id));
@@ -1106,6 +1109,7 @@ async function reactToFind(f, kind, note = '') {
   if (MODE === 'local') { if (kind !== 'opened') flash('React on your iPhone, or on slowclaw.social.'); return; }
   const now = new Date().toISOString(), had = findHas(f.id, kind);
   if (kind === 'opened' && had) return;
+  let hides = kind === 'down';
   try {
     if (kind === 'up' || kind === 'down') {
       for (const r of findReactions(f.id).filter(r => r.kind === 'up' || r.kind === 'down')) await saveFindReaction({ ...r, deleted: true, updated_at: now });
@@ -1115,49 +1119,163 @@ async function reactToFind(f, kind, note = '') {
     }
     if (kind === 'down' && !had) flash('Hidden. Your agent will bring less like this.', { undo: () => reactToFind(f, 'down') });
     if (kind === 'note') flash('Saved. Your agent reads this before it looks again.');
-  } catch (e) { flash(e.message, { sticky: true }); }
-  render();
+  } catch (e) { flash(e.message, { sticky: true }); hides = true; }
+  // Only the row of buttons changes with a like, so that a video goes on playing.
+  const row = document.querySelector(`#f-${CSS.escape(f.id)} .reactions`);
+  if (hides || !row || findFilter === 'kept') render(); else row.replaceWith(findBar(f));
+}
+
+// The video's id, from the addresses YouTube uses. As in Discover.swift.
+function youTubeID(address) {
+  let u; try { u = new URL(address); } catch { return null; }
+  const parts = u.pathname.split('/').filter(Boolean);
+  const id = u.protocol !== 'https:' ? null : u.hostname === 'youtu.be' ? parts[0]
+    : !['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(u.hostname) ? null
+    : u.pathname === '/watch' ? u.searchParams.get('v') : parts.length === 2 && ['shorts', 'embed', 'live'].includes(parts[0]) ? parts[1] : null;
+  return /^[A-Za-z0-9_-]{11}$/.test(id || '') ? id : null;
+}
+const clock = s => (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0');
+const headline = f => f.hook || f.title;
+
+// The video's own still; a tap puts YouTube's player in its place, at the part that matters. One plays at a time.
+let stopVideo = null;
+function videoView(f, id) {
+  const start = Number.isInteger(f.starts_at) && f.starts_at > 0 ? f.starts_at : 0;
+  const box = h('div', { class: 'video' });
+  const still = h('button', { class: 'still', 'aria-label': 'Play ' + f.title, onclick: () => {
+    stopVideo?.();
+    stopVideo = () => { box.replaceChildren(still); stopVideo = null; };
+    box.replaceChildren(h('iframe', { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&start=${start}`, title: f.title,
+      // YouTube refuses to play for a page that does not say who it is.
+      referrerpolicy: 'strict-origin-when-cross-origin', allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true }));
+    reactToFind(f, 'opened');
+  } },
+    h('img', { src: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, alt: '', loading: 'lazy' }),
+    h('span', { class: 'play', 'aria-hidden': 'true' }, '▶'),
+    start ? h('span', { class: 'starts' }, 'Starts at ' + clock(start)) : null);
+  box.append(still);
+  return box;
+}
+
+function findPicture(f) {
+  const video = youTubeID(f.url), slides = slidesOf(f), img = safeSvg(f.svg) && pictureOf(f);
+  // The local view promises that nothing goes online, and YouTube's pictures would.
+  if (video && MODE === 'cloud') return videoView(f, video);
+  if (slides) return slidesView(f, slides);
+  if (img) return h('img', { class: 'picture', src: img, alt: wordsIn(f.svg), loading: 'lazy' });
+  return h('div', { class: 'words-cover' }, headline(f));
+}
+
+function findBar(f) {
+  const liked = findHas(f.id, 'up');
+  const share = async () => {
+    if (navigator.share) { try { await navigator.share({ title: f.title, url: f.url }); } catch {} return; }
+    try { await navigator.clipboard.writeText(f.url); flash('Link copied'); } catch { flash('Copying was not allowed here'); }
+  };
+  return h('div', { class: 'reactions' },
+    h('button', { class: 'icon' + (liked ? ' on' : ''), title: 'Like', 'aria-label': 'Like', 'aria-pressed': String(liked), onclick: () => reactToFind(f, 'up') }, '👍'),
+    h('button', { class: 'icon', title: 'Dislike', 'aria-label': 'Dislike', onclick: () => reactToFind(f, 'down') }, '👎'),
+    h('button', { class: 'icon', title: 'Comment', 'aria-label': 'Comment', onclick: () => { const n = prompt('Too basic, too long, more like this? Your agent reads it before it looks again.'); if (n && n.trim()) reactToFind(f, 'note', n.trim().slice(0, 4000)); } }, '💬'),
+    h('button', { class: 'link small', onclick: share }, 'Share'),
+    f.commons_id && MODE === 'cloud' ? [h('button', { class: 'link small muted', onclick: () => reportPiece(f) }, 'Report'),
+      h('button', { class: 'link small muted', onclick: () => muteAuthor(f) }, 'Block author')] : null,
+    h('span', { class: 'grow' }),
+    h('button', { class: 'primary', onclick: () => replyTo(f) }, 'Reply'));
+}
+
+// A reply is a journal entry of the owner's, with the card kept next to it. As JournalContext in Models.swift.
+const aboutFind = f => ({ find_id: f.id, title: f.title, url: f.url, source: f.source || '', gist: f.gist || '', question: f.question || '' });
+const replyTo = f => { reactToFind(f, 'opened'); go('#/new/' + encodeURIComponent(f.id)); };
+const repliesTo = id => state.journals.filter(j => !j.deleted && j.about?.find_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+function answeredCard(about) {
+  if (!about?.title) return null;
+  return h('aside', { class: 'answers' },
+    h('div', { class: 'muted small' }, 'Your reply to'),
+    h('strong', {}, safeHttps(about.url) ? h('a', { href: about.url, target: '_blank', rel: 'noopener noreferrer' }, about.title) : about.title),
+    about.source ? h('div', { class: 'muted small' }, about.source) : null,
+    about.gist ? h('p', { class: 'small' }, about.gist) : null,
+    about.question ? h('p', { class: 'find-question' }, about.question) : null);
 }
 
 function findCard(f) {
   const date = f.published_on ? new Date(f.published_on + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '';
   const length = f.minutes ? f.minutes + (['video', 'podcast'].includes(f.format) ? ' min' : ' min read') : '';
-  const kept = findHas(f.id, 'up'), opened = findHas(f.id, 'opened');
-  const ideas = (f.page_ids || []).map(atlasPage).filter(Boolean);
-  const link = (cls, ...children) => h('a', { class: cls, href: f.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => { reactToFind(f, 'opened'); } }, ...children);
-  return h('article', { class: 'card find ' + f.role + (opened ? ' opened' : '') },
-    h('div', { class: 'find-role small' }, ROLES[f.role]),
-    h('h2', {}, link('', f.title)),
-    h('p', { class: 'muted small' }, [f.source, f.author === f.source ? '' : f.author, formatName(f), length, date].filter(Boolean).join(' · ')),
-    f.gist ? h('p', {}, f.gist) : null,
-    ideas.length || f.why ? h('div', { class: 'find-why' },
-      ideas.length ? h('div', { class: 'small' }, ideas.flatMap((p, i) => [i ? ' · ' : '', h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(p.id)) }, p.title)])) : null,
-      f.why ? h('p', {}, f.why) : null) : null,
-    f.question ? h('p', { class: 'find-question' }, f.question) : null,
-    h('div', { class: 'reactions' },
-      h('button', { class: 'link small', 'aria-pressed': String(kept), onclick: () => reactToFind(f, 'up') }, kept ? 'Kept ✓' : 'Keep'),
-      h('button', { class: 'link small', onclick: () => reactToFind(f, 'down') }, 'Not for me'),
-      h('button', { class: 'link small', onclick: () => { const n = prompt('What would you rather see?'); if (n && n.trim()) reactToFind(f, 'note', n.trim().slice(0, 4000)); } }, 'Steer'),
-      f.commons_id && MODE === 'cloud' ? [h('button', { class: 'link small muted', onclick: () => reportPiece(f) }, 'Report'),
-        h('button', { class: 'link small muted', onclick: () => muteAuthor(f) }, 'Block author')] : null,
-      h('span', { class: 'grow' }),
-      link('button', f.format === 'video' ? 'Watch' : f.format === 'podcast' ? 'Listen' : f.format === 'book' ? 'See the book' : 'Read')));
+  const idea = (f.page_ids || []).map(atlasPage).find(Boolean);
+  const verb = f.format === 'video' ? 'Watch' : f.format === 'podcast' ? 'Listen' : f.format === 'book' ? 'See the book' : 'Read';
+  const cut = !opened.has(f.id) && (f.why || isLong(f.gist || ''));
+  const plain = !safeSvg(f.svg) && !(youTubeID(f.url) && MODE === 'cloud');
+  const reply = repliesTo(f.id)[0];
+  const like = e => {
+    if (e.target.closest('button, a, iframe')) return;
+    getSelection()?.removeAllRanges();
+    if (!findHas(f.id, 'up')) reactToFind(f, 'up');
+  };
+  const card = h('article', { class: 'card find ' + (f.surprise ? 'surprise' : f.role), id: 'f-' + f.id, ondblclick: like },
+    h('div', { class: 'find-top small' },
+      h('span', { class: 'find-role' }, f.surprise ? 'Today’s surprise' : ROLES[f.role]),
+      idea ? h('button', { class: 'link muted', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, '· ' + idea.title + ' →')
+        : f.surprise ? h('span', { class: 'muted' }, '· outside your usual subjects') : null),
+    findPicture(f),
+    plain ? null : h('h2', {}, headline(f)),
+    f.gist ? h('p', { class: 'block-text' + (cut ? ' cut' : '') }, f.gist) : null,
+    // In place, so that a video goes on playing.
+    cut ? h('button', { class: 'link small muted', 'aria-label': 'Show the whole text', onclick: e => {
+      opened.add(f.id);
+      e.target.previousElementSibling?.classList.remove('cut');
+      e.target.replaceWith(whyHere(f) || '');
+    } }, 'more') : whyHere(f),
+    h('a', { class: 'source-line', href: f.url, target: '_blank', rel: 'noopener noreferrer', onclick: () => { reactToFind(f, 'opened'); } },
+      h('span', {}, headline(f) !== f.title ? h('span', { class: 'original' }, f.title) : null,
+        h('span', { class: 'muted small' }, [f.source, f.author === f.source ? '' : f.author, formatName(f), length, date].filter(Boolean).join(' · '))),
+      h('span', { class: 'small' }, verb + ' ↗')),
+    f.question ? h('button', { class: 'link find-question', onclick: () => replyTo(f) }, f.question) : null,
+    reply ? h('button', { class: 'link small', onclick: () => go('#/journal/' + encodeURIComponent(reply.id)) }, '↩ You replied: ' + journalTitle(reply)) : null,
+    findBar(f));
+  watchFind?.observe(card);
+  return card;
+}
+const whyHere = f => f.why ? h('div', { class: 'find-why' }, h('div', { class: 'small find-role' }, 'Why it is here'), h('p', {}, f.why)) : null;
+
+// Finds that were on this screen in this browser. What is not in here, and was not opened anywhere, is new.
+const SEEN_KEY = 'slowclaw.discover.seen';
+const seenFinds = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch { return new Set(); } };
+const isNewFind = f => !seenFinds().has(f.id) && !findHas(f.id, 'opened');
+const watchFind = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+  const now = entries.filter(e => e.isIntersecting).map(e => e.target.id.slice(2));
+  entries.filter(e => e.isIntersecting || !e.target.isConnected).forEach(e => watchFind.unobserve(e.target));
+  if (!now.length) return;
+  const there = new Set(state.discover.finds.map(f => f.id));
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seenFinds(), ...now])].filter(id => there.has(id)))); } catch {}
+}, { threshold: 0.4 }) : null;
+// What was seen before this visit. Held still during a visit, so that no card moves away while someone looks.
+let seenBefore = null, showEarlier = false;
+window.addEventListener('hashchange', () => { if (route().view !== 'discover') { seenBefore = null; showEarlier = false; stopVideo = null; } });
+
+function caughtUp(first) {
+  return h('div', { class: 'caught-up' },
+    h('div', { class: 'tick', 'aria-hidden': 'true' }, '✓'),
+    h('strong', {}, "You're caught up"),
+    h('p', { class: 'muted' }, first ? 'Nothing new since your last visit. What is on your mind?' : 'That was everything new. What stayed with you?'),
+    h('button', { onclick: newJournal }, 'Write a journal'));
 }
 
 function discoverView() {
   const all = visibleFinds();
+  if (!seenBefore && state.discover.finds.length) seenBefore = new Set(state.discover.finds.filter(f => !isNewFind(f)).map(f => f.id));
   const list = findFilter === 'all' ? all : findFilter === 'kept' ? all.filter(f => findHas(f.id, 'up')) : all.filter(f => f.role === findFilter);
-  const isOld = f => findFilter !== 'kept' && findHas(f.id, 'opened');
-  const old = list.filter(isOld), fresh = list.filter(f => !isOld(f));
+  const fresh = list.filter(f => !seenBefore?.has(f.id)), earlier = list.filter(f => seenBefore?.has(f.id));
   const run = [...state.discover.runs].sort((a, b) => (b.started_at || '').localeCompare(a.started_at || ''))[0];
   return h('div', { class: 'feed discover' },
     h('h1', {}, 'Discover'),
     h('p', { class: 'muted small' }, 'From the outside world, for the ideas in your atlas. The most important come first.'),
-    all.length ? h('div', { class: 'filters' }, [['all', 'All'], ...Object.entries(ROLES), ['kept', 'Kept']].map(([key, label]) =>
+    all.length ? h('div', { class: 'filters' }, [['all', 'All'], ...Object.entries(ROLES), ['kept', 'Liked']].map(([key, label]) =>
       h('button', { class: findFilter === key ? 'on' : '', 'aria-pressed': String(findFilter === key), onclick: () => { findFilter = key; render(); } }, label))) : null,
-    list.length ? null : h('p', { class: 'muted' }, findFilter === 'kept' ? 'Nothing kept yet.' : 'Nothing here right now.'),
-    fresh.map(findCard),
-    old.length ? [h('h3', { class: 'muted' }, 'Opened'), ...old.map(findCard)] : null,
+    !all.length ? h('p', { class: 'muted' }, 'Nothing here right now.')
+      : findFilter === 'kept' ? (list.length ? list.map(findCard) : h('p', { class: 'muted' }, 'Nothing liked yet. Like a card to keep it here.'))
+      : [...fresh.map(findCard), caughtUp(!fresh.length),
+        earlier.length ? h('button', { class: 'link earlier', 'aria-expanded': String(showEarlier), onclick: () => { showEarlier = !showEarlier; render(); } },
+          showEarlier ? 'Hide earlier cards' : `Show earlier cards (${earlier.length})`) : null,
+        ...(showEarlier ? earlier.map(findCard) : [])],
     run ? h('div', { class: 'agent-run small' },
       h('strong', {}, 'Last looked ' + whenLabel(run.started_at)),
       run.summary ? h('p', { class: 'muted' }, run.summary) : null,

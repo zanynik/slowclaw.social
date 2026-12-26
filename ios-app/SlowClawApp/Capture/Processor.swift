@@ -48,13 +48,13 @@ final class Processor: ObservableObject {
     // MARK: - Capture entry points
 
     /// Called when a recording stops. Saves immediately, then processes.
-    func saveRecording(title: String, transcript: String, audioURL: URL?) {
+    func saveRecording(title: String, transcript: String, audioURL: URL?, about: JournalContext? = nil) {
         let raw = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         let path = audioURL.flatMap { AudioRecorder.documentsRelativePath(for: $0) }
         guard !raw.isEmpty || path != nil else { return }
         store.addJournal(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                          body: raw, transcript: raw.isEmpty ? nil : raw, audioPath: path,
-                         status: raw.isEmpty ? .transcribing : .cleaning)
+                         status: raw.isEmpty ? .transcribing : .cleaning, about: about)
         store.saveNow()
         kick()
     }

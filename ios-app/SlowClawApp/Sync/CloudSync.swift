@@ -554,7 +554,8 @@ final class CloudSync: ObservableObject {
     static func row(from j: Journal, user: String?) -> [String: Any] {
         var r: [String: Any] = ["id": j.id, "title": j.title, "body": j.body,
          "created_at": CloudDates.format(j.createdAt),
-         "updated_at": CloudDates.format(j.updatedAt), "deleted": j.deleted]
+         "updated_at": CloudDates.format(j.updatedAt), "deleted": j.deleted,
+         "about": j.about.map { $0.row as Any } ?? NSNull()]
         if let user { r["user_id"] = user }
         return r
     }
@@ -574,7 +575,8 @@ final class CloudSync: ObservableObject {
               let updated = CloudDates.parse(r["updated_at"] as? String) else { return nil }
         return Journal(id: id, title: r["title"] as? String ?? "", body: r["body"] as? String ?? "",
                        transcript: nil, audioPath: nil, moreAudio: nil, createdAt: created, updatedAt: updated,
-                       status: .ready, organized: false, deleted: r["deleted"] as? Bool ?? false, dirty: false)
+                       status: .ready, organized: false, deleted: r["deleted"] as? Bool ?? false, dirty: false,
+                       about: JournalContext(row: r["about"]))
     }
 
     static func item(from r: [String: Any]) -> SpaceItem? {

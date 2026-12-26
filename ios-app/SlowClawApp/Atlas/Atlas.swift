@@ -316,13 +316,19 @@ final class AtlasStore: ObservableObject {
 
     /// Finds the ideas a journal entry moves and records it. Safe to call repeatedly.
     func map(_ j: Journal) async {
-        let candidates = await shortlist(for: j.body)
+        var candidates = await shortlist(for: j.body)
+        // An answer to a card is most likely about the idea the card was chosen for.
+        if let find = j.about.flatMap({ a in DiscoverStore.shared.finds.first { $0.id == a.findID } }) {
+            for id in find.pageIDs where !candidates.contains(where: { $0.page.id == id }) {
+                if let p = page(id) { candidates.append(Candidate(page: p, score: 0)) }
+            }
+        }
         mapped[j.id] = j.updatedAt
         // Links the user set by hand are kept as they are, also when they chose none.
         let existing = snippets.first { $0.id == Self.snippetID(forJournal: j.id) }
         if existing?.reflection == Self.manualMark { scheduleSave(); return }
         guard !candidates.isEmpty else { scheduleSave(); return }
-        let choice = await AtlasAI.choose(journalTitle: j.title, body: j.body, candidates: candidates)
+        let choice = await AtlasAI.choose(journalTitle: j.title, body: j.body, about: j.about, candidates: candidates)
         // A guess by rule never replaces a link that is there, which may be the works agent's.
         if choice.byRule, existing?.deleted == false { scheduleSave(); return }
         let ids = choice.pageIDs.filter { id in candidates.contains { $0.page.id == id } }
@@ -628,7 +634,7 @@ enum AtlasAI {
         var byRule = false
     }
 
-    static func choose(journalTitle: String, body: String, candidates: [AtlasStore.Candidate]) async -> Choice {
+    static func choose(journalTitle: String, body: String, about: JournalContext? = nil, candidates: [AtlasStore.Candidate]) async -> Choice {
         if OnDeviceAI.isAvailable {
             let list = candidates.enumerated().map { k, c in
                 "\(k + 1). \(c.page.title): \(String(c.page.summary.prefix(240)))"
@@ -647,6 +653,7 @@ enum AtlasAI {
                 Journal title: \(journalTitle.isEmpty ? "(none)" : journalTitle)
                 Journal:
                 \(String(body.prefix(4000)))
+                \(about?.forModel ?? "")
                 """
                 let r = try await session.respond(to: prompt, generating: AtlasChoice.self).content
                 let ids = Array(Set(r.ideas)).sorted().compactMap { n in candidates.indices.contains(n - 1) ? candidates[n - 1].page.id : nil }

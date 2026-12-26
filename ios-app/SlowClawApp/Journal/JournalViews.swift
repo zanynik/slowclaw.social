@@ -238,6 +238,8 @@ struct JournalDetailView: View {
                              + (words > 0 ? " · \(words) \(words == 1 ? "word" : "words")" : ""))
                     }
 
+                    if let about = j.about { AnsweredCard(about: about) }
+
                     JournalIdeasSection(journal: j)
 
                     let fromThis = store.todos(fromJournal: j.id)
@@ -364,6 +366,23 @@ struct JournalDetailView: View {
 
     private func shareText(_ j: Journal) -> String {
         [j.displayTitle, j.body].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+}
+
+/// The card in Discover that an entry answers, in the source's words.
+struct AnsweredCard: View {
+    let about: JournalContext
+
+    var body: some View {
+        Section("Your reply to") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(about.title).font(.subheadline.weight(.semibold))
+                if !about.source.isEmpty { Text(about.source).font(.caption).foregroundStyle(.secondary) }
+                if !about.gist.isEmpty { Text(about.gist).font(.footnote).foregroundStyle(.secondary) }
+                if !about.question.isEmpty { Text(about.question).font(.footnote).italic() }
+            }
+            if let url = about.link { Link(destination: url) { Label("Open the original", systemImage: "safari") } }
+        }
     }
 }
 
