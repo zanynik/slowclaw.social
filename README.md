@@ -30,9 +30,9 @@ audio stays on the phone                      owner-only RLS                  st
 | Tab | What it does |
 | --- | --- |
 | Journal | All entries by day, your to-dos (checklist button: every open to-do in one list; check things off or add one), search (text and titles), big record button, write button, and an **import** button for audio files (for example from Voice Memos: select one or more, Share → SlowClaw, or Save to Files and import). Imported audio stays on the phone and is transcribed there. Tap an entry to edit it, replay its audio or see the original transcript. Long-press an entry to share or delete it. |
-| Feed | What your journaling has produced: finished blocks such as a scene of a script, a passage, a storyboard frame, a short film of a scene, a **voice clip**, a **quote card** or a **short post**, newest first, with one line on when it was last updated. A piece comes back to the top only when it was really rewritten, marked **Updated**, or when its film is ready. Open a work to read it whole, with every earlier version. Every card has the same buttons, whatever it is: 👍 (or a double tap), 👎, which takes it out of the Feed and into **Disliked** in Projects, a comment that says what to change, typed or spoken (the audio of a comment is deleted once it is written out); **Share** uses the share sheet (or your own mail app for an email), and **Publish** asks first, then goes out on the works agent's next run. Now and then a **clip idea** appears: tap **Make clip** and the film is made on the next run; without a tap none is made. See `docs/works-agent.md`. |
+| Feed | What your journaling has produced: finished blocks such as a scene of a script, a passage, a storyboard frame, a short film of a scene, a **voice clip**, a **quote card** or a **short post**, newest first, with one line on when it was last updated. A piece comes back to the top only when it was really rewritten, marked **Updated**, or when its film is ready. Open a work to read it whole, with every earlier version. Every card has the same buttons, whatever it is: 👍 (or a double tap), 👎, which takes it out of the Feed and into **Disliked** in Projects, a comment that says what to change, typed or spoken (the audio of a comment is deleted once it is written out); **Share** uses the share sheet (or your own mail app for an email), and **Publish** asks first, then goes out on the works agent's next run. Now and then a **clip idea** appears: tap **Make clip** and the film is made on the next run; without a tap none is made. In the same way a **book idea** appears when several pieces belong together: **Make book** puts them in order under a cover. See `docs/works-agent.md`. |
 | Discover | Articles, news and videos from the outside world, the most important on top, each chosen for one of your ideas: **Fill a gap**, **Go further** or **Think again**. Each says what it is, why it matters to that idea, and leaves you a question to record a journal about. Keep it, turn it down, or say what you would rather see; the agent reads that before it looks again. Every search it sent is listed. See `docs/discover.md`. |
-| Projects | What your journals have grown into, as thumbnails, most recently worked on first. **All / Drafts / Published** shows only what is still yours or what is out, and **My public page** opens your page in the commons. Then the **Idea atlas**. |
+| Projects | What your journals have grown into. First your **collections** as covers (a book, a script, a series of essays), then the **single pieces** by kind. **+** makes a book of pieces you have; **Edit** in a collection changes its title, order and pieces. **All / Drafts / Published** shows only what is still yours or what is out, and **My public page** opens your page in the commons. Then the **Idea atlas**. |
 | Settings (gear on Journal) | Sync (with this iPhone's key or email), sign a browser in by QR, the local view, a backup of your key, export. |
 
 Say "Record a journal in SlowClaw" to Siri, or put the **Record journal** shortcut on the Action
@@ -64,9 +64,8 @@ and puts it on zanynik.com and in the commons; the recording itself never leaves
 **Quote cards** (a short message on an upright picture) and **short posts** are the quickest things to
 share. The agent makes at most two of each a day. Publish puts them in the commons only.
 
-**Projects** shows each work as a thumbnail with its title, grouped by the top idea it belongs
-to (for example The Moneyless World → the movie script and the book). The top of the Feed shows when
-the agent last ran.
+**Projects** shows each collection as a cover with its title, the most recently worked on first, and the
+single pieces by kind. The top of the Feed shows when the agent last ran.
 
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
@@ -105,6 +104,13 @@ The Feed is open to everyone, with the limits in the one row of `open_ai_setting
 Set `open_to_all` to false to close it to new people. Invite codes give someone their own limits, which the total does not stop. They are rows in `sealed_ai_invites`: `seats`, requests a day, searches a week and a sum per month for each person.
 **Settings → Delete my account** removes everything the server has (`account-delete`). What the app promises is on
 [slowclaw.social/privacy](https://slowclaw.social/privacy/); change that page when any of this changes.
+
+### Books
+
+There are two things: a **piece** (a post, a card, an essay, a chapter, a scene, a clip) and a **collection**, pieces that belong together in
+order under one cover. A book, a script and a series of essays all work the same way. A book can start as an idea in the Feed, or you make
+one in Projects. Pieces keep what they are, so a book can be taken apart again. Each chapter has its own Publish button: the
+book's page in the commons appears with the first one and grows with the rest. See `supabase/migrations/20261226090000_books.sql`.
 
 ### The commons
 
@@ -164,7 +170,7 @@ the old database and recordings are left in place).
 | `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
-| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261225100000_sealed_ai.sql` counts the use of the open model. |
+| `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261226090000_books.sql` adds books; `20261225100000_sealed_ai.sql` counts the use of the open model. |
 | `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films), `commons-film` (plays films of published pieces), `open-model` (asks the open model through OpenRouter), `commons-check` (reads words before they are published), `sealed-ai` (passes locked requests to a sealed machine) and `account-delete`. |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 

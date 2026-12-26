@@ -232,7 +232,7 @@ function pageTitle() {
   const name = r.view === 'journal' ? (j => j && journalTitle(j))(state.journals.find(j => j.id === r.id))
     : r.view === 'idea' ? atlasPage(r.id)?.title
     : r.view === 'work' ? workByID(r.id)?.title
-    : r.view === 'project' ? (atlasPage(r.id)?.title || 'Other works')
+    : r.view === 'singles' ? (SINGLES[r.id] || 'Single pieces')
     : TITLES[r.view];
   return name ? name + ' · SlowClaw' : 'SlowClaw';
 }
@@ -435,7 +435,7 @@ function shell() {
       feedBlocks().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
       navItem('Journal', '#/journals', state.journals.length, r.view === 'journals'),
       navItem('To-dos', '#/todos', openTodos().length, r.view === 'todos'),
-      state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', ['projects', 'project', 'disliked'].includes(r.view)) : null,
+      state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', ['projects', 'singles', 'disliked'].includes(r.view)) : null,
       state.atlas.pages.length ? navItem('Idea atlas', '#/atlas', state.atlas.pages.length, r.view === 'atlas' || r.view === 'idea') : null,
       state.discover.finds.length ? navItem('Discover', '#/discover', visibleFinds().filter(f => !findHas(f.id, 'opened')).length || '', r.view === 'discover') : null),
     h('div', { class: 'side-foot' },
@@ -454,7 +454,7 @@ function shell() {
   else if (r.view === 'work') content = workView(r.id);
   else if (r.view === 'disliked') content = dislikedView();
   else if (r.view === 'projects') content = projectsView();
-  else if (r.view === 'project') content = projectView(r.id);
+  else if (r.view === 'singles') content = singlesView(r.id);
   else if (r.view === 'discover') content = discoverView();
   else content = journalsView();
 
@@ -691,12 +691,18 @@ const shownAt = b => b.surfaced_at || b.revised_at || b.created_at;
 const changedAt = b => (b.revised_at > b.updated_at ? b.revised_at : b.updated_at) || b.updated_at;
 // An idea for a short clip, which the agent makes only when asked. It is only in the Feed.
 const isProposal = b => b.stage === 'video' && !b.video && !b.clip;
+// An idea for a book: these pieces, in this order. Its work is the book as it would be.
+const isBookIdea = b => Array.isArray(b.gathers);
+// The work a piece is shown in: the collection it was gathered into, or else its own. As in Works.swift.
+const homeOf = b => b.book_id || b.work_id;
+const placeOf = b => b.book_id ? b.book_position ?? b.position : b.position;
+const isCollection = w => !['card', 'post', 'video'].includes(w.kind);
 const cards = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id)).sort((a, b) => Date.parse(shownAt(b)) - Date.parse(shownAt(a)));
 // A thumbs-down takes a piece out of the Feed. Projects still has it, under Disliked.
 const feedBlocks = () => cards().filter(b => thumbOf(b) !== 'down');
 const dislikedBlocks = () => cards().filter(b => thumbOf(b) === 'down');
-const workBlocks = id => state.works.blocks.filter(b => b.work_id === id && !b.deleted && !isProposal(b))
-  .sort((a, b) => (a.position - b.position) || a.created_at.localeCompare(b.created_at));
+const workBlocks = id => state.works.blocks.filter(b => homeOf(b) === id && !b.deleted && !isProposal(b) && !isBookIdea(b))
+  .sort((a, b) => (placeOf(a) - placeOf(b)) || a.created_at.localeCompare(b.created_at));
 const reactionsFor = id => state.works.reactions.filter(r => r.block_id === id && !r.deleted).sort((a, b) => a.created_at.localeCompare(b.created_at));
 // A thumbs-down is about the version it was given to: a new one that the owner asked for starts without it.
 const thumbOf = b => {
@@ -842,7 +848,7 @@ function publishState(b) {
 // The same row under every card, as ReactionBar in WorksViews.swift: like, dislike, comment, share, and on the right
 // the one step that is left to the owner.
 function reactionBar(b) {
-  const t = thumbOf(b), idea = isProposal(b);
+  const t = thumbOf(b);
   const mail = b.action === 'send' ? 'mailto:' + encodeURIComponent((b.action_to || '').trim()) + '?subject=' + encodeURIComponent(b.title || '') + '&body=' + encodeURIComponent(b.body || '') : null;
   return h('div', { class: 'reactions' },
     h('button', { class: 'icon' + (t === 'up' ? ' on' : ''), title: 'Like', 'aria-label': 'Like', onclick: () => react(b, 'up') }, '👍'),
@@ -854,7 +860,7 @@ function reactionBar(b) {
     h('button', { class: 'link small', onclick: () => shareBlock(b) }, 'Share'),
     mail ? h('a', { class: 'small', href: mail }, 'Send as email') : null,
     h('span', { class: 'grow' }),
-    idea ? filmStep(b) : publishStep(b));
+    isBookIdea(b) ? bookStep(b) : isProposal(b) ? filmStep(b) : publishStep(b));
 }
 // Nothing is made of a clip idea until the owner asks for it.
 function filmStep(b) {
@@ -866,6 +872,20 @@ function filmStep(b) {
       for (const r of asked) await saveReaction({ ...r, deleted: true, updated_at: new Date().toISOString() });
       render();
     } }, 'Undo')];
+}
+// Making a book is private, unless pieces of it are public already.
+const PUBLIC_BOOK = 'Some of its pieces are published. Your public page then shows them as this book, with its title and cover.';
+function bookStep(b) {
+  return h('button', { class: 'primary', onclick: async e => {
+    if (MODE === 'local') { flash('Make it on your iPhone, or on slowclaw.social.'); return; }
+    if (state.works.blocks.some(x => b.gathers.includes(x.id) && x.commons_id) && !confirm('Make this book? ' + PUBLIC_BOOK)) return;
+    e.target.disabled = true;
+    try {
+      const id = await rest('POST', 'rpc/book_save', { p_work: b.work_id, p_title: workByID(b.work_id).title, p_blocks: b.gathers });
+      await loadAll();
+      go('#/work/' + encodeURIComponent(id));
+    } catch (err) { flash('The book was not made: ' + err.message, { sticky: true }); render(); }
+  } }, 'Make book');
 }
 // Always asks before anything goes out.
 function publishStep(b) {
@@ -879,18 +899,30 @@ function publishStep(b) {
   // The recording is only on the phone, so a voice clip goes out from there.
   if (b.clip && !safeClip(b.video)) return h('button', { class: 'primary', onclick: () => flash('Publish this one in the iPhone app: the recording is only there.') }, 'Publish');
   if (state === 'queued') return h('span', { class: 'muted small' }, 'Publishing soon');
+  const part = placement(b);
   const letter = workByID(b.work_id)?.kind === 'email' ? 'This was written as a letter to someone. ' : '';
-  return h('button', { class: 'primary', onclick: () => { if (confirm('Publish ' + name + '? ' + letter + 'It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish');
+  return h('button', { class: 'primary', onclick: () => { if (confirm('Publish ' + name + '? ' + letter + 'It goes to the commons, where anyone can read it, on the agent’s next run.' + (part ? ` It appears there as part of “${part.work.title}”, with its title, description and cover.` : ''))) react(b, 'approve'); } }, 'Publish');
 }
 // What a card is and where it comes from, as in WorksViews.swift.
 const KIND_NAME = { script: 'Scene', book: 'Chapter', essay: 'Essay', email: 'Letter', post: 'Short post', card: 'Quote card', game: 'Game' };
+const PART = /^((chapter|scene|part|act|episode) \d+|(prologue|epilogue|foreword|afterword|preface|introduction)\b)/i;
+// "Zero Profit" and "Chapter 3", for a piece in a collection. A title that says its own number is believed.
+function placement(b) {
+  const w = workByID(homeOf(b));
+  if (!w || !isCollection(w) || isProposal(b) || isBookIdea(b)) return null;
+  const said = PART.exec(b.title || '');
+  if (said) return { work: w, part: said[0] };
+  if (w.kind !== 'book' && w.kind !== 'script') return { work: w, part: null };
+  return { work: w, part: (w.kind === 'book' ? 'Chapter ' : 'Scene ') + (workBlocks(w.id).findIndex(x => x.id === b.id) + 1) };
+}
 function topLine(b, w) {
   const kind = isProposal(b) ? 'Clip idea' : b.clip ? 'Voice clip' : safeClip(b.video) ? 'Short film' : KIND_NAME[w.kind] || 'Document';
   const entries = (b.journal_ids || []).map(id => state.journals.find(j => j.id === id)).filter(Boolean);
   const day = iso => { const d = new Date(iso); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
   const from = entries.length === 1 ? 'from your journal on ' + day(entries[0].created_at) : entries.length ? `from ${entries.length} journal entries` : null;
-  // Cards, posts and clips lie in one big work each, whose name says nothing new.
-  return [kind, ['card', 'post', 'video'].includes(w.kind) ? null : w.title, from].filter(Boolean).join(' · ');
+  // Single pieces lie in one big work for each kind, whose name says nothing new.
+  const place = placement(b);
+  return [place?.work.title, place?.part || kind, from].filter(Boolean).join(' · ');
 }
 // Back in the Feed with a new text, and not only with the film it was waiting for.
 const isRenewed = b => Date.parse(shownAt(b)) - Date.parse(b.created_at) > 60000 && (!safeClip(b.video) || !!b.clip);
@@ -898,8 +930,21 @@ const isLong = text => text.length > 140 || (text.match(/\n/g) || []).length > 2
 const opened = new Set();
 // A quote card says it all in its picture, so its words are not repeated under it.
 const isCard = b => workByID(b.work_id)?.kind === 'card' && !!pictureOf(b);
+// An idea for a book: its cover, what it would hold and what is still missing.
+function bookIdeaCard(b, inFeed) {
+  const w = workByID(b.work_id), pieces = b.gathers.map(id => state.works.blocks.find(x => x.id === id && !x.deleted)).filter(Boolean);
+  return h('article', { class: 'block' + (inFeed ? ' card' : ''), id: 'b-' + b.id },
+    h('div', { class: 'top-line small muted' }, 'Book idea'),
+    h('div', { class: 'book-idea' }, coverView(w),
+      h('div', {}, h('h2', {}, `You have ${pieces.length} pieces that belong together. Make them a book?`),
+        b.body ? h('p', {}, b.body) : null,
+        h('ol', {}, pieces.map(x => h('li', {}, x.title || (x.body || '').slice(0, 60)))),
+        w.gaps ? h('p', {}, h('span', { class: 'muted' }, 'Still missing: '), w.gaps) : null)),
+    reactionBar(b));
+}
 function blockCard(b, inFeed) {
-  const w = workByID(b.work_id), img = pictureOf(b);
+  if (isBookIdea(b)) return bookIdeaCard(b, inFeed);
+  const w = workByID(homeOf(b)), img = pictureOf(b);
   const picture = img ? h('img', { src: img, alt: (isCard(b) ? b.body : b.caption) || b.title || '', loading: 'lazy', class: isCard(b) ? 'upright' : '' }) : null;
   const notes = reactionsFor(b.id).filter(r => r.kind === 'note');
   // Three lines are enough to decide whether to read on.
@@ -951,10 +996,12 @@ function workView(id) {
   if (focus) setTimeout(() => document.getElementById('b-' + focus)?.scrollIntoView({ block: 'start' }), 0);
   return h('div', { class: 'feed work' },
     h('button', { class: 'link small', onclick: () => go('#/feed') }, '← Feed'),
+    isCollection(w) ? coverView(w) : null,
     h('h1', {}, w.title),
     w.summary ? h('p', { class: 'muted' }, w.summary) : null,
     h('p', { class: 'small' }, idea ? h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, idea.title) : null,
       pub ? [' · ', h('a', { href: pub, target: '_blank', rel: 'noopener noreferrer' }, 'Published version')] : null),
+    w.gaps ? h('p', {}, h('span', { class: 'muted' }, 'Still missing: '), w.gaps) : null,
     filter !== 'all' || new Set(all.map(isPublished)).size > 1 ? filterBar(filter, f => { workFilter = { id, filter: f }; render(); }) : null,
     shown.length || !all.length ? shown.map(b => blockCard(b, false)) : nothingFiltered(filter));
 }
@@ -967,22 +1014,16 @@ function agentStatus() {
   return h('p', { class: 'updated small muted' }, 'Updated ' + dayLabel(at).replace(/^(Today|Yesterday)$/, m => m.toLowerCase()) + ' at ' + new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 }
 
-// ---------- projects: every work as a thumbnail, grouped by the top idea it belongs to ----------
+// ---------- projects: the collections as covers, then the single pieces ----------
 const coverOf = w => safeSvg(w.cover) ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(w.cover)
   : workBlocks(w.id).map(pictureOf).find(Boolean) || null;
-function topIdea(pageID) {
-  let p = atlasPage(pageID);
-  const seen = new Set();
-  while (p && p.parent_id && atlasPage(p.parent_id) && !seen.has(p.id)) { seen.add(p.id); p = atlasPage(p.parent_id); }
-  return p || null;
-}
 // When anything in a work last changed: the work itself or any of its blocks.
 const lastActivity = w => workBlocks(w.id).map(changedAt).reduce((m, t) => t > m ? t : m, w.updated_at);
 const whenLabel = iso => iso ? dayLabel(iso).replace(/^(Today|Yesterday)$/, m => m.toLowerCase()) : '';
 // Which pieces Projects shows. Published: in the commons, on the owner's website, or both.
 const isPublished = b => !!(b.done_at || commonsURL(b.commons_id));
 const PIECES = {
-  all: { label: 'All', shows: () => true, count: n => `${n} ${n === 1 ? 'part' : 'parts'}` },
+  all: { label: 'All', shows: () => true, count: (n, part = 'piece') => `${n} ${part}${n === 1 ? '' : 's'}` },
   drafts: { label: 'Drafts', shows: b => !isPublished(b), count: n => `${n} ${n === 1 ? 'draft' : 'drafts'}` },
   published: { label: 'Published', shows: isPublished, count: n => `${n} published` },
 };
@@ -992,46 +1033,39 @@ const filterBar = (now, pick) => h('div', { class: 'filters' }, Object.entries(P
 const projectFilterBar = () => filterBar(projectFilter, f => { projectFilter = f; render(); });
 const nothingFiltered = f => h('p', { class: 'muted' }, f === 'published' ? 'Nothing published yet. Press Publish on a piece you like.' : 'No drafts here: everything is published.');
 const piecesOf = w => workBlocks(w.id).filter(PIECES[projectFilter].shows);
-// Projects, the most recently worked-on first (works with no idea last), as filtered.
-function projectGroups() {
-  const groups = new Map();
-  for (const w of state.works.works.filter(w => !w.deleted && (projectFilter === 'all' || piecesOf(w).length)).map(w => [w, lastActivity(w)]).sort((a, b) => b[1].localeCompare(a[1])).map(x => x[0])) {
-    const top = topIdea(w.page_id), key = top ? top.id : '_other';
-    if (!groups.has(key)) groups.set(key, { key, title: top ? top.title : 'Other works', works: [] });
-    groups.get(key).works.push(w);
-  }
-  return [...groups.values()].sort((a, b) => (a.key === '_other') - (b.key === '_other'));
-}
-const KIND_MARK = { script: '🎬', book: '📖', essay: '📝', email: '✉️', post: '💬', card: '❝', video: '▶️', game: '🎮' };
-function thumb(src, title, subtitle, mark, onclick) {
-  return h('button', { class: 'thumb', onclick },
-    h('div', { class: 'thumb-pic' }, src ? h('img', { src, alt: '' }) : h('span', {}, mark || '📄')),
-    h('div', { class: 'thumb-title' }, title),
-    h('div', { class: 'muted small' }, subtitle));
+const PART_NAME = { script: 'scene', book: 'chapter', essay: 'essay' };
+const SINGLES = { card: 'Quote cards', post: 'Short posts', video: 'Clips' };
+// The collections that have such a piece, the most recently worked-on first.
+const collections = () => state.works.works.filter(w => !w.deleted && isCollection(w) && piecesOf(w).length)
+  .map(w => [w, lastActivity(w)]).sort((a, b) => b[1].localeCompare(a[1])).map(x => x[0]);
+// The pieces that belong to no collection, by kind of work, the newest first.
+const singles = kind => state.works.works.filter(w => !w.deleted && w.kind === kind).flatMap(piecesOf).sort((a, b) => b.created_at.localeCompare(a.created_at));
+// A collection as it stands on a shelf, as CoverView in BookViews.swift.
+function coverView(w) {
+  const src = coverOf(w);
+  return h('span', { class: 'cover' + (src ? '' : ' plain') }, src ? h('img', { src, alt: '' }) : null, h('span', { class: 'cover-title' }, w.title));
 }
 function projectsView() {
-  const groups = projectGroups();
+  const shelf = collections(), loose = Object.keys(SINGLES).map(kind => [kind, singles(kind).length]).filter(x => x[1]);
   return h('div', {},
     h('h1', {}, 'Projects'),
     MODE === 'cloud' && /^[a-z0-9][a-z0-9-]*$/.test(state.author || '')
       ? h('p', {}, h('a', { href: '/commons/by/' + state.author + '/' }, 'My public page'), h('span', { class: 'muted small' }, ' · what others see of you in the commons')) : null,
     state.works.works.some(w => !w.deleted) ? projectFilterBar() : null,
-    groups.length ? h('div', { class: 'thumbs' }, groups.map(g => thumb(coverOf(g.works[0]), g.title,
-      `${g.works.length} ${g.works.length === 1 ? 'work' : 'works'} · ${whenLabel(lastActivity(g.works[0]))}`, KIND_MARK[g.works[0].kind], () => go('#/project/' + encodeURIComponent(g.key)))))
-      : projectFilter === 'all' ? h('p', { class: 'muted' }, 'No works yet.') : nothingFiltered(projectFilter),
+    shelf.length ? h('ul', { class: 'shelf' }, shelf.map(w => h('li', {}, h('button', { onclick: () => { workFilter = { id: w.id, filter: projectFilter }; go('#/work/' + encodeURIComponent(w.id)); } },
+      coverView(w), h('span', { class: 'muted small' }, `${PIECES[projectFilter].count(piecesOf(w).length, PART_NAME[w.kind] || 'part')} · ${whenLabel(lastActivity(w))}`))))) : null,
+    loose.length ? [h('h2', {}, 'Single pieces'), h('ul', { class: 'singles' }, loose.map(([kind, n]) =>
+      h('li', {}, h('button', { class: 'link', onclick: () => go('#/singles/' + kind) }, SINGLES[kind]), h('span', { class: 'muted small' }, ' · ' + PIECES[projectFilter].count(n)))))] : null,
+    shelf.length || loose.length ? null : projectFilter === 'all' ? h('p', { class: 'muted' }, 'Nothing made yet.') : nothingFiltered(projectFilter),
     dislikedBlocks().length ? h('p', {}, h('button', { class: 'link', onclick: () => go('#/disliked') }, 'Disliked'), h('span', { class: 'muted small' }, ` · taken out of your Feed: ${dislikedBlocks().length}`)) : null);
 }
-function projectView(key) {
-  const g = projectGroups().find(g => g.key === key);
-  const idea = key !== '_other' ? atlasPage(key) : null;
-  return h('div', {},
+function singlesView(kind) {
+  const list = SINGLES[kind] ? singles(kind) : [];
+  return h('div', { class: 'feed' },
     h('button', { class: 'link small', onclick: () => go('#/projects') }, '← Projects'),
-    h('h1', {}, g ? g.title : (idea?.title || 'Other works')),
-    idea ? h('p', { class: 'small' }, h('button', { class: 'link', onclick: () => go('#/idea/' + encodeURIComponent(idea.id)) }, 'Open the idea in the atlas')) : null,
+    h('h1', {}, SINGLES[kind] || 'Single pieces'),
     projectFilterBar(),
-    g ? h('div', { class: 'thumbs' }, g.works.map(w => {
-      return thumb(coverOf(w), w.title, `${PIECES[projectFilter].count(piecesOf(w).length)} · ${whenLabel(lastActivity(w))}`, KIND_MARK[w.kind], () => { workFilter = { id: w.id, filter: projectFilter }; go('#/work/' + encodeURIComponent(w.id)); }); }))
-      : projectFilter === 'all' ? h('p', { class: 'muted' }, 'Nothing here any more.') : nothingFiltered(projectFilter));
+    list.length ? list.map(b => blockCard(b, true)) : nothingFiltered(projectFilter));
 }
 
 // ---------- discover: things from outside, chosen for the ideas in the atlas (written by the works agent) ----------

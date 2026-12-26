@@ -31,6 +31,13 @@ struct PublishSheet: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                if let book = works.work(block.bookID) {
+                    Section("With its book") {
+                        Text(book.title).font(.headline)
+                        if !book.summary.isEmpty { Text(book.summary) }
+                        Text("The book's page shows its title, its cover, these words and the chapters you have published.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 if let about {
                     if !about.care.isEmpty {
                         Section { Label(about.care, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) } header: { Text("Look at this first") }
@@ -134,13 +141,14 @@ enum PublishPrompt {
     }
 
     /// Why the check before publishing said no.
-    static func refused(_ reason: String) -> String {
+    static func refused(_ reason: String, book: Bool = false) -> String {
         let why = [
             "hate": "it reads as contempt for a group of people", "harassment": "it goes after a real person, or uses a name that is not yours",
             "sexual": "it is sexually explicit", "violence": "it praises violence or shows it to shock",
             "self-harm": "it could encourage someone to hurt themselves", "illegal": "it helps with something illegal",
             "private": "it holds private details about a real person", "spam": "it reads as advertising",
         ][reason] ?? "it does not fit the rules of the commons"
+        if book { return "This book has no public page with these words or this cover, because \(why). Change its title and save to try again. Its chapters are not affected." }
         return "This cannot be published, because \(why). It stays in your Feed. You can change it with a comment and try again."
     }
 

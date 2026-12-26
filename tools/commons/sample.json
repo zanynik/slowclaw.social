@@ -1,18 +1,126 @@
 {
-  "authors": [
-    { "id": "user-a", "name": "User <b>A</b>", "url": "https://example.com" },
-    { "id": "user-b", "name": "User B", "url": "javascript:alert(1)" }
-  ],
-  "pieces": [
-    { "id": "four-chairs-0a1b2c", "author": "user-a", "work_title": "A reading group", "kind": "essay", "title": "Four chairs & a \"page\"",
-      "body": "Four chairs are enough.\n\nEach guest brings one page.\nNobody reads first. <script>alert(1)</script>",
-      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\"><rect width=\"960\" height=\"540\" fill=\"#1d2b4f\"/><circle cx=\"480\" cy=\"270\" r=\"90\" fill=\"#f2a93b\"/></svg>",
-      "caption": "Four chairs around a lamp", "summary": "Why a reading group needs no shared book.", "ideas": ["reading groups", "hosting"],
-      "link": "https://example.com/four-chairs", "has_film": false, "published_at": "2026-01-03T09:00:00+00:00", "updated_at": "2026-01-03T09:00:00+00:00" },
-    { "id": "scene-1-0d0e0f", "author": "user-b", "work_title": "A short film", "kind": "script", "title": "Scene 1",
-      "body": "INT. KITCHEN – NIGHT\n\nNobody wants to read first.", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>",
-      "caption": "", "summary": "The first evening of a reading group, as a short film.", "ideas": ["reading groups"],
-      "link": "javascript:alert(1)", "has_film": true, "published_at": "2026-01-02T09:00:00+00:00", "updated_at": "2026-01-02T09:00:00+00:00" },
-    {"id": "one-page-each-0f0e0d", "author": "user-a", "work_title": "Quote cards", "kind": "card", "title": "One page each", "body": "Bring the page you would save from a fire.", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#f1dfb8\"/></svg>", "caption": "", "summary": "What to bring to a reading group.", "ideas": ["reading groups"], "link": null, "has_film": false, "published_at": "2026-01-01T09:00:00+00:00", "updated_at": "2026-01-01T09:00:00+00:00"}
-  ]
+ "authors": [
+  {
+   "id": "user-a",
+   "name": "User <b>A</b>",
+   "url": "https://example.com"
+  },
+  {
+   "id": "user-b",
+   "name": "User B",
+   "url": "javascript:alert(1)"
+  }
+ ],
+ "pieces": [
+  {
+   "id": "four-chairs-0a1b2c",
+   "author": "user-a",
+   "work_title": "A reading group",
+   "kind": "essay",
+   "title": "Four chairs & a \"page\"",
+   "body": "Four chairs are enough.\n\nEach guest brings one page.\nNobody reads first. <script>alert(1)</script>",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\"><rect width=\"960\" height=\"540\" fill=\"#1d2b4f\"/><circle cx=\"480\" cy=\"270\" r=\"90\" fill=\"#f2a93b\"/></svg>",
+   "caption": "Four chairs around a lamp",
+   "summary": "Why a reading group needs no shared book.",
+   "ideas": [
+    "reading groups",
+    "hosting"
+   ],
+   "link": "https://example.com/four-chairs",
+   "has_film": false,
+   "published_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "collection_id": "a-short-book",
+   "position": 20
+  },
+  {
+   "id": "scene-1-0d0e0f",
+   "author": "user-b",
+   "work_title": "A short film",
+   "kind": "script",
+   "title": "Scene 1",
+   "body": "INT. KITCHEN – NIGHT\n\nNobody wants to read first.",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>",
+   "caption": "",
+   "summary": "The first evening of a reading group, as a short film.",
+   "ideas": [
+    "reading groups"
+   ],
+   "link": "javascript:alert(1)",
+   "has_film": true,
+   "published_at": "2026-01-02T09:00:00+00:00",
+   "updated_at": "2026-01-02T09:00:00+00:00",
+   "collection_id": "a-short-film",
+   "position": 10
+  },
+  {
+   "id": "the-empty-shelf-0b0b0b",
+   "author": "user-a",
+   "work_title": "A reading group",
+   "kind": "book",
+   "title": "The empty shelf",
+   "body": "Before the chairs there was a shelf.",
+   "svg": null,
+   "caption": "",
+   "summary": "Where it began.",
+   "ideas": [
+    "libraries"
+   ],
+   "link": null,
+   "has_film": false,
+   "published_at": "2026-01-01T12:00:00+00:00",
+   "updated_at": "2026-01-01T12:00:00+00:00",
+   "collection_id": "a-short-book",
+   "position": 10
+  },
+  {
+   "id": "one-page-each-0f0e0d",
+   "author": "user-a",
+   "work_title": "Quote cards",
+   "kind": "card",
+   "title": "One page each",
+   "body": "Bring the page you would save from a fire.",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#f1dfb8\"/></svg>",
+   "caption": "",
+   "summary": "What to bring to a reading group.",
+   "ideas": [
+    "reading groups"
+   ],
+   "link": null,
+   "has_film": false,
+   "published_at": "2026-01-01T09:00:00+00:00",
+   "updated_at": "2026-01-01T09:00:00+00:00",
+   "collection_id": null,
+   "position": 0
+  }
+ ],
+ "collections": [
+  {
+   "id": "a-short-book",
+   "author": "user-a",
+   "kind": "book",
+   "title": "A <i>short</i> book",
+   "summary": "How four chairs became a <b>reading</b> group.",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 300\"><rect width=\"400\" height=\"300\" fill=\"#d9573b\"/><circle cx=\"200\" cy=\"150\" r=\"70\" fill=\"#ffe28a\"/></svg>",
+   "updated_at": "2026-01-03T09:00:00+00:00"
+  },
+  {
+   "id": "a-short-film",
+   "author": "user-b",
+   "kind": "script",
+   "title": "A short film",
+   "summary": "",
+   "svg": "<svg onload=\"alert(1)\"></svg>",
+   "updated_at": "2026-01-02T09:00:00+00:00"
+  },
+  {
+   "id": "nothing-yet",
+   "author": "user-a",
+   "kind": "book",
+   "title": "Nothing yet",
+   "summary": "",
+   "svg": null,
+   "updated_at": "2026-01-01T09:00:00+00:00"
+  }
+ ]
 }

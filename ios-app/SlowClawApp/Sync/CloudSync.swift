@@ -76,6 +76,8 @@ final class CloudSync: ObservableObject {
         var rejected = false
         /// The server's own word for it.
         var code: String? = nil
+        /// The code of words that were read and may not be published.
+        static let refused = "REFUSED"
         var errorDescription: String? { message }
     }
 
@@ -159,13 +161,13 @@ final class CloudSync: ObservableObject {
     }
 
     /// Has the exact words read before they become public. Each group is what belongs together: the public name alone, or
-    /// a piece's title, text, picture, description and subjects. The server refuses to publish words that have not passed.
-    func check(_ groups: [[String]]) async throws {
+    /// a piece's title, text, picture, description and subjects, or a book's title, description and cover. The server refuses to publish words that have not passed.
+    func check(_ groups: [[String]], book: Bool = false) async throws {
         let s = try await validSession()
         let v: [String: Any]
         do { v = try await function("commons-check", ["texts": groups], bearer: s.access, timeout: 150) }
         catch let error as CloudError { throw CloudError(message: PublishPrompt.explain(error.code ?? error.message)) }
-        if v["ok"] as? Bool != true { throw CloudError(message: PublishPrompt.refused(v["reason"] as? String ?? "")) }
+        if v["ok"] as? Bool != true { throw CloudError(message: PublishPrompt.refused(v["reason"] as? String ?? "", book: book), code: CloudError.refused) }
     }
 
     /// Deletes the account and everything the server holds for it. What is on this iPhone stays.
@@ -391,6 +393,7 @@ final class CloudSync: ObservableObject {
     func sync() async {
         if phoneOnly {
             await readMyPage()
+            await BookShelf.shared.push()
             return
         }
         guard syncs, !syncing else { return }

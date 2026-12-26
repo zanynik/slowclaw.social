@@ -73,6 +73,7 @@ final class OpenWriter: ObservableObject {
                     await self.drain()
                     await self.drawPictures()
                 } while self.enabled && self.status == nil && self.next() != nil
+                if self.enabled, self.status == nil { await BookShelf.shared.look() }
             }
             work = nil
             working = false
@@ -112,7 +113,7 @@ final class OpenWriter: ObservableObject {
     private func nextPicture() -> Block? {
         let done = pictures, since = Date().addingTimeInterval(-3 * 86_400)
         return WorksStore.shared.feed.first { b in
-            b.isOpen && b.clip == nil && b.revisedAt > since && done[Self.pictureKey(b), default: 0] < 2 && WorksStore.shared.thumb(for: b.id) != .down
+            b.isOpen && b.clip == nil && !b.isIdea && b.revisedAt > since && done[Self.pictureKey(b), default: 0] < 2 && WorksStore.shared.thumb(for: b.id) != .down
         }
     }
 
@@ -218,6 +219,16 @@ final class OpenWriter: ObservableObject {
 
     /// A note on an open-model piece: it is changed right away, here.
     func rewrite(_ b: Block, note: String) {
+        if b.isBookIdea {
+            guard rewriting.insert(b.id).inserted else { return }
+            Task {
+                await holdingTheApp {
+                    do { try await BookShelf.shared.rework(b, note: note); self.status = nil } catch { self.status = error.localizedDescription }
+                }
+                rewriting.remove(b.id)
+            }
+            return
+        }
         guard b.isOpen, let kind = OpenKind(workID: b.workID), !rewriting.contains(b.id),
               let journal = b.journalIDs.first, let j = Store.shared.journal(journal), !j.deleted else { return }
         rewriting.insert(b.id)
@@ -290,7 +301,7 @@ final class OpenWriter: ObservableObject {
 
     func tally(open: Bool, in works: WorksStore) -> Tally {
         guard let since else { return Tally() }
-        let list = works.blocks.filter { $0.isOpen == open && !$0.deleted && !$0.isProposal && $0.createdAt >= since }
+        let list = works.blocks.filter { $0.isOpen == open && !$0.deleted && !$0.isIdea && $0.createdAt >= since }
         return Tally(pieces: list.count, up: list.filter { works.thumb(for: $0.id) == .up }.count,
                      down: list.filter { works.thumb(for: $0.id) == .down }.count)
     }

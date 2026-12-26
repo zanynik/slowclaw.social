@@ -958,6 +958,13 @@ final class PhoneOnlyTests: XCTestCase {
         XCTAssertEqual(PublishPrompt.about(#"{"summary":"s","subjects":["benches",""],"care":""}"#), .init(summary: "s", subjects: ["benches"], care: ""))
         for code in ["TOO_MANY", "NOT_CHECKED", "CHECK_FAILED", "BANNED"] { XCTAssertFalse(PublishPrompt.explain(code).contains("_"), code) }
         for reason in ["hate", "spam", "something new"] { XCTAssertFalse(PublishPrompt.refused(reason).contains(reason)) }
+        XCTAssertTrue(PublishPrompt.refused("spam", book: true).contains("chapters"))
+    }
+
+    /// Only words that changed are checked again.
+    func testBookFingerprint() {
+        XCTAssertEqual(BookShelf.fingerprint(["a", "b", ""]), BookShelf.fingerprint(["a", "b", ""]))
+        XCTAssertNotEqual(BookShelf.fingerprint(["a", "b", ""]), BookShelf.fingerprint(["ab", "", ""]))
     }
 
     func testTheTotalLimitWaitsAndSaysSo() {
@@ -965,5 +972,94 @@ final class PhoneOnlyTests: XCTestCase {
             XCTAssertEqual((error as? OpenModel.Problem)?.waits, true)
             XCTAssertTrue(error.localizedDescription.contains("journal"))
         }
+    }
+}
+
+// MARK: - Books
+
+final class BookTests: XCTestCase {
+    private func block(_ id: String, _ work: String, _ position: Double, title: String = "t", more: [String: Any] = [:]) throws -> Block {
+        try XCTUnwrap(WorksStore.block(from: ["id": id, "work_id": work, "position": position, "title": title, "body": "b",
+                                              "created_at": "2026-12-20T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"].merging(more) { $1 }))
+    }
+
+    @MainActor private func shelf(_ works: [(String, String)]) throws -> WorksStore {
+        let store = WorksStore()
+        for (id, kind) in works {
+            store.applyRemote(work: try XCTUnwrap(WorksStore.work(from: ["id": id, "title": id, "kind": kind, "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-19T10:00:00Z"])))
+        }
+        return store
+    }
+
+    @MainActor func testAPieceSaysWhereItBelongs() throws {
+        let name = UUID().uuidString, store = try shelf([("book" + name, "book"), ("cards" + name, "card"), ("essays" + name, "essay")])
+        let prologue = try block("a" + name, "book" + name, 10, title: "Prologue — The Breath"), arrival = try block("b" + name, "book" + name, 20, title: "Arrival")
+        let card = try block("c" + name, "cards" + name, 10), essay = try block("d" + name, "essays" + name, 10)
+        for b in [prologue, arrival, card, essay] { store.applyRemote(block: b) }
+        XCTAssertEqual(store.placement(of: prologue)?.part, "Prologue")
+        XCTAssertEqual(store.placement(of: arrival)?.part, "Chapter 2")
+        XCTAssertEqual(store.placement(of: arrival)?.work.title, "book" + name)
+        XCTAssertEqual(store.placement(of: essay)?.part, "Essay")
+        XCTAssertNil(store.placement(of: card), "a single piece belongs to no collection")
+        XCTAssertTrue(store.collections().contains { $0.id == "essays" + name })
+        XCTAssertFalse(store.collections().contains { $0.id == "cards" + name })
+        XCTAssertTrue(store.singles().first { $0.kind == "card" }?.pieces.contains { $0.id == card.id } == true)
+    }
+
+    @MainActor func testMakingChangingAndTakingApart() throws {
+        let name = UUID().uuidString, store = try shelf([("essays" + name, "essay"), ("cards" + name, "card"), ("idea" + name, "book")])
+        let one = "a" + name, two = "b" + name, card = "c" + name, book = "idea" + name
+        store.applyRemote(block: try block(one, "essays" + name, 10))
+        store.applyRemote(block: try block(two, "essays" + name, 20))
+        store.applyRemote(block: try block(card, "cards" + name, 10))
+        let idea = try block("i" + name, book, 0, more: ["gathers": [card, one], "action": "none"])
+        store.applyRemote(block: idea)
+        XCTAssertTrue(idea.isBookIdea)
+        XCTAssertEqual(idea.label(workKind: "book"), "Book idea")
+        XCTAssertFalse(store.collections().contains { $0.id == book }, "an idea is no book yet")
+
+        store.gather([card, one], into: book, title: "Four Chairs", at: Date())
+        XCTAssertEqual(store.blocks(in: book).map(\.id), [card, one])
+        XCTAssertEqual(store.blocks(in: "essays" + name).map(\.id), [two])
+        XCTAssertFalse(store.feed.contains { $0.id == idea.id })
+        XCTAssertEqual(store.blocks.first { $0.id == card }.flatMap { store.placement(of: $0)?.part }, "Chapter 1")
+
+        store.gather([one, two], into: book, title: "Four Chairs", at: Date())
+        XCTAssertEqual(store.blocks(in: book).map(\.id), [one, two])
+        XCTAssertEqual(store.blocks(in: "cards" + name).map(\.id), [card])
+
+        store.gather([], into: book, title: "Four Chairs", at: Date())
+        XCTAssertNil(store.work(book))
+        XCTAssertEqual(store.blocks(in: "essays" + name).map(\.id), [one, two])
+    }
+
+    func testBookRowsRoundTrip() throws {
+        let b = try block("b1", "w1", 10, more: ["book_id": "w2", "book_position": 30, "surfaced_at": "2026-12-20T10:00:00Z"])
+        XCTAssertEqual(b.homeID, "w2")
+        XCTAssertEqual(b.place, 30)
+        XCTAssertEqual(WorksStore.block(from: WorksStore.row(from: b)), b)
+    }
+
+    func testAnswersAboutBooks() {
+        let text = #"""
+        {"joins": [{"piece": 2, "book": 1, "missing": "Who pays?"}, {"piece": 2, "book": 1}, {"piece": 9, "book": 1}, {"piece": 1, "book": 3}],
+         "book": {"question": "q", "title": "Without Money", "pieces": [3, 1, 3, 99, 4], "pitch": "p", "summary": "s", "missing": "m"}}
+        """#
+        let a = BookPrompt.answer(text, pieces: 5, books: 1)
+        XCTAssertEqual(a?.joins, [.init(piece: 1, book: 0, missing: "Who pays?")])
+        XCTAssertEqual(a?.book?.pieces, [2, 0, 3])
+        XCTAssertNil(BookPrompt.answer(#"{"joins": [], "book": {"title": "T", "pieces": [1, 2], "pitch": "p"}}"#, pieces: 5, books: 0)?.book)
+        XCTAssertEqual(BookPrompt.answer(#"{"joins": [], "book": null}"#, pieces: 5, books: 0), .init(joins: [], book: nil))
+        XCTAssertNil(BookPrompt.answer("no", pieces: 5, books: 0))
+    }
+
+    func testIdeasForBooksKeepTheirPace() {
+        let now = Date(), day = 86_400.0
+        XCTAssertTrue(BookShelf.mayPropose(ideas: [now.addingTimeInterval(-8 * day)], now: now))
+        XCTAssertFalse(BookShelf.mayPropose(ideas: [now.addingTimeInterval(-3 * day)], now: now))
+        XCTAssertTrue(BookShelf.shouldLook(newest: now, last: nil, pieces: 4, books: 0, mayPropose: true))
+        XCTAssertFalse(BookShelf.shouldLook(newest: now, last: nil, pieces: 3, books: 0, mayPropose: true))
+        XCTAssertFalse(BookShelf.shouldLook(newest: now, last: now, pieces: 9, books: 1, mayPropose: true))
+        XCTAssertTrue(BookShelf.shouldLook(newest: now, last: now.addingTimeInterval(-day), pieces: 1, books: 1, mayPropose: false))
     }
 }

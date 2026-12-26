@@ -37,3 +37,24 @@
 @media (max-width: 560px) {
   .pieces li { grid-template-columns: 1fr; gap: 12px; }
 }
+
+/* A book's own page and the way through it. The covers themselves are in style.css, because Projects shows them, too. */
+.book { display: grid; grid-template-columns: 250px 1fr; gap: 36px; align-items: center; margin-bottom: 40px; font-size: 18px; line-height: 1.6; }
+.book .muted { font-size: 15px; }
+.book .cover .cover-title { font-size: 25px; }
+.start { display: inline-block; padding: 9px 20px; border-radius: 99px; background: var(--text); color: var(--bg); text-decoration: none; font-size: 16px; }
+.chapters { list-style: none; margin: 0; padding: 0; }
+.chapters li { padding: 18px 0; border-top: 1px solid var(--line); }
+.chapters a { font: 600 20px/1.3 Georgia, "Iowan Old Style", serif; color: inherit; text-decoration: none; }
+.chapters a:hover { color: var(--accent); }
+.chapters p { margin: 6px 0 0; }
+.turn { margin-top: 40px; }
+.turn .next { display: grid; gap: 2px; margin: 0; }
+.turn a.next { padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; font: 600 20px/1.3 Georgia, "Iowan Old Style", serif; color: inherit; text-decoration: none; }
+.turn a.next:hover { border-color: var(--accent); }
+.turn a.next .small { font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
+@media (max-width: 560px) {
+  .book { grid-template-columns: 1fr; gap: 24px; }
+  .book .cover { max-width: 240px; }
+}

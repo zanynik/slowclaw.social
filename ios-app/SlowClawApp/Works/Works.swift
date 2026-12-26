@@ -40,6 +40,14 @@ struct Work: Codable, Identifiable, Hashable {
     var deleted: Bool
     /// A cover drawing (SVG) made by the agent; the work's thumbnail in Projects.
     var cover: String? = nil
+    /// What a book still misses. For the owner only.
+    var gaps: String? = nil
+
+    /// A script, a book, a series of essays: pieces that belong together, under one cover. The other works only hold single
+    /// pieces of one kind. Same rule as `is_collection` in supabase/migrations/20261226090000_books.sql.
+    var isCollection: Bool { id.hasPrefix(Self.openBook) || !(id.hasPrefix(Block.openPrefix) || ["card", "post", "video"].contains(kind)) }
+    /// A book that exists only on this phone, on a phone-only account.
+    static let openBook = Block.openPrefix + "book:"
 }
 
 /// One run of the scheduled works agent, written by the agent; the app only reads it.
@@ -85,7 +93,16 @@ struct Block: Codable, Identifiable, Hashable {
     /// When the piece last deserved the top of the Feed: made, really rewritten, filmed, or changed after a comment.
     /// Kept by the database (20261226060000_feed_cards.sql); pieces of the open model have none and change only by a rewrite.
     var surfacedAt: Date? = nil
+    /// The collection this piece was gathered into, and its place there. The piece keeps its own work, which says what it is.
+    var bookID: String? = nil
+    var bookPosition: Double? = nil
+    /// Set on an idea for a book: the pieces it would have, in order. Its work is the book as it would be.
+    var gathers: [String]? = nil
 
+    /// The work it is shown in.
+    var homeID: String { bookID ?? workID }
+    var place: Double { bookID == nil ? position : bookPosition ?? position }
+    var isBookIdea: Bool { gathers != nil }
     /// Every version of the body, oldest first, ending with the current one.
     var versions: [BlockVersion] { history + [BlockVersion(at: revisedAt, body: body)] }
     /// The Feed's order. A new picture or a typo does not bring a piece back.
@@ -103,9 +120,12 @@ struct Block: Codable, Identifiable, Hashable {
     var isPublished: Bool { doneAt != nil || commonsURL != nil }
     /// An idea for a short clip that the agent makes only when asked (docs/works-agent.md, Videos).
     var isProposal: Bool { stage == .video && video == nil && clip == nil }
+    /// An idea that waits for an answer, and not a piece yet.
+    var isIdea: Bool { isProposal || isBookIdea }
 
     /// What it is, for the top line of its card.
     func label(workKind: String?) -> String {
+        if isBookIdea { return "Book idea" }
         if isProposal { return "Clip idea" }
         if clip != nil { return "Voice clip" }
         if video != nil { return "Short film" }
@@ -155,10 +175,10 @@ enum PieceFilter: String, CaseIterable, Identifiable {
         }
     }
 
-    /// "3 parts", "1 draft", "2 published".
-    func count(_ n: Int) -> String {
+    /// "3 chapters", "1 draft", "2 published".
+    func count(_ n: Int, _ part: String = "piece") -> String {
         switch self {
-        case .all: return "\(n) \(n == 1 ? "part" : "parts")"
+        case .all: return "\(n) \(n == 1 ? part : part + "s")"
         case .drafts: return "\(n) \(n == 1 ? "draft" : "drafts")"
         case .published: return "\(n) published"
         }
@@ -224,6 +244,8 @@ final class WorksStore: ObservableObject {
     var onLocalChange: (@MainActor () -> Void)?
     /// The piece that a thumbs-down has just taken out of the Feed, while Undo is offered.
     @Published var justPutAway: Block?
+    /// The book that was just made from an idea, for the Feed to open.
+    @Published var justMade: Work?
     private var saveTask: Task<Void, Never>?
     private var imageCache: [String: UIImage] = [:]
     @Published private var drawn: [String: UIImage] = [:]
@@ -286,9 +308,9 @@ final class WorksStore: ObservableObject {
         return blocks.filter { !$0.deleted && there.contains($0.workID) }.sorted { $0.shownAt > $1.shownAt }
     }
 
-    /// The pieces of a work, in order. Proposals are only in the Feed.
+    /// The pieces of a work, in order: its own and those gathered into it. Ideas are only in the Feed.
     func blocks(in workID: String, _ filter: PieceFilter = .all) -> [Block] {
-        blocks.filter { $0.workID == workID && !$0.deleted && !$0.isProposal && filter.shows($0) }.sorted { $0.position == $1.position ? $0.createdAt < $1.createdAt : $0.position < $1.position }
+        blocks.filter { $0.homeID == workID && !$0.deleted && !$0.isIdea && filter.shows($0) }.sorted { $0.place == $1.place ? $0.createdAt < $1.createdAt : $0.place < $1.place }
     }
 
     func reactions(for blockID: String) -> [BlockReaction] {
@@ -355,31 +377,41 @@ final class WorksStore: ObservableObject {
 
     /// When anything in a work last changed: the work itself or any of its blocks.
     func lastActivity(_ w: Work) -> Date {
-        blocks.lazy.filter { $0.workID == w.id && !$0.deleted }.map(\.changedAt).max().map { max($0, w.updatedAt) } ?? w.updatedAt
+        blocks.lazy.filter { $0.homeID == w.id && !$0.deleted }.map(\.changedAt).max().map { max($0, w.updatedAt) } ?? w.updatedAt
     }
 
-    /// Works grouped by the top idea of the atlas they belong to (a project such as
-    /// "The Moneyless World"), the most recently worked-on first; works with no idea go
-    /// under nil, last. With a filter, only works that have such a piece.
-    func projects(atlas: AtlasStore, _ filter: PieceFilter = .all) -> [(page: AtlasPage?, works: [Work])] {
-        var groups: [String: [Work]] = [:]
-        var order: [String] = []
-        let recent = visibleWorks.filter { filter == .all || !blocks(in: $0.id, filter).isEmpty }.map { ($0, lastActivity($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
-        for w in recent {
-            var top = atlas.page(w.pageID)
-            var seen: Set<String> = []
-            while let p = top, let parent = atlas.page(p.parentID), !seen.contains(parent.id) {
-                seen.insert(p.id); top = parent
-            }
-            let key = top?.id ?? ""
-            if groups[key] == nil { order.append(key) }
-            groups[key, default: []].append(w)
+    /// The collections, the most recently worked-on first. With a filter, only those that have such a piece.
+    func collections(_ filter: PieceFilter = .all) -> [Work] {
+        visibleWorks.filter { $0.isCollection && !blocks(in: $0.id, filter).isEmpty }.map { ($0, lastActivity($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
+    }
+
+    /// The pieces that belong to no collection, by kind of work, the newest first.
+    func singles(_ filter: PieceFilter = .all) -> [(kind: String, pieces: [Block])] {
+        var kinds: [String: String] = [:]
+        for w in visibleWorks where !w.isCollection { kinds[w.id] = w.kind }
+        var groups: [String: [Block]] = [:]
+        for b in blocks where !b.deleted && !b.isIdea && filter.shows(b) {
+            if let kind = kinds[b.homeID] { groups[kind, default: []].append(b) }
         }
-        return order.map { key in (atlas.page(key.isEmpty ? nil : key), groups[key] ?? []) }
-            .sorted { a, b in
-                if (a.page == nil) != (b.page == nil) { return a.page != nil }
-                return (a.works.first.map(lastActivity) ?? .distantPast) > (b.works.first.map(lastActivity) ?? .distantPast)
-            }
+        return groups.keys.sorted().map { kind in (kind: kind, pieces: groups[kind, default: []].sorted { $0.createdAt > $1.createdAt }) }
+    }
+
+    /// "Zero Profit" and "Chapter 3", for a piece in a collection. A title that says its own number is believed.
+    func placement(of b: Block) -> (work: Work, part: String)? {
+        guard let w = work(b.homeID), w.isCollection, !b.isIdea else { return nil }
+        if let r = b.title.range(of: #"^((Chapter|Scene|Part|Act|Episode) \d+|(Prologue|Epilogue|Foreword|Afterword|Preface|Introduction)\b)"#, options: [.regularExpression, .caseInsensitive]) {
+            return (w, String(b.title[r]))
+        }
+        guard ["book", "script"].contains(w.kind), let i = blocks(in: w.id).firstIndex(where: { $0.id == b.id }) else { return (w, b.label(workKind: w.kind)) }
+        return (w, (w.kind == "book" ? "Chapter " : "Scene ") + String(i + 1))
+    }
+
+    /// The pieces that can go into a collection: finished, not turned down, and not gathered into another one.
+    /// What the open model made stays on this phone, so it only fits into books that do, too.
+    func canGather(into book: String?) -> [Block] {
+        cards.filter { b in
+            !b.isIdea && b.isOpen == CloudSync.shared.phoneOnly && b.workID != book && b.bookID == nil && thumb(on: b) != .down
+        }
     }
 
     var lastRun: AgentRun? { runs.max { $0.startedAt < $1.startedAt } }
@@ -464,6 +496,89 @@ final class WorksStore: ObservableObject {
         changed()
     }
 
+    // MARK: - Books
+
+    /// Makes a book of these pieces, in this order, or changes one. `id` is a collection, the work of an idea, or nil for a new book.
+    /// No pieces: takes a book that only holds gathered pieces apart. They go back to where they were.
+    @discardableResult
+    func saveBook(_ id: String?, title: String, pieces: [String]) async throws -> String? {
+        let clean = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !clean.isEmpty else { return nil }
+        if CloudSync.shared.phoneOnly {
+            let book = id ?? Work.openBook + UUID().uuidString.lowercased()
+            gather(pieces, into: book, title: clean, at: Date())
+            BookShelf.changed(book)
+            Task { await BookShelf.shared.drawCovers() }
+            return book
+        }
+        guard let book = try await CloudSync.shared.value("book_save", ["p_work": id.map { $0 as Any } ?? NSNull(), "p_title": clean, "p_blocks": pieces]) as? String else {
+            throw CloudSync.CloudError(message: "The book was not saved. Try again later.")
+        }
+        // Shown at once; the rows the server made take its place with the next sync.
+        gather(pieces, into: book, title: clean, at: work(book)?.updatedAt ?? Date(timeIntervalSince1970: 0))
+        onLocalChange?()
+        return book
+    }
+
+    /// What `book_save` does in the database, for what this phone shows.
+    func gather(_ pieces: [String], into book: String, title: String, at time: Date) {
+        if let i = works.firstIndex(where: { $0.id == book }) {
+            works[i].title = title
+            works[i].deleted = pieces.isEmpty
+            works[i].updatedAt = time
+        } else {
+            works.append(Work(id: book, pageID: nil, title: title, kind: "book", summary: "", publishedURL: nil, createdAt: Date(), updatedAt: time, deleted: false))
+        }
+        for i in blocks.indices {
+            if let k = pieces.firstIndex(of: blocks[i].id), !blocks[i].isIdea {
+                if blocks[i].workID == book {
+                    blocks[i].position = Double(k + 1) * 10
+                } else {
+                    blocks[i].bookID = book
+                    blocks[i].bookPosition = Double(k + 1) * 10
+                }
+            } else if blocks[i].bookID == book {
+                blocks[i].bookID = nil
+                blocks[i].bookPosition = nil
+            } else if blocks[i].workID == book, blocks[i].isBookIdea {
+                blocks[i].deleted = true
+            }
+        }
+        scheduleSave()
+    }
+
+    /// Yes to an idea for a book.
+    func makeBook(_ idea: Block) async throws {
+        guard let w = work(idea.workID), let pieces = idea.gathers else { return }
+        let there = pieces.filter { id in blocks.contains { $0.id == id && !$0.deleted } }
+        guard !there.isEmpty else { throw CloudSync.CloudError(message: "The pieces of this book are gone.") }
+        if let id = try await saveBook(w.id, title: w.title, pieces: there) { justMade = work(id) }
+    }
+
+    /// An idea for a book from the open model, with the book as it would be.
+    func saveIdea(_ b: Block, for w: Work) {
+        guard b.isOpen, b.isBookIdea else { return }
+        if let i = works.firstIndex(where: { $0.id == w.id }) { works[i] = w } else { works.append(w) }
+        if let i = blocks.firstIndex(where: { $0.id == b.id }) { blocks[i] = b } else { blocks.append(b) }
+        scheduleSave()
+    }
+
+    /// An idea for a book that nobody answered.
+    func drop(idea b: Block) {
+        guard b.isOpen, b.isBookIdea, let i = blocks.firstIndex(where: { $0.id == b.id }) else { return }
+        blocks[i].deleted = true
+        if let w = works.firstIndex(where: { $0.id == b.workID }) { works[w].deleted = true }
+        scheduleSave()
+    }
+
+    /// A book that exists only on this phone gets its cover, or a word on what it misses.
+    func update(book id: String, _ change: (inout Work) -> Void) {
+        guard id.hasPrefix(Work.openBook), let i = works.firstIndex(where: { $0.id == id && !$0.deleted }) else { return }
+        change(&works[i])
+        works[i].updatedAt = Date()
+        scheduleSave()
+    }
+
     /// Puts a piece the open model made on this phone into the Feed, or replaces it. It is never synced.
     func saveOpen(_ b: Block, kind: OpenKind, idea: String? = nil) {
         guard b.isOpen else { return }
@@ -471,7 +586,13 @@ final class WorksStore: ObservableObject {
             works.append(Work(id: b.workID, pageID: idea, title: kind.workTitle, kind: kind.workKind, summary: "Made on this iPhone with an open model.",
                               publishedURL: nil, createdAt: b.createdAt, updatedAt: b.createdAt, deleted: false))
         }
-        if let i = blocks.firstIndex(where: { $0.id == b.id }) { blocks[i] = b } else { blocks.append(b) }
+        var b = b
+        if let i = blocks.firstIndex(where: { $0.id == b.id }) {
+            // A new version stays in its book.
+            b.bookID = blocks[i].bookID
+            b.bookPosition = blocks[i].bookPosition
+            blocks[i] = b
+        } else { blocks.append(b) }
         scheduleSave()
     }
 
@@ -490,6 +611,7 @@ final class WorksStore: ObservableObject {
         guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
         blocks[i].commonsID = piece
         blocks[i].doneAt = Date()
+        if let book = blocks[i].bookID { BookShelf.changed(book) }
         scheduleSave()
     }
 
@@ -500,6 +622,7 @@ final class WorksStore: ObservableObject {
             if blocks[i].doneURL == nil { blocks[i].doneAt = nil }
         }
         authorID = nil
+        BookShelf.shared.accountDeleted()
         scheduleSave()
     }
 
@@ -573,7 +696,7 @@ final class WorksStore: ObservableObject {
                     kind: r["kind"] as? String ?? "document", summary: r["summary"] as? String ?? "",
                     publishedURL: r["published_url"] as? String, createdAt: created, updatedAt: updated,
                     deleted: r["deleted"] as? Bool ?? false,
-                    cover: (r["cover"] as? String).flatMap { SVGCheck.isSafe($0) ? $0 : nil })
+                    cover: (r["cover"] as? String).flatMap { SVGCheck.isSafe($0) ? $0 : nil }, gaps: r["gaps"] as? String)
     }
 
     nonisolated static func run(from r: [String: Any]) -> AgentRun? {
@@ -601,7 +724,8 @@ final class WorksStore: ObservableObject {
                      createdAt: created, updatedAt: updated, deleted: r["deleted"] as? Bool ?? false, svg: svg,
                      video: (r["video"] as? String).flatMap { ClipStore.isSafe($0) ? $0 : nil },
                      clip: ClipSpec(row: r["clip"]), commonsID: r["commons_id"] as? String,
-                     surfacedAt: CloudDates.parse(r["surfaced_at"] as? String))
+                     surfacedAt: CloudDates.parse(r["surfaced_at"] as? String), bookID: r["book_id"] as? String,
+                     bookPosition: (r["book_position"] as? NSNumber)?.doubleValue, gathers: r["gathers"] as? [String])
     }
 
     nonisolated static func reaction(from r: [String: Any]) -> BlockReaction? {
@@ -630,6 +754,7 @@ final class WorksStore: ObservableObject {
          "image": b.image.map { $0 as Any } ?? NSNull(), "svg": b.svg.map { $0 as Any } ?? NSNull(),
          "video": b.video.map { $0 as Any } ?? NSNull(), "clip": b.clip.map { $0.row as Any } ?? NSNull(), "caption": b.caption, "action": b.action.rawValue,
          "action_to": b.actionTo, "done_at": b.doneAt.map { CloudDates.format($0) as Any } ?? NSNull(),
+         "book_id": b.bookID.map { $0 as Any } ?? NSNull(), "book_position": b.bookPosition.map { $0 as Any } ?? NSNull(), "gathers": b.gathers.map { $0 as Any } ?? NSNull(),
          "surfaced_at": CloudDates.format(b.shownAt), "done_url": b.doneURL.map { $0 as Any } ?? NSNull(), "commons_id": b.commonsID.map { $0 as Any } ?? NSNull(), "journal_ids": b.journalIDs,
          "created_at": CloudDates.format(b.createdAt), "updated_at": CloudDates.format(b.updatedAt), "deleted": b.deleted]
     }
@@ -638,7 +763,7 @@ final class WorksStore: ObservableObject {
         ["id": w.id, "page_id": w.pageID.map { $0 as Any } ?? NSNull(), "title": w.title, "kind": w.kind,
          "summary": w.summary, "published_url": w.publishedURL.map { $0 as Any } ?? NSNull(),
          "created_at": CloudDates.format(w.createdAt), "updated_at": CloudDates.format(w.updatedAt), "deleted": w.deleted,
-         "cover": w.cover.map { $0 as Any } ?? NSNull()]
+         "cover": w.cover.map { $0 as Any } ?? NSNull(), "gaps": w.gaps ?? ""]
     }
 
     nonisolated static func row(from r: AgentRun) -> [String: Any] {

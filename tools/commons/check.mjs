@@ -38,7 +38,7 @@ try {
   });
 
   await page.goto('https://slowclaw.social/commons/');
-  check('the list is newest first', (await page.locator('.pieces h2').allInnerTexts()).join('|') === 'Four chairs & a "page"|Scene 1|One page each');
+  check('the list is newest first', (await page.locator('.pieces h2').allInnerTexts()).join('|') === 'Four chairs & a "page"|Scene 1|The empty shelf|One page each');
   await page.click('.pieces h2 a >> nth=0');
   check('a piece shows its text as text', /<script>alert\(1\)<\/script>/.test(await page.locator('.piece').innerText()) && (await page.locator('.piece b').count()) === 0);
   check('it links to where else it is published', (await page.locator('.piece footer a[href="https://example.com/four-chairs"]').count()) === 1);
@@ -54,6 +54,20 @@ try {
   const card = page.locator('.piece img.card');
   check('a quote card is its upright picture, described by its words', (await card.getAttribute('alt')) === 'Bring the page you would save from a fire.'
     && (await card.evaluate(im => im.naturalWidth + 'x' + im.naturalHeight)) === '1080x1350' && (await page.locator('.piece > p').count()) === 1);
+  await page.goto('https://slowclaw.social/commons/collections/a-short-book/');
+  check('a book lists its chapters in its own order', (await page.locator('.chapters a').allInnerTexts()).join('|') === 'The empty shelf|Four chairs & a "page"');
+  check('a book has its cover, and its words stay text', (await page.locator('.cover img').evaluate(im => im.naturalWidth)) > 0 && /A <i>short<\/i> book/.test(await page.locator('.cover h1').innerText()));
+  await page.click('.start');
+  check('reading starts at the first chapter and goes on to the next', /The empty shelf/.test(await page.locator('h1').innerText()));
+  await page.click('.turn .next');
+  check('the last chapter leads back to the book', /Four chairs/.test(await page.locator('h1').innerText())
+    && (await page.locator('.turn a[rel=prev]').count()) === 1 && (await page.locator('.turn a.next').count()) === 0
+    && (await page.locator('.turn a[href="/commons/collections/a-short-book/"]').count()) === 1);
+  check('a collection without a safe cover has a plain one, an empty one no page', !existsSync(join(out, 'commons/collections/a-short-film/cover.png'))
+    && !existsSync(join(out, 'commons/collections/nothing-yet/index.html')));
+  await page.goto('https://slowclaw.social/commons/by/user-a/');
+  check('an author page shows books as covers, then single pieces', (await page.locator('.shelf li').count()) === 1
+    && (await page.locator('.pieces h2').allInnerTexts()).join('|') === 'One page each');
   await page.goto('https://slowclaw.social/commons/by/user-b/');
   check('unsafe links are left out', (await page.locator('a[href^="javascript"]').count()) === 0 && !/javascript:/.test(read('commons/scene-1-0d0e0f/index.html')));
 
@@ -61,7 +75,7 @@ try {
     const wrong = await page.evaluate(text => new DOMParser().parseFromString(text, 'application/xml').querySelector('parsererror')?.textContent, read(file));
     check(file + ' is valid XML', !wrong);
   }
-  check('the sitemap lists every page', (read('sitemap.xml').match(/<loc>/g) || []).length === 8);
+  check('the sitemap lists every page', (read('sitemap.xml').match(/<loc>/g) || []).length === 11);
 
   await page.goto('https://slowclaw.social/');
   await page.waitForSelector('.latest li');
