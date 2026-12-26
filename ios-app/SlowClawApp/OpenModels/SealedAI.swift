@@ -108,6 +108,8 @@ final class SealedAI {
         for item in output {
             if item["type"] as? String == "web_search_call", let action = item["action"] as? [String: Any] {
                 if let q = action["query"] as? String, !q.isEmpty { reply.queries.append(q) }
+                // Sometimes it opens a page it found; that has an address and no query.
+                if action["type"] as? String == "open_page", let url = action["url"] as? String { reply.sources.append(Source(url: url, published: nil)) }
                 for s in action["sources"] as? [[String: Any]] ?? [] {
                     if let url = s["url"] as? String { reply.sources.append(Source(url: url, published: s["published_date"] as? String)) }
                 }

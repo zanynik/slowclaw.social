@@ -845,11 +845,13 @@ final class PhoneOnlyTests: XCTestCase {
         ]
         let output: [[String: Any]] = [
             ["type": "web_search_call", "action": ["type": "search", "query": "public benches", "sources": sources]],
+            ["type": "web_search_call", "action": ["type": "open_page", "url": "https://example.com/opened"]],
             ["type": "reasoning"],
             ["type": "message", "content": [["type": "output_text", "text": text]]],
         ]
         let reply = try SealedAI.answer(JSONSerialization.data(withJSONObject: ["output": output]), status: 200)
         XCTAssertEqual(reply.queries, ["public benches"])
+        XCTAssertEqual(reply.sources.last?.url, "https://example.com/opened")
         let now = try XCTUnwrap(CloudDates.parse("2026-12-25T12:00:00Z"))
         let pages = try XCTUnwrap(DiscoverPrompt.pages(reply, now: now))
         XCTAssertEqual(pages.map(\.title), ["A", "V"])
