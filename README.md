@@ -64,9 +64,8 @@ and puts it on zanynik.com and in the commons; the recording itself never leaves
 **Quote cards** (a short message on an upright picture) and **short posts** are the quickest things to
 share. The agent makes at most two of each a day. Publish puts them in the commons only.
 
-**Projects** shows each work as a thumbnail with its title, grouped by the top idea it belongs
-to (for example The Moneyless World → the movie script and the book). The top of the Feed shows when
-the agent last ran.
+**Projects** shows each collection as a cover with its title, the most recently worked on first, and the
+single pieces by kind. The top of the Feed shows when the agent last ran.
 
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
