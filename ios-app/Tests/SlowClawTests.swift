@@ -889,3 +889,34 @@ final class PhoneOnlyTests: XCTestCase {
         XCTAssertFalse(PublishPrompt.explain("TOO_MANY").contains("_"))
     }
 }
+
+// TEMPORARY: prints pictures of the new screens into the log.
+import SwiftUI
+import UIKit
+final class ScreenDump: XCTestCase {
+    @MainActor func testScreens() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        func dump(_ name: String, _ view: some View) async throws {
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+            window.rootViewController = UIHostingController(rootView: view
+                .environmentObject(CloudSync.shared).environmentObject(WorksStore.shared).environmentObject(DiscoverStore.shared)
+                .environmentObject(AtlasStore.shared).environmentObject(Processor.shared).environmentObject(Store.shared).environmentObject(LocalServer.shared))
+            window.windowLevel = .alert
+            window.makeKeyAndVisible()
+            try await Task.sleep(nanoseconds: 1_500_000_000)
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1
+            let data = UIGraphicsImageRenderer(bounds: window.bounds, format: format).jpegData(withCompressionQuality: 0.6) { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            window.isHidden = true
+            let text = Array(data.base64EncodedString()), size = 900
+            for i in stride(from: 0, to: text.count, by: size) { print("SHOT \(name) \(String(text[i..<min(i + size, text.count)]))") }
+        }
+        try await dump("welcome0", WelcomeView(record: .constant(false)))
+        try await dump("welcome1", WelcomeView(record: .constant(false), page: 1))
+        try await dump("welcome2", WelcomeView(record: .constant(false), page: 2))
+        try await dump("feed", FeedView())
+        try await dump("settings", SettingsView())
+    }
+}

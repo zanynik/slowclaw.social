@@ -5,7 +5,7 @@ struct WelcomeView: View {
     /// Set when it closes with "Record".
     @Binding var record: Bool
     @Environment(\.dismiss) private var dismiss
-    @State private var page = 0
+    @State var page = 0
 
     private static let key = "slowclaw.welcomed"
 
