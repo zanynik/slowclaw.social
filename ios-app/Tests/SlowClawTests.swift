@@ -1075,6 +1075,16 @@ final class PhoneOnlyTests: XCTestCase {
         XCTAssertTrue(PublishPrompt.refused("spam", book: true).contains("chapters"))
     }
 
+    /// `commons_publish_now` compares the words in this order.
+    func testWordsReadBeforePublishing() {
+        let now = Date()
+        let b = Block(id: "b", workID: "w", parentID: nil, position: 1, title: "", stage: .image, body: "Body", revisedAt: now, history: [], image: nil,
+                      caption: "Cap", action: .none, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [], createdAt: now, updatedAt: now, deleted: false,
+                      svg: "<svg>1</svg>", slides: ["<svg>2</svg>", "<svg>3</svg>"])
+        XCTAssertEqual(PublishSheet.words(b, title: "Work", about: .init(summary: "S", subjects: ["x", "y"], care: "never sent")),
+                       ["Work", "Body", "<svg>1</svg>", "<svg>2</svg><svg>3</svg>", "Cap", "S", "x", "y"])
+    }
+
     /// Only words that changed are checked again.
     func testBookFingerprint() {
         XCTAssertEqual(BookShelf.fingerprint(["a", "b", ""]), BookShelf.fingerprint(["a", "b", ""]))

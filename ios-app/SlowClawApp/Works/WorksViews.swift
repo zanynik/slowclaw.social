@@ -416,9 +416,9 @@ struct ReactionBar: View {
         }
     }
 
-    /// A piece made on this phone goes out from this phone, right after the tap; the works agent sends out the rest.
+    /// It goes out right after the tap when the open model can read it first. Else the works agent sends it out on its next run.
     private func askToPublish() {
-        if block.isOpen { publishingOpen = true } else { confirmPublish = true }
+        if PublishSheet.fits(block) { publishingOpen = true } else { confirmPublish = true }
     }
 
     @ViewBuilder private func published(_ state: PublishState) -> some View {

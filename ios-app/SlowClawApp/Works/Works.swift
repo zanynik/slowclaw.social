@@ -629,11 +629,11 @@ final class WorksStore: ObservableObject {
         scheduleSave()
     }
 
-    /// A piece made on this phone is in the commons now.
+    /// The piece is in the commons now. Of the works agent's, only what goes nowhere else is done with that.
     func published(_ id: String, as piece: String) {
         guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
         blocks[i].commonsID = piece
-        blocks[i].doneAt = Date()
+        if blocks[i].isOpen || ["card", "post"].contains(work(blocks[i].workID)?.kind) { blocks[i].doneAt = Date() }
         if let book = blocks[i].bookID { BookShelf.changed(book) }
         scheduleSave()
     }
