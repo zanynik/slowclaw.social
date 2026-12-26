@@ -21,7 +21,7 @@ struct ProjectsView: View {
                         ContentUnavailableView {
                             Label("No projects yet", systemImage: "square.grid.2x2")
                         } description: {
-                            Text("Keep journaling. Each thing your journals grow into, a script, an essay, a book, appears here as a project.")
+                            Text("Keep journaling. What your journals grow into appears here, under the idea it belongs to.")
                         }
                     } else {
                         FilterPicker(filter: $filter)

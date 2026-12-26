@@ -18,14 +18,25 @@ struct SettingsView: View {
     @State private var scanning = false
     @State private var confirmSignOut = false
     @State private var copied: String?
+    @State private var joining = false
+    @State private var confirmDelete = false
+    @State private var deleteWord = ""
+    @State private var deleteMessage: String?
+    @ObservedObject private var writer = OpenWriter.shared
+
+    static let privacy = URL(string: "https://slowclaw.social/privacy/")!
 
     var body: some View {
         NavigationStack {
             Form {
-                syncSection
-                browserSection
-                keySection
-                OpenModelSection()
+                if !cloud.syncs { feedSection }
+                if !cloud.phoneOnly { syncSection }
+                // The website and the local view are for journals that sync.
+                if cloud.syncs {
+                    browserSection
+                    OpenModelSection()
+                }
+                if cloud.signedIn { keySection }
                 if let reason = OnDeviceAI.unavailableReason {
                     Section("Apple Intelligence") { Text(reason).font(.footnote).foregroundStyle(.orange) }
                 }
@@ -33,6 +44,15 @@ struct SettingsView: View {
                     ShareLink(item: exportText()) {
                         Label("Export all journals as text", systemImage: "square.and.arrow.up")
                     }
+                }
+
+                Section {
+                    Link(destination: Self.privacy) { Label("Privacy", systemImage: "hand.raised") }
+                    if cloud.signedIn {
+                        Button(role: .destructive) { deleteWord = ""; confirmDelete = true } label: { Label("Delete my account", systemImage: "person.crop.circle.badge.minus") }
+                            .disabled(busy)
+                    }
+                    if let deleteMessage { Text(deleteMessage).font(.footnote).foregroundStyle(.secondary) }
                 }
 
                 Section {
@@ -44,6 +64,46 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $scanning) { BrowserSignInSheet() }
+            .sheet(isPresented: $joining) { JoinSheet() }
+            .alert("Delete your account?", isPresented: $confirmDelete) {
+                TextField("Type DELETE", text: $deleteWord).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                Button("Delete", role: .destructive) { deleteAccount() }.disabled(deleteWord.trimmingCharacters(in: .whitespaces) != "DELETE")
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(cloud.syncs
+                     ? "Everything on the server is deleted for good: synced journals, ideas, works and what you published. What is on this iPhone stays. Type DELETE to go on."
+                     : "What you published, your public name and your account are deleted for good. Your journals and your Feed stay on this iPhone. Type DELETE to go on.")
+            }
+        }
+    }
+
+    // MARK: - The Feed of a phone-only account
+
+    private var feedSection: some View {
+        Section {
+            if cloud.phoneOnly {
+                Toggle("Make my Feed", isOn: $writer.enabled)
+                if let s = writer.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                Button("Enter an invite code") { joining = true }
+            } else {
+                Button { joining = true } label: { Label("Turn on my Feed", systemImage: "sparkles.rectangle.stack") }
+            }
+        } header: {
+            Text("Your Feed")
+        } footer: {
+            Text("Your journals, ideas and Feed stay on this iPhone. To make a piece, the iPhone locks the entry and what belongs to it, and sends it to \(SealedAI.modelName) in a sealed machine at Tinfoil, which it checks first. SlowClaw's server passes it on and cannot read it; it sees your account, the time, the size and the cost. Delete the app and they are gone, unless this iPhone has an iCloud backup.")
+        }
+    }
+
+    private func deleteAccount() {
+        busy = true
+        deleteMessage = nil
+        Task {
+            do {
+                try await cloud.deleteAccount()
+                deleteMessage = "Your account is deleted."
+            } catch { deleteMessage = "Your account was not deleted: \(error.localizedDescription)" }
+            busy = false
         }
     }
 

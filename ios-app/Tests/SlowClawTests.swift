@@ -708,10 +708,25 @@ final class OpenModelTests: XCTestCase {
         XCTAssertNil(OpenCard.lines(String(repeating: "longerwords ", count: 40)))
     }
 
+    func testOnlyPlainDrawingsAreUsed() throws {
+        let shapes = ##"<rect width="1080" height="1350" fill="#123"/><circle cx="9" cy="9" r="4"/><path d="M0 0H9V9Z"/>"##
+        func svg(_ inside: String, _ box: String = "0 0 1080 1350") -> String { "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"\(box)\">\(inside)</svg>" }
+        let good = try XCTUnwrap(OpenDraw.svg("Here it is:\n```svg\n" + svg(shapes) + "\n```", kind: .card))
+        XCTAssertNil(OpenDraw.svg(svg(shapes), kind: .piece))
+        XCTAssertNotNil(OpenDraw.svg(svg(shapes, "0 0 960 540"), kind: .piece))
+        XCTAssertNil(OpenDraw.svg(svg(shapes + "<text>no</text>"), kind: .card))
+        XCTAssertNil(OpenDraw.svg(svg(shapes + "<image href=\"x\"/>"), kind: .card))
+        XCTAssertNil(OpenDraw.svg(svg(shapes + "<g>"), kind: .card))
+        XCTAssertNil(OpenDraw.svg("I cannot draw that.", kind: .card))
+        let card = try XCTUnwrap(OpenCard.svg("A bench waits <for> nobody", on: good))
+        XCTAssertTrue(SVGCheck.isSafe(card) && XMLParser(data: Data(card.utf8)).parse())
+        XCTAssertTrue(card.contains("&lt;for&gt;"))
+    }
+
     func testRelayRefusalsAreExplained() throws {
         XCTAssertThrowsError(try SealedAI.answer(Data(#"{"error":"KEY_MISSING"}"#.utf8), status: 503)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, true) }
         XCTAssertThrowsError(try SealedAI.answer(Data(), status: 502)) { XCTAssertEqual(($0 as? SealedAI.Problem)?.waits, false) }
-        XCTAssertEqual(try SealedAI.answer(Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8), status: 200), "ok")
+        XCTAssertEqual(try SealedAI.answer(Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8), status: 200).text, "ok")
     }
 
     /// Against the live relay: a sealed machine passes the check, a request is locked to it, and the relay turns
@@ -755,5 +770,124 @@ final class OpenModelTests: XCTestCase {
         store.markAllDirty()
         XCTAssertEqual(store.thumb(for: id), .down)
         XCTAssertFalse(store.dirtyReactions.contains { $0.blockID == id })
+    }
+}
+
+/// The version for friends: nothing syncs, ideas come first, and only general subjects are searched.
+final class PhoneOnlyTests: XCTestCase {
+    func testSessionsFromBeforeStillSync() throws {
+        let old = #"{"access":"a","refresh":"b","expires":1,"userID":"u","email":""}"#
+        XCTAssertNil(try JSONDecoder().decode(CloudSync.Session.self, from: Data(old.utf8)).phoneOnly)
+        var s = CloudSync.Session(access: "a", refresh: "b", expires: 1, userID: "u", email: "")
+        s.phoneOnly = true
+        XCTAssertEqual(try JSONDecoder().decode(CloudSync.Session.self, from: JSONEncoder().encode(s)).phoneOnly, true)
+    }
+
+    func testIdeaAnswers() throws {
+        XCTAssertNil(IdeaPrompt.answer("No idea."))
+        let nothing = try XCTUnwrap(IdeaPrompt.answer(#"{"links":[],"new":null,"type":"note","step":"","thinking":[],"question":""}"#))
+        XCTAssertEqual(nothing, IdeaPrompt.Answer())
+        let a = try XCTUnwrap(IdeaPrompt.answer(#"{"links":["i1","i1"],"new":{"title":" Benches ","summary":"s","area":"Cities"},"type":"dead-end","step":"x","thinking":[{"idea":"i1","text":"t"}],"question":"q?"}"#))
+        XCTAssertEqual(a.links, ["i1"])
+        XCTAssertEqual(a.new, .init(title: "Benches", summary: "s", area: "Cities"))
+        XCTAssertEqual(a.type, .deadEnd)
+        XCTAssertEqual(a.thinking, ["i1": "t"])
+    }
+
+    /// The first entry starts the map; the second moves the same idea; a hand-made link is kept.
+    @MainActor func testEntriesBuildTheMap() throws {
+        let atlas = AtlasStore(), now = Date(), title = "Bench " + UUID().uuidString
+        func entry(_ id: String) -> Journal {
+            Journal(id: id + title, title: "", body: "A bench is a place to wait.", transcript: nil, audioPath: nil, moreAudio: nil, createdAt: now,
+                    updatedAt: now, status: .ready, organized: true, deleted: false, dirty: false)
+        }
+        let one = entry("1"), two = entry("2")
+        atlas.apply(.init(new: .init(title: title, summary: "s", area: "Cities"), step: "first"), to: one)
+        let idea = try XCTUnwrap(atlas.visiblePages.first { $0.title == title })
+        XCTAssertEqual(atlas.domain(idea.domainID)?.title, "Cities")
+        XCTAssertEqual(atlas.snippet(forJournal: one.id)?.text, "first")
+        XCTAssertTrue(atlas.isMapped(one))
+        // Thinking needs two entries.
+        atlas.apply(.init(links: [idea.id], thinking: [idea.id: "early"]), to: one)
+        XCTAssertNil(atlas.page(idea.id)?.thinking)
+        // The same title again is the same idea, and an idea that does not exist is no link.
+        atlas.apply(.init(links: ["nowhere"], new: .init(title: title.uppercased(), summary: "", area: ""), step: "second", thinking: [idea.id: "I hold"]), to: two)
+        XCTAssertEqual(atlas.visiblePages.filter { $0.title.lowercased() == title.lowercased() }.count, 1)
+        XCTAssertEqual(atlas.path(of: idea.id).count, 2)
+        XCTAssertEqual(atlas.page(idea.id)?.thinking, "I hold")
+        atlas.setLinksByHand(journal: two, pageIDs: [idea.id], type: .note)
+        atlas.apply(.init(), to: two)
+        XCTAssertEqual(atlas.snippet(forJournal: two.id)?.pageIDs, [idea.id])
+        atlas.deletePage(idea.id)
+    }
+
+    func testOnlyGeneralSubjectsAreSearched() {
+        let entries = ["Yesterday I thought that a bench is a place to wait, for nothing at all."]
+        XCTAssertTrue(DiscoverPrompt.isGeneral("history of public benches in cities", entries: entries))
+        XCTAssertFalse(DiscoverPrompt.isGeneral("why a bench is a place to wait", entries: entries))
+        XCTAssertFalse(DiscoverPrompt.isGeneral("user_a@example.com benches", entries: entries))
+        XCTAssertFalse(DiscoverPrompt.isGeneral("benches 0123456789", entries: entries))
+        XCTAssertFalse(DiscoverPrompt.isGeneral(String(repeating: "long ", count: 20), entries: entries))
+    }
+
+    func testOnlyPagesTheSearchReturnedAreShown() throws {
+        let finds: [[String: Any]] = [
+            ["n": 1, "title": "A", "url": "https://example.com/a?utm_source=x", "format": "news", "gist": "g"],
+            ["n": 2, "title": "Old", "url": "https://example.com/old", "format": "news"],
+            ["n": 3, "title": "Made up", "url": "https://example.com/none", "format": "essay"],
+            ["n": 4, "title": "V", "url": "https://www.youtube.com/watch?v=abc", "format": "article", "minutes": 9],
+        ]
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: ["finds": finds]), as: UTF8.self)
+        let sources: [[String: Any]] = [
+            ["type": "url", "url": "https://www.example.com/a/", "published_date": "2026-12-20T00:00:00.000Z"],
+            ["type": "url", "url": "https://example.com/old", "published_date": "2026-01-01"],
+            ["type": "url", "url": "https://www.youtube.com/watch?v=abc", "published_date": NSNull()],
+        ]
+        let output: [[String: Any]] = [
+            ["type": "web_search_call", "action": ["type": "search", "query": "public benches", "sources": sources]],
+            ["type": "web_search_call", "action": ["type": "open_page", "url": "https://example.com/opened"]],
+            ["type": "reasoning"],
+            ["type": "message", "content": [["type": "output_text", "text": text]]],
+        ]
+        let reply = try SealedAI.answer(JSONSerialization.data(withJSONObject: ["output": output]), status: 200)
+        XCTAssertEqual(reply.queries, ["public benches"])
+        XCTAssertEqual(reply.sources.last?.url, "https://example.com/opened")
+        let now = try XCTUnwrap(CloudDates.parse("2026-12-25T12:00:00Z"))
+        let pages = try XCTUnwrap(DiscoverPrompt.pages(reply, now: now))
+        XCTAssertEqual(pages.map(\.title), ["A", "V"])
+        XCTAssertEqual(pages.map(\.format), [.news, .video])
+        XCTAssertEqual(pages[0].published, "2026-12-20")
+        XCTAssertNil(DiscoverPrompt.pages(.init(text: "{\"finds\": [{\"url\":\": "), now: now))
+    }
+
+    func testDiscoverAnswers() throws {
+        let choice = try XCTUnwrap(DiscoverPrompt.choice(#"{"commons":[{"id":"p","idea":"i","role":"gap","why":"w","question":"q"},{"id":"p2","idea":"i","role":"other"}],"subjects":[{"subject":" public  benches ","kind":"film","idea":"i","role":"gap"}]}"#))
+        XCTAssertEqual(choice.commons.map(\.id), ["p"])
+        XCTAssertEqual(choice.subjects, [.init(text: "public benches", kind: "article")])
+        let kept = DiscoverPrompt.kept(#"{"keep":[{"n":2,"idea":"i","role":"extend"},{"n":2,"idea":"i","role":"gap"},{"n":9,"idea":"i","role":"gap"}]}"#, of: 2)
+        XCTAssertEqual(kept.map(\.0), [1])
+    }
+
+    func testDiscoverKeepsItsPace() {
+        let now = Date(), day = 86_400.0
+        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: nil, tried: nil, changed: nil))
+        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: nil, tried: now.addingTimeInterval(-60), changed: now))
+        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-2 * day), tried: nil, changed: now.addingTimeInterval(-3 * day)))
+        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day / 2), tried: nil, changed: now))
+        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-2 * day), tried: nil, changed: now))
+        XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-2 * day)))
+        XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-3 * day)))
+    }
+
+    func testWorksPerIdea() {
+        XCTAssertEqual(OpenKind(workID: OpenKind.card.workID(idea: "idea_1")), .card)
+        XCTAssertEqual(OpenKind(workID: OpenKind.post.workID), .post)
+        XCTAssertNil(OpenKind(workID: "essay-1"))
+    }
+
+    func testPublishingAnswers() {
+        XCTAssertNil(PublishPrompt.about(#"{"summary":"s","subjects":[]}"#))
+        XCTAssertEqual(PublishPrompt.about(#"{"summary":"s","subjects":["benches",""],"care":""}"#), .init(summary: "s", subjects: ["benches"], care: ""))
+        XCTAssertFalse(PublishPrompt.explain("TOO_MANY").contains("_"))
     }
 }

@@ -13,7 +13,7 @@ Read `README.md` first.
 3. **On-device AI, or sealed AI the user switched on.** Reading an entry (transcript, title, to-dos, ideas) uses
    Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based fallback. Making pieces may also use an open
    model in a sealed machine, only through `OpenModels/SealedAI.swift`, off until the user turns it on. No other
-   model calls from the app, and no API keys in it.
+   model calls from the app, and no API keys in it. On a phone-only account the open model also links entries to ideas.
 4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too. Voice clips are cut and
    rendered on the phone, and one leaves it only when the owner shares it or taps Publish on it.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
@@ -22,6 +22,10 @@ Read `README.md` first.
    tapped Publish becomes public, in the commons; the journal behind it never does.
    The one exception is sealed AI (rule 3): the phone checks the machine and locks the text before it leaves, our
    relay refuses unlocked requests and never logs, and Settings says what is sent. Never add a path around the check.
+   A web search inside the sealed machine reaches a search company, so that request holds only general subjects, never an
+   entry or an idea, and Discover lists every query. Keep `web/privacy/index.html` true.
+   **Phone-only accounts** (`CloudSync.phoneOnly`, everyone with an invite code) never sync: check `syncs`, not `signedIn`, before
+   anything is uploaded.
 6. **Two packages.** `libsecp256k1` and `Tinfoil` (both pinned; Tinfoil brings its own) are the only dependencies; prefer Apple frameworks. The
    bundled MiniLM (`Model/`, Apache-2.0) runs on Accelerate, not a package.
 7. **Prototype on real data first.** Changes to how journals are read (to-dos, idea links, Discover) are tried on
@@ -31,7 +35,7 @@ Read `README.md` first.
 
 - `ios-app/SlowClawApp/` (folders are groups only; XcodeGen picks up every file)
   - `App/` — `SlowClawApp.swift` (entry, tabs), `Models.swift`, `Store.swift` (the JSON store in
-    Application Support), `SettingsView.swift`, `Shortcuts.swift` ("Record a journal" App Intent),
+    Application Support), `SettingsView.swift`, `WelcomeView.swift` (first screens, invite code, Feed status), `Shortcuts.swift` ("Record a journal" App Intent),
     `LegacyImport.swift` (one-time read-only import from the old `slowclaw.sqlite`).
   - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → title and to-dos),
     `OnDeviceAI.swift` (Foundation Models prompts and fallbacks), and the proven capture code:
@@ -57,6 +61,9 @@ Read `README.md` first.
     entry once (decide first, then write), rewrites after a note, and counts the comparison in Settings; `OpenPiece.swift` has the
     rules, the answers and the card drawing; `SealedAI.swift` is the locked connection. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
+    `OpenDraw.swift` has the picture rules and checks each drawing.
+    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) and `PublishSheet.swift` serve phone-only accounts.
+    The prompts were tried on real entries first (rule 7); try a change there again before shipping it.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
     `DiscoverViews.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
     writes reactions, and reports or blocks for pieces from the commons. See `docs/discover.md`.
@@ -73,8 +80,8 @@ Read `README.md` first.
   write what it prints, so pass every value through `esc`. `check.mjs` tests it on `sample.json`.
 - `tools/films/` — draws the works agent's flat clips (five styles, `docs/clip-styles.md`): `kit.js` is the stage, `render.mjs` makes
   the pictures and the mp4, `examples/` has one film per style. Voice and music come from the owner's `idea-to-video` skill.
-- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `sealed-ai`). `sealed-ai` needs the secret `TINFOIL_API_KEY`, and a row in
-  `sealed_ai_access` for each person who may use it.
+- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `sealed-ai`, `account-delete`). `sealed-ai` needs the secret `TINFOIL_API_KEY`, and a row in
+  `sealed_ai_access` for each person who may use it, which an invite code (`sealed_ai_invites`) makes. Never write a code into the repository.
 - `supabase/migrations/` — never edit an applied migration; add a new one.
 
 ## Workflow

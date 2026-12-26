@@ -5,7 +5,24 @@ enum OpenKind: String, CaseIterable {
     case piece, card, post, clip
 
     /// Pieces of one kind share a work. The colon keeps the ids apart from the agent's.
+    /// On a phone-only account each idea has a work of its own, so that Projects can show them under it.
     var workID: String { Block.openPrefix + rawValue }
+    func workID(idea: String?) -> String { idea.map { workID + ":" + $0 } ?? workID }
+
+    init?(workID: String) {
+        guard workID.hasPrefix(Block.openPrefix) else { return nil }
+        self.init(rawValue: String(workID.dropFirst(Block.openPrefix.count).prefix { $0 != ":" }))
+    }
+
+    /// "Writing a short post…"
+    var doing: String {
+        switch self {
+        case .piece: return "Writing a piece…"
+        case .card: return "Making a quote card…"
+        case .post: return "Writing a short post…"
+        case .clip: return "Picking a voice clip…"
+        }
+    }
     var workTitle: String {
         switch self {
         case .piece: return "Pieces"
@@ -45,7 +62,8 @@ enum OpenPrompt {
     - Plain and concrete. No truisms, no advice nobody asked for, no hashtags, no emoji, no sales talk.
     """
 
-    static func decide(_ kinds: [OpenKind]) -> String {
+    /// `new`: someone who has just started and would otherwise look at an empty Feed.
+    static func decide(_ kinds: [OpenKind], new: Bool = false) -> String {
         var forms: [String] = []
         if kinds.contains(.piece) { forms.append("piece: a passage, a short essay, a scene or an email, when the entry says something new that carries 100 to 350 words, or connects two ideas, or answers an open question") }
         if kinds.contains(.card) { forms.append("card: one line of 5 to 25 words that lands in one breath and that a stranger understands") }
@@ -55,7 +73,7 @@ enum OpenPrompt {
         \n
         First decide whether anything should be made at all. Most entries need nothing: diary, plans for the day, tests \
         of the recorder and garbled recordings give nothing. A stranger must learn something, see something differently or \
-        feel caught. When in doubt, make nothing.
+        feel caught. \(new ? "This person has just started and has nothing yet: when the entry holds a thought of their own, make the one or two strongest things from it." : "When in doubt, make nothing.")
         The forms:
         - \(forms.joined(separator: "\n- "))
         Use one thought for one form only, and each form at most once. Do not repeat what was already made.
@@ -154,26 +172,36 @@ enum OpenPrompt {
     }
 }
 
-/// Draws a quote card on the phone, because the open model only writes the words.
+/// Sets the words of a quote card on the phone, on a simple ground until the open model has drawn one (`OpenDraw`).
 enum OpenCard {
     static func svg(_ words: String, mood: ClipMood, seed: String) -> String? {
-        guard let lines = lines(words), let longest = lines.map(\.count).max() else { return nil }
-        let size = min(120, max(64, 1600 / max(1, longest)))
+        guard let letters = letters(words) else { return nil }
         let c = colours(mood)
         // Another place for the sun and the hills on every card.
         let n = seed.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
         let sun = 200 + n % 680, sunY = 900 + n / 7 % 110, dip = 1020 + n / 3 % 90
-        let step = Int(Double(size) * 1.28)
-        let text = lines.enumerated().map { k, line in "<text x=\"100\" y=\"\(230 + k * step)\">\(escape(line))</text>" }.joined()
         return """
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">\
         <stop offset="0" stop-color="\(c.top)"/><stop offset="1" stop-color="\(c.low)"/></linearGradient></defs>\
         <rect width="1080" height="1350" fill="url(#g)"/><circle cx="\(sun)" cy="\(sunY)" r="\(56 + n % 40)" fill="\(c.sun)"/>\
         <path d="M0 \(dip) Q270 \(dip - 110) 540 \(dip - 20) T1080 \(dip - 60) V1350 H0Z" fill="\(c.hill)"/>\
         <path d="M0 1190 Q\(260 + n % 300) 1080 660 1170 T1080 1140 V1350 H0Z" fill="\(c.near)"/>\
-        <g font-family="Georgia, 'Times New Roman', serif" fill="#fff8ec" font-size="\(size)">\(text)</g>\
-        <text x="100" y="1275" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#fff8ec" opacity=".75">SlowClaw</text></svg>
+        \(letters)</svg>
         """
+    }
+
+    /// The words on a ground the open model drew.
+    static func svg(_ words: String, on ground: String) -> String? {
+        guard let letters = letters(words), let end = ground.range(of: "</svg>", options: [.caseInsensitive, .backwards]) else { return nil }
+        return String(ground[..<end.lowerBound]) + letters + "</svg>"
+    }
+
+    private static func letters(_ words: String) -> String? {
+        guard let lines = lines(words), let longest = lines.map(\.count).max() else { return nil }
+        let size = min(120, max(64, 1600 / max(1, longest))), step = Int(Double(size) * 1.28)
+        let text = lines.enumerated().map { k, line in "<text x=\"100\" y=\"\(230 + k * step)\">\(escape(line))</text>" }.joined()
+        return "<g font-family=\"Georgia, 'Times New Roman', serif\" fill=\"#fff8ec\" font-size=\"\(size)\">\(text)</g>"
+            + "<text x=\"100\" y=\"1275\" font-family=\"Helvetica, Arial, sans-serif\" font-size=\"32\" fill=\"#fff8ec\" opacity=\".75\">SlowClaw</text>"
     }
 
     /// At most six lines, as even as possible, none too long for the smallest type.

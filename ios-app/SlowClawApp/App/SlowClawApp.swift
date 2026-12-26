@@ -67,6 +67,8 @@ struct RootView: View {
     @State private var tab: AppTab = .journal
     @State private var showRecorder = false
     @State private var didAutoOpen = false
+    @State private var showWelcome = false
+    @State private var recordAfterWelcome = false
     @ObservedObject private var recordRequest = RecordRequest.shared
 
     var body: some View {
@@ -88,6 +90,12 @@ struct RootView: View {
         .fullScreenCover(isPresented: $showRecorder) {
             RecordView()
         }
+        .background {
+            // A cover of its own: a view can only hold one at a time.
+            Color.clear.fullScreenCover(isPresented: $showWelcome, onDismiss: {
+                if recordAfterWelcome { recordAfterWelcome = false; tab = .journal; showRecorder = true }
+            }) { WelcomeView(record: $recordAfterWelcome) }
+        }
         .onOpenURL { url in
             // Recordings shared from Voice Memos or Files ("Open in SlowClaw"). Several can be
             // shared at once, so take everything that is waiting, not only this file.
@@ -99,6 +107,8 @@ struct RootView: View {
                 didAutoOpen = true
                 recordRequest.pending = false
                 showRecorder = true
+            } else if WelcomeView.isNeeded {
+                showWelcome = true
             }
         }
         .onChange(of: recordRequest.pending) { _, pending in

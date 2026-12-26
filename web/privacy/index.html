@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · SlowClaw</title>
+  <meta name="description" content="What SlowClaw keeps on your iPhone, what leaves it, and how to delete everything.">
+  <meta name="theme-color" content="#faf8f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161514" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../commons.css">
+</head>
+<body>
+<div class="commons">
+<header><a class="home" href="https://slowclaw.social/">SlowClaw</a><nav><a href="https://slowclaw.social/commons/">The commons</a></nav></header>
+<main class="piece">
+<h1>Privacy</h1>
+<p class="lead">Your journal belongs to you. This page says what stays on your iPhone, what leaves it, and how to delete it. Last changed on 25 December 2026.</p>
+
+<h2>What stays on your iPhone</h2>
+<p>Your recordings are written down and tidied up on the iPhone. If you joined with an invite code, your journals, to-dos, ideas, Feed, Discover and reactions are kept on the iPhone and are never stored on our server. If your iPhone has an iCloud backup, they are part of it, under Apple's rules.</p>
+
+<h2>What leaves it to make your Feed</h2>
+<p>This happens only after you turn on your Feed. For a new entry, the iPhone sends the entry, the ideas it touches and a few earlier entries to an open AI model that runs in a sealed machine at <a href="https://tinfoil.sh/security-and-privacy-faq">Tinfoil</a>. The iPhone first checks proof of what that machine runs, and then locks the text to a key that only the machine holds. If the check fails, nothing is sent.</p>
+<p>Our server passes the locked text on and cannot read it. Tinfoil says that it cannot read the text either, and that it does not keep it after answering. Your text is not used to train AI models.</p>
+
+<h2>What leaves it for Discover</h2>
+<p>The iPhone reads the whole public list of published pieces, so nobody learns which ones suit you, and matches it with your ideas in the same sealed way. A few times a week the machine also searches the web. The model that searches only gets general subjects, not your entries or ideas. The searches go to a search company, Exa, without your name, account or address. Discover shows you every search, word for word. When you open a page or video, that website sees your visit, as with any link.</p>
+
+<h2>What our server knows</h2>
+<ul>
+<li>An account, made from a private key that your iPhone creates. It needs no name, email or phone number.</li>
+<li>How many requests you made on a day, their size and their cost, to keep the limits.</li>
+<li>What you publish: the piece, a short description, its subjects and the public name you chose.</li>
+<li>Reports you make about a piece, and authors you block.</li>
+</ul>
+<p>The server is run by Supabase in Frankfurt, Germany. Like any server, it sees your internet address when the app connects, and may keep it in technical logs for a short time. SlowClaw has no advertising, no tracking and no analytics, and sells nothing about you.</p>
+
+<h2>What you publish</h2>
+<p>A piece is private until you tap Publish on it. It is then public in <a href="https://slowclaw.social/commons/">the commons</a>, where others can read and link to it. You can take it out at any time, and its page is removed within a few hours. Copies that others made cannot be called back.</p>
+
+<h2>If you turn on sync</h2>
+<p>Sync is a separate choice, for using your journals on slowclaw.social. It is off when you join with an invite code. With sync on, the text of your journals, to-dos and ideas is stored on our server in readable form, protected by your account. Recordings are not uploaded, except a voice clip that you publish.</p>
+
+<h2>Deleting</h2>
+<p>Settings, Delete my account removes your account, everything you published and everything else the server holds about you. What is on your iPhone stays until you delete it there or delete the app.</p>
+
+<h2>Questions</h2>
+<p>SlowClaw is open source, so you can <a href="https://github.com/zanynik/slowclaw.social">read how it works</a>, and ask a question or report a problem <a href="https://github.com/zanynik/slowclaw.social/issues">there</a>. Issues are public, so leave private things out.</p>
+</main>
+</div>
+</body>
+</html>

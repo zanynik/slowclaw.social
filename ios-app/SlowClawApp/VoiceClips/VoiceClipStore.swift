@@ -210,9 +210,23 @@ struct VoiceClipView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             case .making(let done):
-                ProgressView(value: done) { Text("Making the clip from your recording…").font(.footnote).foregroundStyle(.secondary) }
-            case .waiting, nil:
-                Label("The clip will be made from your recording.", systemImage: "waveform").font(.footnote).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        // Before the first picture is drawn, the words are looked up in the recording.
+                        Label(done == 0 ? "Finding the words in your recording…" : "Making your clip…", systemImage: "waveform")
+                        Spacer()
+                        if done > 0 { Text(done, format: .percent.precision(.fractionLength(0))).monospacedDigit() } else { ProgressView() }
+                    }
+                    if done > 0 { ProgressView(value: min(1, done)) }
+                    Text("Keep SlowClaw open until it is done.").foregroundStyle(.secondary)
+                }
+                .font(.footnote)
+                .padding(12)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            case .waiting:
+                Label("Next in line: your clip is made after the one before it.", systemImage: "clock").font(.footnote).foregroundStyle(.secondary)
+            case nil:
+                Label("Your clip is made on this iPhone while SlowClaw is open.", systemImage: "waveform").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))

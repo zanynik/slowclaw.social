@@ -1,0 +1,193 @@
+import SwiftUI
+
+/// Three short screens for someone new, then straight into a first recording.
+struct WelcomeView: View {
+    /// Set when it closes with "Record".
+    @Binding var record: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var page = 0
+
+    private static let key = "slowclaw.welcomed"
+
+    /// Only on a phone with no entries and no account, once.
+    @MainActor static var isNeeded: Bool {
+        !UserDefaults.standard.bool(forKey: key) && !CloudSync.shared.signedIn && Store.shared.visibleJournals.isEmpty
+    }
+
+    var body: some View {
+        TabView(selection: $page) {
+            screen("mic", "Just talk", "Say what is on your mind. SlowClaw writes it down, tidies it up and picks out your to-dos. Your recordings and journals are kept on this iPhone.") {
+                next("Continue")
+            }
+            .tag(0)
+            ScrollView {
+                VStack(spacing: 20) {
+                    heading("sparkles.rectangle.stack", "Watch it grow", "Your journals become ideas, short pieces, quote cards and voice clips, in a Feed only you can see.")
+                    JoinFeed { page = 2 }
+                    Button("Not now") { page = 2 }.foregroundStyle(.secondary)
+                }
+                .padding(28)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .tag(1)
+            screen("globe", "Publish only what you like", "Nothing leaves your Feed until you tap Publish on it. Then that one piece goes to the commons, where others can find it. You can take it out again.") {
+                Button { finish(recording: true) } label: { Label("Make my first recording", systemImage: "mic.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                Button("Look around first") { finish(recording: false) }.foregroundStyle(.secondary)
+            }
+            .tag(2)
+        }
+        .tabViewStyle(.page)
+        .indexViewStyle(.page(backgroundDisplayMode: .always))
+        .interactiveDismissDisabled()
+    }
+
+    private func next(_ title: String) -> some View {
+        Button { withAnimation { page += 1 } } label: { Text(title).frame(maxWidth: .infinity) }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+    }
+
+    private func heading(_ symbol: String, _ title: String, _ text: String) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 54)).foregroundStyle(Color.accentColor).padding(.top, 40).accessibilityHidden(true)
+            Text(title).font(.largeTitle.bold()).multilineTextAlignment(.center)
+            Text(text).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+    }
+
+    private func screen(_ symbol: String, _ title: String, _ text: String, @ViewBuilder actions: () -> some View) -> some View {
+        VStack(spacing: 20) {
+            Spacer()
+            heading(symbol, title, text)
+            Spacer()
+            actions()
+        }
+        .padding(28)
+        .padding(.bottom, 36)
+    }
+
+    private func finish(recording: Bool) {
+        UserDefaults.standard.set(true, forKey: Self.key)
+        record = recording
+        dismiss()
+    }
+}
+
+/// Turns the Feed on with an invite code: says what is sent, makes the account from the phone's key, and nothing syncs.
+struct JoinFeed: View {
+    var done: () -> Void
+    @EnvironmentObject private var cloud: CloudSync
+    @ObservedObject private var writer = OpenWriter.shared
+    @State private var code = ""
+    @State private var busy = false
+    @State private var problem: String?
+
+    /// An account that was invited before needs no code.
+    private var ready: Bool { !busy && (cloud.phoneOnly || !code.trimmingCharacters(in: .whitespaces).isEmpty) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("To make these, your iPhone locks an entry with the ideas and earlier entries that belong to it, and sends them to an open AI model in a sealed machine. The iPhone checks that machine first. Neither SlowClaw nor the company that runs the machine can read them, and they are not kept.", systemImage: "lock")
+            Label("For Discover, general subjects, never your words, are looked up on the web. Every search is shown to you.", systemImage: "magnifyingglass")
+            TextField("Invite code", text: $code)
+                .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                .font(.body.monospaced()).textFieldStyle(.roundedBorder)
+                .onSubmit(join)
+            Button(action: join) {
+                HStack { if busy { ProgressView() }; Text("Turn on my Feed") }.frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            .disabled(!ready)
+            if let problem { Text(problem).foregroundStyle(.orange) }
+            Link("Privacy", destination: SettingsView.privacy)
+        }
+        .font(.footnote)
+    }
+
+    private func join() {
+        guard ready else { return }
+        busy = true
+        problem = nil
+        Task {
+            do {
+                if !cloud.signedIn { try await cloud.signInPrivately() }
+                try await cloud.join(code: code)
+                writer.enabled = true
+                done()
+            } catch { problem = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+/// In an empty Feed or Discover: the way to turn it on.
+struct SetUpFeed: View {
+    @EnvironmentObject private var cloud: CloudSync
+    @State private var joining = false
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Your Feed is off", systemImage: "sparkles.rectangle.stack")
+        } description: {
+            Text("Turn it on to see what your journals grow into, and what others made that suits it. Your journals stay on this iPhone.")
+        } actions: {
+            Button("Turn on my Feed") { joining = true }.buttonStyle(.borderedProminent)
+        }
+        .sheet(isPresented: $joining) { JoinSheet() }
+    }
+}
+
+struct JoinSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView { JoinFeed { dismiss() }.padding() }
+                .navigationTitle("Turn on my Feed")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+    }
+}
+
+/// On top of the Feed of a phone-only account: what is being made right now, and the question the last entry left open.
+struct OpenStatus: View {
+    @EnvironmentObject private var cloud: CloudSync
+    @EnvironmentObject private var processor: Processor
+    @ObservedObject private var writer = OpenWriter.shared
+
+    var body: some View {
+        if cloud.phoneOnly {
+            if writer.working || processor.activity != nil {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(processor.activity ?? writer.status ?? "Reading an entry…")
+                        Text("Keep SlowClaw open. What is not finished goes on when you come back.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .font(.subheadline)
+                .padding(14)
+                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+            } else if let s = writer.status {
+                Text(s).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let q = writer.question {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("Carry on from here", systemImage: "quote.opening").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { writer.ask(nil) } label: { Image(systemName: "xmark") }.foregroundStyle(.secondary).accessibilityLabel("Dismiss")
+                    }
+                    Text(q).font(.system(.title3, design: .serif))
+                    Button { RecordRequest.shared.pending = true } label: { Label("Answer by talking", systemImage: "mic") }.buttonStyle(.bordered)
+                }
+                .buttonStyle(.borderless)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            }
+        }
+    }
+}
