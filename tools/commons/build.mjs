@@ -35,7 +35,8 @@ async function rows(path) {
 async function published() {
   return {
     authors: await rows('commons_authors?select=id,name,url&order=id'),
-    pieces: await rows('commons_pieces?select=id,author,work_title,kind,title,body,svg,caption,summary,ideas,link,has_film,published_at,updated_at&order=published_at.desc,id'),
+    collections: await rows('commons_collections?select=id,author,kind,title,summary,svg,updated_at&order=id'),
+    pieces: await rows('commons_pieces?select=id,author,collection_id,position,work_title,kind,title,body,svg,caption,summary,ideas,link,has_film,published_at,updated_at&order=published_at.desc,id'),
   };
 }
 
@@ -48,12 +49,18 @@ const https = url => /^https:\/\/[^\s"<>]+$/.test(url || '') ? url : null;
 const safeSvg = svg => typeof svg === 'string' && svg.length <= 60000 && /^\s*<svg[\s>]/i.test(svg)
   && !/<script|<foreignobject|<iframe|<image|<use|<a[\s>]|<style|javascript:|https?:|data:|\son[a-z]+\s*=/i
     .test(svg.replace(/xmlns(:xlink)?\s*=\s*"http:\/\/www\.w3\.org\/[0-9]{4}\/(svg|xlink)"/gi, ''));
-const KINDS = { script: 'Scene', book: 'Passage', essay: 'Essay', document: 'Text', email: 'Letter', post: 'Post', card: 'Quote card', video: 'Film', game: 'Game' };
-const kindOf = p => p.has_film ? 'Film' : KINDS[p.kind] || 'Text';
+const KINDS = { script: 'Scene', book: 'Chapter', essay: 'Essay', document: 'Text', email: 'Letter', post: 'Post', card: 'Quote card', video: 'Film', game: 'Game' };
+const kindOf = p => p.has_film ? 'Film' : p.collection?.kind === 'book' && ['essay', 'document'].includes(p.kind) ? 'Chapter' : KINDS[p.kind] || 'Text';
+// What the whole is called, and one part of it.
+const COLLECTIONS = { script: ['Script', 'scene'], book: ['Book', 'chapter'], essay: ['Essays', 'essay'], email: ['Letter', 'part'] };
+const wholeOf = c => (COLLECTIONS[c.kind] || ['Series', 'part'])[0];
+const partOf = c => (COLLECTIONS[c.kind] || ['Series', 'part'])[1];
+const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const day = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const pageOf = p => `${SITE}/commons/${p.id}/`;
 const pictureOf = p => p.picture ? `${pageOf(p)}picture.png` : null;
 const filmOf = p => p.has_film ? `${SUPABASE_URL}/functions/v1/commons-film/${p.id}.mp4` : null;
+const collectionPage = c => `${SITE}/commons/collections/${c.id}/`;
 const authorPage = a => `${SITE}/commons/by/${a.id}/`;
 // Width over height of a drawing: storyboards are 16:9, quote cards 4:5.
 const shape = svg => {
@@ -104,7 +111,7 @@ ${body}
 }
 
 let allAuthors = new Map();
-const byline = (p, a) => `<a href="/commons/by/${esc(a.id)}/">${esc(a.name)}</a> · ${kindOf(p)} · <time datetime="${esc(p.published_at)}">${day(p.published_at)}</time>`;
+const byline = (p, a) => `<a href="/commons/by/${esc(a.id)}/">${esc(a.name)}</a> · ${kindOf(p)}${p.collection ? ` in <a href="/commons/collections/${p.collection.id}/">${esc(p.collection.title)}</a>` : ''} · <time datetime="${esc(p.published_at)}">${day(p.published_at)}</time>`;
 
 const list = (pieces, authors) => pieces.length ? `<ul class="pieces">
 ${pieces.map(p => `<li>
@@ -114,6 +121,42 @@ ${pieces.map(p => `<li>
   <p class="small muted">${byline(p, authors.get(p.author))}</p></div>
 </li>`).join('\n')}
 </ul>` : '<p class="muted">Nothing has been published yet.</p>';
+
+// A book as it stands on a shelf: its drawing with the title under it, so that every collection has a cover.
+const cover = (c, tag = 'span') => `<span class="cover${c.picture ? '' : ' plain'}">${c.picture ? `<img src="/commons/collections/${c.id}/cover.png" alt="" loading="lazy" width="${c.picture.width}" height="${c.picture.height}">` : ''}<${tag} class="cover-title">${esc(c.title)}</${tag}><span class="cover-author">${esc(allAuthors.get(c.author).name)}</span></span>`;
+const shelf = collections => collections.length ? `<ul class="shelf">
+${collections.map(c => `<li><a href="/commons/collections/${c.id}/">${cover(c)}<span class="small muted">${wholeOf(c)} · ${count(c.pieces.length, partOf(c))}</span></a></li>`).join('\n')}
+</ul>` : '';
+
+function collectionPageHtml(c, a) {
+  const first = c.pieces[0];
+  return page({
+    title: `${c.title} · ${a.name}`, description: c.summary || `${wholeOf(c)} by ${a.name}, in the SlowClaw commons.`, url: collectionPage(c), feed: `${authorPage(a)}feed.xml`, feedTitle: a.name,
+    picture: c.picture ? `${collectionPage(c)}cover.png` : null,
+    body: `<section class="book">
+${cover(c, 'h1')}
+<div>
+<p class="muted">${wholeOf(c)} by <a href="/commons/by/${esc(a.id)}/">${esc(a.name)}</a> · ${count(c.pieces.length, partOf(c))} so far</p>
+${c.summary ? `<p>${esc(c.summary)}</p>` : ''}
+<p><a class="start" href="/commons/${first.id}/">Start reading</a></p>
+</div>
+</section>
+<ol class="chapters">
+${c.pieces.map(p => `<li><a href="/commons/${p.id}/">${esc(p.title)}</a><p class="small muted">${esc(p.summary)}</p></li>`).join('\n')}
+</ol>`,
+  });
+}
+
+// Reading on: the way through a collection, above the pieces from elsewhere.
+function turn(p) {
+  const c = p.collection;
+  if (!c) return '';
+  const i = c.pieces.indexOf(p), before = c.pieces[i - 1], next = c.pieces[i + 1], word = partOf(c);
+  return `<nav class="turn" aria-label="${esc(c.title)}">
+${next ? `<a class="next" rel="next" href="/commons/${next.id}/"><span class="small muted">Next ${word}</span>${esc(next.title)}</a>` : `<p class="next"><span class="small muted">This is the latest ${word} so far.</span></p>`}
+<p class="small">${before ? `<a rel="prev" href="/commons/${before.id}/">Previous: ${esc(before.title)}</a> · ` : ''}<a href="/commons/collections/${c.id}/">All of ${esc(c.title)}</a></p>
+</nav>`;
+}
 
 function piecePage(p, a, more) {
   const film = filmOf(p), link = https(p.link);
@@ -125,8 +168,9 @@ function piecePage(p, a, more) {
 ${film ? `<video controls playsinline preload="${p.picture ? 'none' : 'metadata'}" src="${esc(film)}"${p.picture ? ' poster="picture.png"' : ''}></video>`
     : p.picture ? `<img class="picture${isCard(p) ? ' card' : ''}" src="picture.png" alt="${esc(altOf(p))}" width="${p.picture.width}" height="${p.picture.height}">` : ''}
 ${isCard(p) ? '' : prose(p)}
+${turn(p)}
 <footer class="small muted">
-<p>From “${esc(p.work_title)}”, grown from a journal in <a href="/">SlowClaw</a>.${link ? ` Also at <a href="${esc(link)}" rel="noopener">${esc(new URL(link).hostname)}</a>.` : ''}</p>
+<p>${p.collection || !p.work_title ? 'Grown' : `From “${esc(p.work_title)}”, grown`} from a journal in <a href="/">SlowClaw</a>.${link ? ` Also at <a href="${esc(link)}" rel="noopener">${esc(new URL(link).hostname)}</a>.` : ''}</p>
 <p>${p.ideas.map(i => `<span class="idea">${esc(i)}</span>`).join(' ')}</p>
 <details class="report"><summary>Report this piece</summary>
 <label>What is wrong with it?
@@ -188,19 +232,20 @@ ${pieces.slice(0, FEED_LENGTH).map(item).join('\n')}
 }
 
 // ---------- pictures ----------
-async function drawPictures(out, pieces) {
-  const drawable = pieces.filter(p => safeSvg(p.svg));
+async function drawPictures(out, pieces, collections) {
+  const drawable = [...pieces.map(p => [p, join(out, 'commons', p.id, 'picture.png')]), ...collections.map(c => [c, join(out, 'commons', 'collections', c.id, 'cover.png')])]
+    .filter(([x]) => safeSvg(x.svg));
   if (!drawable.length) return;
   const { chromium } = createRequire(join(process.cwd(), 'x.js'))('playwright');
   const browser = await chromium.launch(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {});
   try {
     const context = await browser.newContext({ viewport: { width: 960, height: 540 }, javaScriptEnabled: false, offline: true });
     const tab = await context.newPage();
-    for (const p of drawable) {
+    for (const [p, path] of drawable) {
       const ratio = shape(p.svg), width = ratio < 1 ? 1080 : 960, height = Math.round(width / ratio);
       await tab.setViewportSize({ width, height });
       await tab.setContent(`<style>body{margin:0}svg{display:block;width:${width}px;height:${height}px}</style>${p.svg}`);
-      await tab.screenshot({ path: join(out, 'commons', p.id, 'picture.png') });
+      await tab.screenshot({ path });
       p.picture = { width, height };
     }
   } finally { await browser.close(); }
@@ -220,12 +265,23 @@ if (args.includes('--state')) {
   const pieces = data.pieces.filter(p => authors.has(p.author) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id));
   const put = async (path, text) => { await mkdir(join(out, path, '..'), { recursive: true }); await writeFile(join(out, path), text); };
   for (const p of pieces) await mkdir(join(out, 'commons', p.id), { recursive: true });
-  await drawPictures(out, pieces);
+  // Only what has a piece to show, in the author's order.
+  const collections = (data.collections || []).filter(c => authors.has(c.author) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.id))
+    .map(c => ({ ...c, pieces: pieces.filter(p => p.collection_id === c.id && p.author === c.author).sort((a, b) => a.position - b.position || a.published_at.localeCompare(b.published_at)) }))
+    .filter(c => c.pieces.length)
+    // The one that grew last comes first: pieces are newest first.
+    .sort((a, b) => pieces.findIndex(p => p.collection_id === a.id) - pieces.findIndex(p => p.collection_id === b.id));
+  for (const c of collections) {
+    for (const p of c.pieces) p.collection = c;
+    await mkdir(join(out, 'commons', 'collections', c.id), { recursive: true });
+  }
+  await drawPictures(out, pieces, collections);
 
   // Two others: first from different authors, then those that share a subject, then the newest.
-  const others = p => pieces.filter(x => x !== p).map((x, i) => [x, (x.author !== p.author ? 4 : 0) + x.ideas.filter(t => p.ideas.includes(t)).length * 2 - i / 1000])
+  const others = p => pieces.filter(x => x !== p && !(p.collection && x.collection === p.collection)).map((x, i) => [x, (x.author !== p.author ? 4 : 0) + x.ideas.filter(t => p.ideas.includes(t)).length * 2 - i / 1000])
     .sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
   for (const p of pieces) await put(`commons/${p.id}/index.html`, piecePage(p, authors.get(p.author), others(p)));
+  for (const c of collections) await put(`commons/collections/${c.id}/index.html`, collectionPageHtml(c, authors.get(c.author)));
 
   const feed = `${SITE}/commons/feed.xml`, words = 'Essays, scenes, pictures and films that grew out of people’s journals.';
   await put('commons/index.html', page({ title: 'The commons · SlowClaw', description: words, url: `${SITE}/commons/`, feed, feedTitle: 'SlowClaw commons',
@@ -235,10 +291,10 @@ if (args.includes('--state')) {
 
   const writers = [...authors.values()].filter(a => pieces.some(p => p.author === a.id));
   for (const a of writers) {
-    const own = pieces.filter(p => p.author === a.id), self = `${authorPage(a)}feed.xml`, site = https(a.url);
+    const own = pieces.filter(p => p.author === a.id), single = own.filter(p => !p.collection), self = `${authorPage(a)}feed.xml`, site = https(a.url);
     const description = `What ${a.name} has published from SlowClaw.`;
     await put(`commons/by/${a.id}/index.html`, page({ title: `${a.name} · SlowClaw commons`, description, url: authorPage(a), feed: self, feedTitle: a.name,
-      body: `<h1>${esc(a.name)}</h1>\n<p class="lead">${own.length} ${own.length === 1 ? 'piece' : 'pieces'} in the commons.${site ? ` <a href="${esc(site)}" rel="noopener">${esc(new URL(site).hostname)}</a> ·` : ''} <a href="feed.xml">RSS</a></p>\n${list(own, authors)}` }));
+      body: `<h1>${esc(a.name)}</h1>\n<p class="lead">${own.length} ${own.length === 1 ? 'piece' : 'pieces'} in the commons.${site ? ` <a href="${esc(site)}" rel="noopener">${esc(new URL(site).hostname)}</a> ·` : ''} <a href="feed.xml">RSS</a></p>\n${shelf(collections.filter(c => c.author === a.id))}\n${single.length ? `${single.length < own.length ? '<h2 class="more">Single pieces</h2>\n' : ''}${list(single, authors)}` : ''}` }));
     await put(`commons/by/${a.id}/feed.xml`, rss({ title: `${a.name} · SlowClaw commons`, description, url: authorPage(a), self, pieces: own, authors }));
   }
 
@@ -247,7 +303,7 @@ if (args.includes('--state')) {
   await put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/commons/about/`),
-    ...writers.map(a => place(authorPage(a), newest(pieces.filter(p => p.author === a.id)))), ...pieces.map(p => place(pageOf(p), p.updated_at))].join('\n')}
+    ...writers.map(a => place(authorPage(a), newest(pieces.filter(p => p.author === a.id)))), ...collections.map(c => place(collectionPage(c), newest(c.pieces))), ...pieces.map(p => place(pageOf(p), p.updated_at))].join('\n')}
 </urlset>
 `);
   await put('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
