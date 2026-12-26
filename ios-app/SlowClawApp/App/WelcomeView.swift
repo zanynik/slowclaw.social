@@ -87,7 +87,7 @@ struct JoinFeed: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("To make these, your iPhone locks an entry with the ideas and earlier entries that belong to it, and sends them to an open AI model in a sealed machine. The iPhone checks that machine first. Neither SlowClaw nor the company that runs the machine can read them, and they are not kept.", systemImage: "lock")
+            Label(OpenModel.welcome, systemImage: OpenModel.route == .sealed ? "lock" : "paperplane")
             Label("For Discover, general subjects, never your words, are looked up on the web. Every search is shown to you.", systemImage: "magnifyingglass")
             TextField("Invite code", text: $code)
                 .textInputAutocapitalization(.characters).autocorrectionDisabled()

@@ -61,8 +61,8 @@ final class OpenDiscover: ObservableObject {
         var parts = [today, ideas, "<earlier-finds>\n" + history() + "\n</earlier-finds>",
                      "<commons>\n" + pieces.prefix(80).map(\.line).joined(separator: "\n") + "\n</commons>"]
         if !web { parts.append("The web is not looked at today, so leave subjects empty.") }
-        let reply = try await SealedAI.shared.ask(rules: DiscoverPrompt.choose, material: parts.joined(separator: "\n\n"), effort: "high")
-        guard let choice = DiscoverPrompt.choice(reply) else { throw SealedAI.Problem(message: "The open model's answer could not be read.") }
+        let reply = try await OpenModel.ask(rules: DiscoverPrompt.choose, material: parts.joined(separator: "\n\n"), effort: "high")
+        guard let choice = DiscoverPrompt.choice(reply) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
 
         var found: [Find] = choice.commons.prefix(3).compactMap { pick in
             guard let p = pieces.first(where: { $0.id == pick.id }), atlas.page(pick.idea) != nil, let page = Commons.page(p.id) else { return nil }
@@ -78,21 +78,21 @@ final class OpenDiscover: ObservableObject {
             set(Date(), "web")
             // The request that searches. Nothing but the general subjects goes in.
             let list = subjects.enumerated().map { "\($0 + 1). (\($1.kind)) \($1.text)" }.joined(separator: "\n")
-            let answer = try await SealedAI.shared.search(rules: DiscoverPrompt.look, subjects: today + "\n\n" + list)
+            let answer = try await OpenModel.search(rules: DiscoverPrompt.look, subjects: today + "\n\n" + list)
             let known = Set(store.finds.map(\.url))
             searches = answer.queries
             var pages = DiscoverPrompt.pages(answer, now: start)
             if pages == nil {
                 // Once in a while the JSON is broken. Mending it needs no second search.
                 var mended = answer
-                mended.text = try await SealedAI.shared.ask(rules: "Mend this broken JSON. Change nothing else. Answer with the JSON only.", material: answer.text, effort: "low")
+                mended.text = try await OpenModel.ask(rules: "Mend this broken JSON. Change nothing else. Answer with the JSON only.", material: answer.text, effort: "low")
                 pages = DiscoverPrompt.pages(mended, now: start)
             }
             let fresh = (pages ?? []).filter { !known.contains($0.url) }
             if !fresh.isEmpty {
                 status = "Choosing what is worth your time…"
                 let shown = fresh.enumerated().map { "\($0 + 1) | \($1.title) | \($1.source) | \($1.gist)" }.joined(separator: "\n")
-                let fit = try await SealedAI.shared.ask(rules: DiscoverPrompt.fit, material: ideas + "\n\n<pages>\n" + shown + "\n</pages>", effort: "high")
+                let fit = try await OpenModel.ask(rules: DiscoverPrompt.fit, material: ideas + "\n\n<pages>\n" + shown + "\n</pages>", effort: "high")
                 found += DiscoverPrompt.kept(fit, of: fresh.count).compactMap { n, pick in
                     guard atlas.page(pick.idea) != nil else { return nil }
                     let p = fresh[n]
@@ -233,7 +233,7 @@ enum DiscoverPrompt {
     }
 
     /// Nil when the answer cannot be read. Only pages that the search itself returned, and no old news.
-    static func pages(_ reply: SealedAI.Reply, now: Date) -> [Page]? {
+    static func pages(_ reply: OpenModel.Reply, now: Date) -> [Page]? {
         guard let list = OpenPrompt.json(reply.text)?["finds"] as? [[String: Any]] else { return nil }
         let sources = Dictionary(reply.sources.map { (plain($0.url), $0.published) }, uniquingKeysWith: { $0 ?? $1 })
         var seen: Set<String> = []

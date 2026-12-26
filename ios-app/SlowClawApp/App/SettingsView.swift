@@ -91,7 +91,7 @@ struct SettingsView: View {
         } header: {
             Text("Your Feed")
         } footer: {
-            Text("Your journals, ideas and Feed stay on this iPhone. To make a piece, the iPhone locks the entry and what belongs to it, and sends it to \(SealedAI.modelName) in a sealed machine at Tinfoil, which it checks first. SlowClaw's server passes it on and cannot read it; it sees your account, the time, the size and the cost. Delete the app and they are gone, unless this iPhone has an iCloud backup.")
+            Text("Your journals, ideas and Feed stay on this iPhone. To make a piece, the iPhone sends the entry and what belongs to it \(OpenModel.handling) Delete the app and they are gone, unless this iPhone has an iCloud backup.")
         }
     }
 
