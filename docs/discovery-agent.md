@@ -178,9 +178,10 @@ under it, so do not write it in the picture. Never copy a photo, logo or drawing
 `svg` is the first slide and `slides` a JSON list of the three to five after it, all of `viewBox="0 0 1080 1350"`, by the rules under Slideshows
 in `docs/works-agent.md` (sizes, margins, fonts, looking at each one before you write the row).
 1. The first slide makes them want the second: a drawing and up to twelve words.
-2. Then one point on each slide, up to 30 words, with the numbers and names that carry it. **In your own words.** At most one
+2. Then one point on each slide, up to 20 words, with the numbers and names that carry it. **In your own words.** At most one
    quote of up to 15 words in the whole set, in quotation marks and with its author.
-3. The last slide says what remains open or disputed, and "Read the original", with the name of the source.
+3. The last slide says what remains open or disputed, and "Read the original", with the name of the author and the source.
+   Not the owner's name: this is not their work.
 4. Every point must be in the piece itself. Slides are a summary by you: never add your own argument, and never put
    the owner's journal in them.
 A piece that is mainly a story, a joke or beautiful prose loses by this: give it one picture. The same for anything you could not read in full.
