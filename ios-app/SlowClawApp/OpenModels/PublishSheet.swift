@@ -31,6 +31,13 @@ struct PublishSheet: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                if let book = works.work(block.bookID) {
+                    Section("With its book") {
+                        Text(book.title).font(.headline)
+                        if !book.summary.isEmpty { Text(book.summary) }
+                        Text("The book's page shows its title, its cover, these words and the chapters you have published.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 if let about {
                     if !about.care.isEmpty {
                         Section { Label(about.care, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) } header: { Text("Look at this first") }
@@ -72,7 +79,7 @@ struct PublishSheet: View {
     private func read() async {
         problem = nil
         do {
-            let reply = try await SealedAI.shared.ask(rules: PublishPrompt.rules, material: "<piece>\n\(block.title)\n\n\(block.body)\n</piece>", effort: "low")
+            let reply = try await OpenModel.ask(rules: PublishPrompt.rules, material: "<piece>\n\(block.title)\n\n\(block.body)\n</piece>", effort: "low")
             about = PublishPrompt.about(reply)
             if about == nil { problem = "The open model's answer could not be read." }
         } catch { problem = error.localizedDescription }

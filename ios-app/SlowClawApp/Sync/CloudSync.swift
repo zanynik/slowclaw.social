@@ -4,7 +4,7 @@ import Security
 
 /// Text-only sync with Supabase (journals, to-dos, ideas, reactions). Audio never
 /// leaves the phone. Last edit wins per record; the server rejects older writes.
-/// An account can also be phone-only: then nothing syncs, and it only opens the sealed AI and the commons.
+/// An account can also be phone-only: then nothing syncs, and it only opens the open model and the commons.
 @MainActor
 final class CloudSync: ObservableObject {
     static let shared = CloudSync()
@@ -161,7 +161,7 @@ final class CloudSync: ObservableObject {
         try adopt(v, fallbackEmail: "", phoneOnly: true)
     }
 
-    /// Opens the sealed AI for this account with an invite code.
+    /// Opens the open model for this account with an invite code.
     func join(code: String) async throws {
         guard try await value("sealed_ai_join", ["p_code": code]) as? Bool == true else {
             throw CloudError(message: "That code does not work. Check it with the person who invited you.")
@@ -255,7 +255,7 @@ final class CloudSync: ObservableObject {
         session = s
     }
 
-    /// For the sealed AI relay, which only checks who is asking.
+    /// For the functions that reach the open model, which check who is asking.
     func accessToken() async throws -> String { try await validSession().access }
 
     /// One refresh at a time: a refresh token works once, and using it twice would sign the phone out.
@@ -391,6 +391,7 @@ final class CloudSync: ObservableObject {
     func sync() async {
         if phoneOnly {
             await readMyPage()
+            await BookShelf.shared.push()
             return
         }
         guard syncs, !syncing else { return }

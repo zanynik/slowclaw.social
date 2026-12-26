@@ -114,7 +114,7 @@ try {
   await page.click('#b-block_3 .reactions button.primary');
   check('and the website says so', /in the iPhone app/.test(await page.locator('#status').innerText()));
   const rows = await page.locator('.feed .reactions').evaluateAll(all => all.map(r => [...r.querySelectorAll('button')].slice(0, 4).map(b => b.title || b.innerText).join()));
-  check('every card has the same buttons, whatever it is', rows.length === 5 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
+  check('every card has the same buttons, whatever it is', rows.length === 6 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
   check('a piece the agent did not mark for publishing can be published too', (await page.locator('#b-block_2 .reactions button.primary').innerText()) === 'Publish');
   check('a long piece shows three lines and more, a new version says so', (await page.locator('#b-block_1 .block-text.cut').count()) === 1
     && (await page.locator('.feed .renewed').count()) === 1);
@@ -130,25 +130,22 @@ try {
     && (await page.locator('.agent-run').count()) === 0);
 
   await nav('Projects');
-  await page.waitForSelector('.thumbs .thumb');
-  check('projects are grouped by their top idea', (await page.locator('.thumbs .thumb-title').allInnerTexts()).join('|') === 'A reading group|Other works');
-  check('a project shows when it last changed', /1 work · today/.test(await page.locator('.thumbs .thumb >> nth=0').innerText()));
-  check('a project thumbnail shows its cover', (await page.locator('.thumbs .thumb >> nth=0 >> img[src^="data:image/svg+xml"]').count()) === 1);
-  check('an unsafe cover is not shown', (await page.locator('.thumbs .thumb >> nth=1 >> img').count()) === 0);
+  await page.waitForSelector('.shelf .cover');
+  check('projects show collections as covers, the newest first, and no idea for a book', (await page.locator('.shelf .cover-title').allInnerTexts()).join('|') === 'The reading group: a short film|Loose notes');
+  check('a cover says how much it holds and when it changed', /2 scenes · today/.test(await page.locator('.shelf li >> nth=0').innerText()));
+  check('an unsafe cover is not shown', (await page.locator('.shelf li >> nth=0 >> img[src^="data:image/svg+xml"]').count()) === 1 && (await page.locator('.shelf li >> nth=1 >> img').count()) === 0);
+  check('single pieces are listed by kind', (await page.locator('.singles li').allInnerTexts()).join('|') === 'Quote cards · 1 piece');
   await page.click('.filters button:has-text("Drafts")');
-  check('drafts: projects with something unpublished', (await page.locator('.thumbs .thumb').count()) === 2);
+  check('drafts: what has something unpublished', (await page.locator('.shelf li').count()) === 2 && (await page.locator('.singles li').count()) === 0);
   await page.click('.filters button:has-text("Published")');
-  await page.click('.thumbs .thumb >> nth=1');
-  await page.waitForSelector('.thumbs .thumb-title:has-text("Quote cards")');
-  check('published: a project shows only its published works, and how many', (await page.locator('.thumbs .thumb').count()) === 1
-    && /1 published/.test(await page.locator('.thumbs .thumb').innerText()));
+  await page.click('.singles button:has-text("Quote cards")');
+  await page.waitForSelector('#b-block_4');
+  check('published: a kind opens with its pieces', (await page.locator('.feed .block').count()) === 1);
   await page.click('button:has-text("← Projects")');
-  await page.click('.thumbs .thumb >> nth=0');
-  await page.waitForSelector('.thumbs .thumb-title:has-text("short film")');
-  await page.click('.thumbs .thumb >> nth=0');
+  await page.click('.shelf li >> nth=0 >> button');
   await page.waitForSelector('.feed.work');
-  check('a work opens from its project', /short film/.test(await page.locator('.feed.work h1').innerText()));
-  check('a work opened under Published shows only those parts', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening');
+  check('a collection opens from its cover', /short film/.test(await page.locator('.feed.work h1').innerText()));
+  check('one opened under Published shows only those parts', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening');
   await page.click('.filters button:has-text("All")');
   check('and all of them again', (await page.locator('.feed.work .block').count()) === 2);
   await nav('Projects');
@@ -180,12 +177,18 @@ try {
   const cloud = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   cloud.on('pageerror', e => errors.push(e.message));
   await cloud.route('**/mode.js', r => r.fulfill({ contentType: 'text/javascript', body: '' }));
-  let signs = 0;
+  let signs = 0, saved = null;
   await cloud.route('https://*.supabase.co/**', r => {
     const { pathname } = new URL(r.request().url());
     const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
     if (pathname === '/rest/v1/rpc/commons_my_page') return r.fulfill({ json: 'user-a', headers });
+    if (pathname === '/rest/v1/rpc/book_save') {
+      saved = r.request().postDataJSON();
+      saved.p_blocks.forEach((id, k) => Object.assign(sample.blocks.find(b => b.id === id), { book_id: saved.p_work, book_position: (k + 1) * 10 }));
+      sample.blocks = sample.blocks.filter(b => !b.gathers);
+      return r.fulfill({ json: saved.p_work, headers });
+    }
     if (pathname === '/rest/v1/rpc/commons_withdraw') return r.fulfill({ json: true, headers });
     if (pathname.startsWith('/rest/v1/') && r.request().method() === 'POST') return r.fulfill({ json: r.request().postDataJSON(), headers });
     if (pathname.startsWith('/rest/v1/')) return r.fulfill({ json: sample[pathname.slice(9)] || [], headers });
@@ -220,7 +223,7 @@ try {
   check('website: a clip idea is put away with a thumbs-down, and comes back with Undo', true);
 
   check('website: a card says what it is and where it comes from', /^Quote card · from your journal on /.test(await cloud.locator('#b-block_4 .top-line button').innerText())
-    && /^Scene · The reading group: a short film/.test(await cloud.locator('#b-block_2 .top-line button').innerText()));
+    && /^The reading group: a short film · Scene 2/.test(await cloud.locator('#b-block_2 .top-line button').innerText()));
   await cloud.dblclick('#b-block_2 h2');
   await cloud.waitForSelector('#b-block_2 button.on[title=Like]');
   await cloud.click('#b-block_2 button[title=Dislike]');
@@ -241,6 +244,20 @@ try {
 
   await cloud.goto(`http://localhost:${port}/#/projects`);
   check('website: Projects links to the public page', (await cloud.locator('a:has-text("My public page")').getAttribute('href')) === '/commons/by/user-a/');
+
+  await cloud.goto(`http://localhost:${port}/#/feed`);
+  await cloud.waitForSelector('#b-block_6');
+  check('website: a book idea shows its pieces in order and what is missing', (await cloud.locator('#b-block_6 li').allInnerTexts()).join('|') === 'One page each|Scene 2: the page'
+    && /What happens when nobody reads/.test(await cloud.locator('#b-block_6').innerText()) && (await cloud.locator('#b-block_6 button.primary').innerText()) === 'Make book');
+  // A piece of it is public, so it asks first.
+  cloud.once('dialog', d => d.accept());
+  await cloud.click('#b-block_6 button.primary');
+  await cloud.waitForSelector('.feed.work h1:has-text("Four Chairs")');
+  check('website: the book opens with its pieces', saved?.p_blocks.join() === 'block_4,block_2' && saved.p_work === 'book-idea' && (await cloud.locator('.feed.work .block').count()) === 2);
+  await cloud.goto(`http://localhost:${port}/#/feed`);
+  await cloud.waitForSelector('#b-block_2');
+  check('website: a piece in a book says which chapter it is', /^Four Chairs · Scene 2/.test(await cloud.locator('#b-block_2 .top-line button').innerText())
+    && /^Four Chairs · Chapter 1/.test(await cloud.locator('#b-block_4 .top-line button').innerText()) && (await cloud.locator('#b-block_6').count()) === 0);
 
   await cloud.goto(`http://localhost:${port}/#/discover`);
   await cloud.waitForSelector('.find');

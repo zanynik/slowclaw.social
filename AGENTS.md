@@ -10,9 +10,9 @@ Read `README.md` first.
    AI, network or sign-in; save first, process after.
 2. **Keep it small.** Prefer removing features to adding settings. A new screen needs a clear
    daily use.
-3. **On-device AI, or sealed AI the user switched on.** Reading an entry (transcript, title, to-dos, ideas) uses
+3. **On-device AI, or the open model the user switched on.** Reading an entry (transcript, title, to-dos, ideas) uses
    Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based fallback. Making pieces may also use an open
-   model in a sealed machine, only through `OpenModels/SealedAI.swift`, off until the user turns it on. No other
+   model, only through `OpenModels/OpenModel.swift`, off until the user turns it on. No other
    model calls from the app, and no API keys in it. On a phone-only account the open model also links entries to ideas.
 4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too. Voice clips are cut and
    rendered on the phone, and one leaves it only when the owner shares it or taps Publish on it.
@@ -20,9 +20,11 @@ Read `README.md` first.
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr. Only a piece whose owner
    tapped Publish becomes public, in the commons; the journal behind it never does.
-   The one exception is sealed AI (rule 3): the phone checks the machine and locks the text before it leaves, our
-   relay refuses unlocked requests and never logs, and Settings says what is sent. Never add a path around the check.
-   A web search inside the sealed machine reaches a search company, so that request holds only general subjects, never an
+   The one exception is the open model (rule 3), after the user switched it on and was told what is sent. The Private AI switch (`OpenModel.route`, off by default) picks how:
+   *hosted* goes through `open-model` and OpenRouter, only to hosts with zero data retention that do not train on it (`provider` in the
+   function: never loosen it), and nothing is stored or logged on the way; *sealed* locks the text to a checked machine at Tinfoil, and nobody can read it. Never
+   fall back from sealed to hosted, and never claim the second while using the first: the words in `OpenModel` follow the switch.
+   A web search reaches a search company, so that request holds only general subjects, never an
    entry or an idea, and Discover lists every query. Keep `web/privacy/index.html` true.
    **Phone-only accounts** (`CloudSync.phoneOnly`, everyone with an invite code) never sync: check `syncs`, not `signedIn`, before
    anything is uploaded.
@@ -48,21 +50,24 @@ Read `README.md` first.
     Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`. The phone's links are a first guess: the
     works agent corrects them and writes `thinking`, only through the `atlas_*` functions, and never changes links made by hand.
   - `Works/` — `Works.swift` (works, blocks, reactions; sync rows),
-    `ProjectsView.swift` (Projects tab), `WorksViews.swift` (Feed tab, work reader; `ReactionBar` is the one row of buttons under every card, so keep it the same for all kinds), `SVGRaster.swift`
+    `ProjectsView.swift` (Projects tab), `BookViews.swift` (covers, the idea for a book, the sheet that makes or changes one), `WorksViews.swift` (Feed tab, work reader; `ReactionBar` is the one row of buttons under every card, so keep it the same for all kinds), `SVGRaster.swift`
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions. A block with stage `video`, no film and no voice clip is a clip
     idea: only in the Feed, and filmed after a `film` reaction.
+    A collection (any work but `card`, `post`, `video`) holds its own blocks and those gathered into it (`blocks.book_id`): use `homeID`, not `workID`, for where
+    a piece is shown. A block with `gathers` is an idea for a book. Making one goes through `book_save`; on a phone-only account it stays on the phone.
   - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage and a mood (`blocks.clip`);
     `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
     and music, `ClipRenderer.swift` draws the video, `VoiceClipStore.swift` makes them one at a time and shows
     them. `Music/` is made by `tools/clip-music/make.py`.
   - `OpenModels/` — the open-model half of the Feed, on trial beside the works agent. `OpenWriter.swift` reads each new
     entry once (decide first, then write), rewrites after a note, and counts the comparison in Settings; `OpenPiece.swift` has the
-    rules, the answers and the card drawing; `SealedAI.swift` is the locked connection. Its blocks have ids that start with
+    rules, the answers and the card drawing; `OpenModel.swift` asks the model and says what the app promises; `SealedAI.swift` is the sealed route. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
     `OpenDraw.swift` has the picture rules and checks each drawing.
     `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) and `PublishSheet.swift` serve phone-only accounts.
+    `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).
     The prompts were tried on real entries first (rule 7); try a change there again before shipping it.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
     `DiscoverViews.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
@@ -75,12 +80,12 @@ Read `README.md` first.
   Cloud and local mode share `app.js`; keep `LocalServer.swift`'s `/api/data` rows in the same
   shape as the Supabase tables, and `tools/web-dev/server.mjs` (sample data) in the same shape as
   `LocalServer.swift`.
-- `tools/commons/` — `build.mjs` writes the public pages of the commons (pieces, authors, RSS, sitemap)
+- `tools/commons/` — `build.mjs` writes the public pages of the commons (pieces, collections, authors, RSS, sitemap)
   from the `commons_*` tables when Pages deploys, and hourly when something changed (`pages.yml`). People
   write what it prints, so pass every value through `esc`. `check.mjs` tests it on `sample.json`.
 - `tools/films/` — draws the works agent's flat clips (five styles, `docs/clip-styles.md`): `kit.js` is the stage, `render.mjs` makes
   the pictures and the mp4, `examples/` has one film per style. Voice and music come from the owner's `idea-to-video` skill.
-- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `sealed-ai`, `account-delete`). `sealed-ai` needs the secret `TINFOIL_API_KEY`, and a row in
+- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `sealed-ai`, `open-model`, `account-delete`). `open-model` needs the secret `OPENROUTER_API_KEY` and `sealed-ai` `TINFOIL_API_KEY`; both need a row in
   `sealed_ai_access` for each person who may use it, which an invite code (`sealed_ai_invites`) makes. Never write a code into the repository.
 - `supabase/migrations/` — never edit an applied migration; add a new one.
 

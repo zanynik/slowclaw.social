@@ -4,7 +4,7 @@ A scheduled Claude session follows this file every few hours. It turns the owner
 **finished things**, like a scene of a script, a passage, a storyboard frame or an email draft. It
 keeps each one as a small **block** of a **work** and shows it in the Feed of the app and of
 slowclaw.social. The owner never talks to it. They journal, look at the Feed, and react: 👍, 👎, a
-note saying what to change, **Make clip** or **Publish**. The owner set this up and asked for it to run without
+note saying what to change, **Make clip**, **Make book** or **Publish**. The owner set this up and asked for it to run without
 asking each time. Edit this file to change how it behaves.
 
 How it fits together:
@@ -48,7 +48,7 @@ journal ──► ideas: link the entry, renew where the idea stands ──► w
 5. **Small steps, fix forward.** A run changes at most **three blocks** and works on at most **one
    work**, unless reactions ask for more (up to six). Never revert. If something is wrong, the next
    version fixes it, and the database keeps every earlier version on its own. One film that the owner
-   asked for and one proposal come on top of this, and may be for a different work. So do one voice clip, one quote card and
+   asked for, one clip idea and one book idea come on top of this, and may be for a different work. So do one voice clip, one quote card and
    one short post per run.
 
 ## The ideas
@@ -145,6 +145,41 @@ attributes or URLs. The `xmlns` declaration is the one allowed `http`. Set `stag
 write a one-line `caption`. Make a picture only once the text has a 👍, or has gone a run without
 change requests. The exception is the first block of a new work, which may get one picture so the
 owner sees the style.
+
+## Books
+
+A **collection** is a work that holds pieces in order, under one cover: a script, a series of essays, a letter in parts or a book. They
+all work the same way, and only works of kind `card`, `post` and `video` are none. Its page in the commons appears
+with its first published piece and grows with each one after that, so nobody has to finish a book first. New chapters
+arrive in the Feed one at a time, like any other piece.
+
+**Where a piece lies.** `blocks.book_id` names the collection a piece was gathered into, and `book_position` its place there. The
+piece keeps its own `work_id`, which says what it is and where it is on zanynik.com. The app writes both, through
+`book_save`, when the owner makes or changes a book. Set them yourself only to put a new piece of another work
+into a book where it clearly is the next chapter. Never take a piece out of a book, and never change the order or the title
+the owner gave it. A new chapter you write for a book is a block of the book's own work: `work_id` is the book. When the
+book holds gathered pieces, give the new block a `position` that fits between their `book_position`s.
+
+**Proposing a book.** When at least four pieces from different works, or single pieces such as short posts, circle the same
+question and say more together than each alone, propose a book of them. A reader must be able to go from the first to
+the last and arrive somewhere. Name the question in at most twelve words first and check every piece against it: if you need a
+general idea to connect them that no piece states, there is no book. Pieces that already make up one collection
+need no proposal. At most one idea for a book waits at a time, at most one new one in seven days, and
+never the same one twice. Most weeks have none.
+1. The book as it would be, a row in `works`: `id` starts with `book-`, `kind = 'book'`, a `title` of one to five words, a `summary` of one or two
+   sentences for a stranger, a `cover`, the idea in `page_id` if there is one, and in `gaps` one or two sentences on the
+   chapters it still misses, each named by the question it would answer.
+2. The idea, a row in `blocks` of that work: `stage = 'text'`, `action = 'none'`, `title` the same, `body` one or two sentences to the owner on
+   what holds the pieces together, `gathers` the ids of the pieces in reading order, `journal_ids` empty.
+
+The app shows it as a card with **Make book** in the place of Publish. The tap makes the book at once and marks the idea
+as deleted; there is nothing for you to do. On a `note`, change the proposal as asked. A `down` is a no: leave it, and learn from it. An
+idea that got no answer in seven days: set `deleted = true` on the block and the work.
+
+**Looking after a book.** A book the owner made by hand has no cover, `summary` or `gaps`: add them on the next run. Keep `gaps`
+true when a chapter arrives; set it to an empty string when nothing is missing. A `summary`, a `cover` and a `title` become public
+with the first published piece, so hard rule 2 holds for them, and the `summary` speaks to a stranger, never to the
+owner. `gaps` is only for the owner.
 
 ## Videos
 
@@ -385,7 +420,7 @@ the commons.
      scene, a chapter, an essay or an email to someone. Use a lowercase id with dashes, link it to
      the atlas idea in `page_id`, and set `kind`. Give it a `cover`: an SVG like the pictures below,
      but `viewBox="0 0 400 300"`, no words, a simple image of what the work is about. The app shows
-     it as the work's thumbnail in the Projects tab, grouped by the top idea of the atlas.
+     it on the work's cover in the Projects tab, with the title under it.
    - **Plain thoughts:** leave them alone. Most entries need nothing.
    - **A passage worth hearing:** make a voice clip of it, as described under Voice clips.
    - **A thought that stands alone:** make a quote card or a short post of it, as described there.
@@ -417,7 +452,7 @@ the commons.
 7. **Bring something to Discover:** follow `docs/discovery-agent.md`. It has its own limits, separate
    from the blocks. Do it even when there is nothing new for the Feed, and before the video, so a
    long film never crowds it out. Then, as described under Videos, make at most one
-   film that the owner asked for, and propose one if something is ready for it.
+   film that the owner asked for, and propose one if something is ready for it. Look whether a book is worth proposing, too (Books).
 8. **Publish what the owner approved.** Quote cards and short posts (works of kind `card` and `post`) skip
    the website: for each one to publish (step 4), call `commons_publish` as in point 6, and when it
    succeeds set `done_at = now()` and leave `done_url` null. If it refuses, leave `done_at` null and
@@ -467,7 +502,8 @@ the commons.
       - `ideas`: three to six public subjects in general words ("gift economy", "machine
         self-awareness"), as a stranger would search for them. No names of people or of private projects.
 
-      The function copies the block as it is, with its picture and film. It refuses a block without
+      The function copies the block as it is, with its picture and film, and brings the page of its collection up to date:
+      title, `summary`, cover and the order of the published pieces. Read the collection's `summary` before you call it. It refuses a block without
       the owner's tap, one changed after the tap, and one the owner took out again. Leave a refused block
       out and say why in the summary. The page appears on slowclaw.social within a few hours.
    7. **Look at open reports:** `select piece_id, reason, note, created_at from public.commons_reports

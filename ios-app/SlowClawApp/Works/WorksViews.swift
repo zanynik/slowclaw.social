@@ -43,6 +43,13 @@ struct FeedView: View {
             .safeAreaInset(edge: .bottom) { if let b = works.justPutAway { PutAwayNote(block: b) } }
         }
         .onDisappear { works.markLooked() }
+        // The new book, right after the tap that made it.
+        .sheet(item: $works.justMade) { w in
+            NavigationStack {
+                WorkView(workID: w.id)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { works.justMade = nil } } }
+            }
+        }
     }
 }
 
@@ -82,35 +89,6 @@ struct AgentStatus: View {
 
 // MARK: - Projects (shown in the Projects tab)
 
-/// A project's or a work's thumbnail: a picture with its title under it.
-struct Thumbnail: View {
-    let image: UIImage?
-    let title: String
-    let subtitle: String
-    let symbol: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Color.clear
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .overlay {
-                    if let image {
-                        Image(uiImage: image).resizable().scaledToFill()
-                    } else {
-                        ZStack {
-                            Rectangle().fill(.quaternary)
-                            Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-            Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .foregroundStyle(.primary)
-    }
-}
-
 extension Work {
     var symbol: String {
         switch kind {
@@ -125,80 +103,82 @@ extension Work {
         default: return "doc.text"
         }
     }
+
+    /// What one piece of it is called.
+    var part: String {
+        switch kind {
+        case "script": return "scene"
+        case "book": return "chapter"
+        case "essay": return "essay"
+        default: return "part"
+        }
+    }
 }
 
-/// The grid of projects. Each opens a folder of its works.
-struct ProjectsGrid: View {
+/// The collections as covers. Each opens the whole.
+struct CollectionsGrid: View {
     @EnvironmentObject private var works: WorksStore
-    @EnvironmentObject private var atlas: AtlasStore
-    @Binding var filter: PieceFilter
-    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
+    let list: [Work]
+    let filter: PieceFilter
+    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 16)]
 
     var body: some View {
-        let groups = works.projects(atlas: atlas, filter)
-        if groups.isEmpty { NothingFiltered(filter: filter) }
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-            ForEach(groups, id: \.page?.id) { group in
-                NavigationLink {
-                    ProjectView(pageID: group.page?.id, filter: $filter)
-                } label: {
-                    let first = group.works.first
-                    Thumbnail(image: first.flatMap { works.thumbnail(for: $0) },
-                              title: group.page?.title ?? "Other works",
-                              subtitle: "\(group.works.count) \(group.works.count == 1 ? "work" : "works") · \(Self.when(first.map { works.lastActivity($0) }))",
-                              symbol: first?.symbol ?? "folder")
-                        .task(id: first?.updatedAt) { if let first { await works.drawThumbnail(first) } }
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+            ForEach(list) { w in
+                NavigationLink { WorkView(workID: w.id, filter: filter) } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        CoverView(work: w)
+                        Text("\(filter.count(works.blocks(in: w.id, filter).count, w.part)) · \(Self.when(works.lastActivity(w)))")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 .buttonStyle(.plain)
             }
         }
     }
-}
 
-extension ProjectsGrid {
     /// "today", "yesterday", or a short date.
-    static func when(_ d: Date?) -> String {
-        guard let d else { return "" }
+    static func when(_ d: Date) -> String {
         if Calendar.current.isDateInToday(d) { return "today" }
         if Calendar.current.isDateInYesterday(d) { return "yesterday" }
         return d.formatted(.dateTime.day().month(.abbreviated))
     }
 }
 
-/// One project: its works as thumbnails, like a folder.
-struct ProjectView: View {
+/// The single pieces of one kind, such as all quote cards.
+struct SinglesView: View {
     @EnvironmentObject private var works: WorksStore
-    @EnvironmentObject private var atlas: AtlasStore
-    let pageID: String?
-    @Binding var filter: PieceFilter
-    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
+    let kind: String
+    @State var filter: PieceFilter
+
+    static func name(_ kind: String) -> String {
+        switch kind {
+        case "card": return "Quote cards"
+        case "post": return "Short posts"
+        case "video": return "Clips"
+        default: return "Pieces"
+        }
+    }
+    static func symbol(_ kind: String) -> String {
+        switch kind {
+        case "card": return "quote.bubble"
+        case "post": return "text.bubble"
+        case "video": return "play.rectangle"
+        default: return "doc.text"
+        }
+    }
 
     var body: some View {
-        let list = works.projects(atlas: atlas, filter).first { $0.page?.id == pageID }?.works ?? []
+        let list = works.singles(filter).first { $0.kind == kind }?.pieces ?? []
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let page = atlas.page(pageID) {
-                    NavigationLink { IdeaDetailView(pageID: page.id) } label: {
-                        Label("Open the idea in the atlas", systemImage: "sparkles").font(.footnote)
-                    }
-                }
+            LazyVStack(spacing: 14) {
                 FilterPicker(filter: $filter)
                 if list.isEmpty { NothingFiltered(filter: filter) }
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                    ForEach(list) { w in
-                        NavigationLink { WorkView(workID: w.id, filter: filter) } label: {
-                            let n = works.blocks(in: w.id, filter).count
-                            Thumbnail(image: works.thumbnail(for: w), title: w.title,
-                                      subtitle: "\(filter.count(n)) · \(ProjectsGrid.when(works.lastActivity(w)))", symbol: w.symbol)
-                                .task(id: w.updatedAt) { await works.drawThumbnail(w) }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                ForEach(list) { BlockCard(block: $0, inFeed: true) }
             }
             .padding()
         }
-        .navigationTitle(atlas.page(pageID)?.title ?? "Other works")
+        .navigationTitle(Self.name(kind))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -215,7 +195,9 @@ struct BlockCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if inFeed, let w = works.work(block.workID) {
+            if inFeed, block.isBookIdea {
+                Text("Book idea").font(.caption).foregroundStyle(.secondary)
+            } else if inFeed, let w = works.work(block.homeID) {
                 NavigationLink { WorkView(workID: w.id, focus: block.id) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(topLine(w)).font(.caption).lineLimit(2).multilineTextAlignment(.leading)
@@ -255,17 +237,17 @@ extension BlockCard {
     private var isCut: Bool { inFeed && !showsAll && Self.isLong(block.body) }
     static func isLong(_ text: String) -> Bool { text.count > 140 || text.filter(\.isNewline).count > 2 }
 
-    /// "Chapter · Zero Profit · from your journal on 23 December"
+    /// "Zero Profit · Chapter 3 · from your journal on 23 December"
     private func topLine(_ w: Work) -> String {
-        // Cards, posts and clips lie in one big work each, whose name says nothing new.
-        let named = !block.isOpen && !["card", "post", "video"].contains(w.kind)
+        // Single pieces lie in one big work for each kind, whose name says nothing new.
+        let place = works.placement(of: block)
         let entries = block.journalIDs.compactMap { store.journal($0) }.filter { !$0.deleted }
         var from: String?
         if entries.count == 1, let at = entries.first?.createdAt {
             let thisYear = Calendar.current.isDate(at, equalTo: Date(), toGranularity: .year)
             from = "from your journal on " + at.formatted(thisYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
         } else if entries.count > 1 { from = "from \(entries.count) journal entries" }
-        return [block.label(workKind: w.kind), named ? w.title : nil, from].compactMap { $0 }.joined(separator: " · ")
+        return [place?.work.title, place?.part ?? block.label(workKind: w.kind), from].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func like() {
@@ -280,15 +262,17 @@ extension BlockCard {
     /// The picture first, then the words. A quote card says it all in its picture.
     private var piece: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if block.clip != nil {
+            if block.isBookIdea {
+                BookIdeaView(block: block)
+            } else if block.clip != nil {
                 VoiceClipView(block: block)
             } else if let video = block.video {
                 ClipView(path: video) { picture }
             } else if works.hasPicture(block) {
                 picture
             }
-            if !block.title.isEmpty, !isCard { Text(block.title).font(.headline) }
-            if !block.body.isEmpty, !isCard {
+            if !block.title.isEmpty, !isCard, !block.isBookIdea { Text(block.title).font(.headline) }
+            if !block.body.isEmpty, !isCard, !block.isBookIdea {
                 Text(block.body)
                     .font(works.work(block.workID)?.kind == "script" && !block.isProposal ? .system(.callout, design: .monospaced) : .body)
                     .lineLimit(isCut ? 3 : nil)
@@ -324,7 +308,7 @@ extension BlockCard {
 }
 
 /// The same row under every card, whatever it is: like, dislike, comment, share, and on the right the one step
-/// that is left to the owner. That is Publish, or for an idea for a clip, having it made.
+/// that is left to the owner. That is Publish, or for an idea for a clip or a book, having it made.
 struct ReactionBar: View {
     @EnvironmentObject private var works: WorksStore
     @ObservedObject private var clips = ClipStore.shared
@@ -361,7 +345,7 @@ struct ReactionBar: View {
                 share { shareIcon }.accessibilityLabel("Share")
             }
             Spacer(minLength: 0)
-            Group { if block.isProposal { film } else { publish } }
+            Group { if block.isBookIdea { MakeBookButton(block: block) } else if block.isProposal { film } else { publish } }
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
         .buttonStyle(.borderless)
@@ -378,7 +362,8 @@ struct ReactionBar: View {
                 : block.isPublished
                 ? "It was improved since you published it. On the next run of your works agent, this version takes the place of the public one."
                 : (works.work(block.workID)?.kind == "email" ? "This was written as a letter to someone. " : "")
-                    + "It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. Your journal stays private.")
+                    + "It goes to the commons on slowclaw.social, where anyone can read it, on the next run of your works agent. "
+                    + (works.placement(of: block).map { "It appears there as part of \"\($0.work.title)\", with its title, description and cover. " } ?? "") + "Your journal stays private.")
         }
         .confirmationDialog("Take this out of the commons?", isPresented: $confirmWithdraw, titleVisibility: .visible) {
             Button("Take it out", role: .destructive) {
@@ -538,6 +523,7 @@ struct WorkView: View {
     var focus: String?
     @State var filter = PieceFilter.all
     @State private var versionsOf: Block?
+    @State private var editing = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -545,6 +531,7 @@ struct WorkView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     if let w = works.work(workID) {
                         VStack(alignment: .leading, spacing: 6) {
+                            if w.isCollection { CoverView(work: w).frame(width: 150).padding(.bottom, 8) }
                             Text(w.title).font(.title2.bold())
                             if !w.summary.isEmpty { Text(w.summary).foregroundStyle(.secondary) }
                             if let idea = atlas.page(w.pageID) {
@@ -555,6 +542,7 @@ struct WorkView: View {
                             if let s = w.publishedURL, s.lowercased().hasPrefix("https://"), let url = URL(string: s) {
                                 Link(destination: url) { Label("Published version", systemImage: "globe").font(.caption) }
                             }
+                            if let gaps = w.gaps, !gaps.isEmpty { StillMissing(text: gaps).padding(.top, 4) }
                         }
                     }
                     let all = works.blocks(in: workID)
@@ -590,6 +578,12 @@ struct WorkView: View {
         }
         .navigationTitle(works.work(workID)?.title ?? "Work")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if works.work(workID)?.isCollection == true {
+                ToolbarItem(placement: .primaryAction) { Button("Edit") { editing = true } }
+            }
+        }
+        .sheet(isPresented: $editing) { BookSheet(workID: workID) }
         .sheet(item: $versionsOf) { b in VersionsView(block: b) }
     }
 }

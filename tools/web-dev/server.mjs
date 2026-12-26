@@ -46,6 +46,7 @@ const data = {
       cover: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1d2b4f"/></svg>' }, 0),
     row({ id: 'work_notes', page_id: null, title: 'Loose notes', kind: 'essay', summary: '', published_url: null,
       cover: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3" onload="alert(1)"><rect width="4" height="3"/></svg>' }, 2),
+    row({ id: 'book-idea', page_id: null, title: 'Four Chairs', kind: 'book', summary: 'How a kitchen became a reading group.', gaps: 'What happens when nobody reads?', published_url: null, cover: null }, 9),
     row({ id: 'quote-cards', page_id: null, title: 'Quote cards', kind: 'card', summary: '', published_url: null, cover: null }, 8),
   ],
   works_agent_runs: [
@@ -68,6 +69,10 @@ const data = {
       body: 'Bring the page you would save from a fire.', history: [], image: null, caption: '', action: 'publish', action_to: '',
       svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#f1dfb8"/></svg>',
       done_at: ago(8), done_url: null, commons_id: 'one-page-each-0f0e0d', journal_ids: ['journal_3'] }, 8), revised_at: ago(8) },
+    // An idea for a book of two pieces, waiting for an answer.
+    { ...row({ id: 'block_6', work_id: 'book-idea', parent_id: null, position: 0, title: 'Four Chairs', stage: 'text', gathers: ['block_4', 'block_2'],
+      body: 'Both ask what a page needs before it can be read aloud.', history: [], image: null, svg: null, caption: '', action: 'none', action_to: '',
+      done_at: null, done_url: null, journal_ids: [] }, 10), revised_at: ago(10) },
     // An idea for a short clip, waiting for an answer.
     { ...row({ id: 'block_5', work_id: 'work_script', parent_id: 'block_2', position: 3, title: 'The page nobody claims', stage: 'video',
       body: 'Four pages on the table, and one that nobody wrote.', history: [], image: null, svg: null, caption: '', action: 'none', action_to: '',

@@ -191,13 +191,27 @@ canvas.qr { width: 240px; height: 240px; image-rendering: pixelated; border-radi
 .block .version { border-left: 3px solid var(--line, rgba(127,127,127,.3)); padding-left: 10px; margin: 8px 0; white-space: pre-wrap; }
 .block .notes { padding-left: 18px; }
 
-/* Projects: works as thumbnails */
-.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 18px; margin-top: 12px; }
-.thumb { display: block; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; }
-.thumb-pic { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--line); display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
-.thumb-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.thumb:hover .thumb-pic { outline: 2px solid var(--accent); outline-offset: 2px; }
-.thumb-title { font-weight: 600; margin-top: 6px; }
+/* Collections: a shelf of covers, here in Projects and on the public pages. A cover is paper in both themes. */
+.shelf { list-style: none; margin: 0 0 48px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 28px 24px; }
+.shelf a, .shelf button { display: grid; gap: 10px; color: inherit; text-decoration: none; }
+.cover { display: flex; flex-direction: column; aspect-ratio: 3 / 4; overflow: clip; border-radius: 4px 8px 8px 4px; background: #faf5ea; color: #2b2620; box-shadow: inset 5px 0 6px -5px rgb(0 0 0 / .45), 0 1px 2px rgb(0 0 0 / .2), 0 8px 22px rgb(0 0 0 / .16); }
+.cover img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.cover .cover-title { flex: 1; margin: 0; padding: 14px 16px 6px; font: 600 19px/1.22 Georgia, "Iowan Old Style", serif; text-wrap: balance; overflow-wrap: anywhere; }
+.cover.plain .cover-title { padding-top: 38%; font-size: 23px; }
+.cover-author { padding: 0 16px 14px; font-size: 13px; color: #6d6253; }
+.shelf button { width: 100%; text-align: left; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+@media (max-width: 560px) {
+  .shelf { grid-template-columns: 1fr 1fr; gap: 24px 16px; }
+  .shelf .cover-title { padding: 12px 12px 4px 14px; font-size: 17px; }
+  .shelf .cover-author { padding: 0 14px 12px; }
+}
+.singles { list-style: none; margin: 8px 0 24px; padding: 0; }
+.singles li { padding: 10px 0; border-top: 1px solid var(--line); }
+.book-idea { display: grid; grid-template-columns: 140px 1fr; gap: 18px; align-items: start; margin-top: 8px; }
+.book-idea h2 { margin-top: 0; }
+.book-idea ol { margin: 8px 0 0; padding-left: 20px; }
+@media (max-width: 480px) { .book-idea { grid-template-columns: 104px 1fr; gap: 14px; } }
+.feed.work > .cover { width: 170px; margin-bottom: 16px; }
 .updated { margin: 0 0 12px; }
 .agent-run { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
 .agent-run p { margin: 4px 0 0; }

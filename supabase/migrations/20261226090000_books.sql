@@ -117,6 +117,7 @@ $$;
 
 -- For the owner's app. p_work null: a new book. Else a collection of theirs, or the work of an idea, which this says yes to.
 -- p_blocks is the whole book in order. Pieces that are gone are skipped; a collection's own pieces can only change places.
+-- Empty takes a gathered book apart: its pieces go back to where they were.
 create function public.book_save(p_work text, p_title text, p_blocks text[])
 returns text
 language plpgsql
@@ -132,16 +133,18 @@ declare
 begin
   if me is null then raise exception 'NOT_SIGNED_IN'; end if;
   if length(clean) not between 1 and 300 then raise exception 'TITLE_MISSING'; end if;
-  if coalesce(cardinality(p_blocks), 0) not between 1 and 200 then raise exception 'NO_PIECES'; end if;
+  if coalesce(cardinality(p_blocks), 0) > 200 then raise exception 'TOO_MANY'; end if;
+  p_blocks := coalesce(p_blocks, '{}');
   perform pg_advisory_xact_lock(hashtextextended(me::text, 3));
   if not exists (select 1 from public.blocks b where user_id = me and id = any (p_blocks) and public.block_is_piece(b))
+    and (cardinality(p_blocks) > 0 or book is null or exists (select 1 from public.blocks where user_id = me and work_id = book and not deleted))
   then raise exception 'NO_PIECES'; end if;
   if book is null then
     if (select count(*) from public.works where user_id = me and created_at > now() - interval '1 day') >= 30 then raise exception 'TOO_MANY'; end if;
     book := 'book-' || encode(extensions.gen_random_bytes(6), 'hex');
     insert into public.works (user_id, id, title, kind) values (me, book, clean, 'book');
   else
-    update public.works set title = clean, updated_at = now()
+    update public.works set title = clean, deleted = cardinality(p_blocks) = 0, updated_at = now()
     where user_id = me and id = book and not deleted and public.is_collection(kind);
     if not found then raise exception 'NO_BOOK'; end if;
   end if;
@@ -169,7 +172,7 @@ end;
 $$;
 
 -- For a phone-only account: the book is on the phone, so the phone says how it looks and which pieces are in it.
--- Null while none of them is published.
+-- Null while none of them is published. No pieces: the book was taken apart.
 create function public.commons_book_mine(p_work text, p_title text, p_summary text, p_svg text, p_blocks text[])
 returns text
 language plpgsql
@@ -182,11 +185,11 @@ declare
 begin
   if not exists (select 1 from public.sealed_ai_access where user_id = me) then raise exception 'NOT_INVITED'; end if;
   if p_work !~ '^open:book:[a-z0-9-]{1,80}$' or length(btrim(coalesce(p_title, ''))) not between 1 and 300
-    or length(coalesce(p_summary, '')) > 2000 or coalesce(cardinality(p_blocks), 0) not between 1 and 200 then raise exception 'INVALID'; end if;
+    or length(coalesce(p_summary, '')) > 2000 or coalesce(cardinality(p_blocks), 0) > 200 then raise exception 'INVALID'; end if;
   perform pg_advisory_xact_lock(hashtextextended(me::text, 1));
   update public.commons_pieces p set collection_id = null, position = 0, work_title = ''
   from public.commons_collections c
-  where p.user_id = me and c.id = p.collection_id and c.work_id = p_work and not (p.block_id = any (p_blocks));
+  where p.user_id = me and c.id = p.collection_id and c.work_id = p_work and not (p.block_id = any (coalesce(p_blocks, '{}')));
   if not exists (select 1 from public.commons_pieces where user_id = me and block_id = any (p_blocks) and block_id like 'open:%')
   then return null; end if;
   slug := public.commons_collection_put(me, p_work, 'book', btrim(p_title), btrim(coalesce(p_summary, '')), p_svg);
