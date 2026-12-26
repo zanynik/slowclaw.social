@@ -48,7 +48,7 @@ Read `README.md` first.
     Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`. The phone's links are a first guess: the
     works agent corrects them and writes `thinking`, only through the `atlas_*` functions, and never changes links made by hand.
   - `Works/` — `Works.swift` (works, blocks, reactions; sync rows),
-    `ProjectsView.swift` (Projects tab), `WorksViews.swift` (Feed tab, work reader, reactions, share/send/publish), `SVGRaster.swift`
+    `ProjectsView.swift` (Projects tab), `WorksViews.swift` (Feed tab, work reader; `ReactionBar` is the one row of buttons under every card, so keep it the same for all kinds), `SVGRaster.swift`
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions. A block with stage `video`, no film and no voice clip is a clip

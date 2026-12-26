@@ -26,6 +26,10 @@ struct PublishSheet: View {
                         if !block.title.isEmpty { Text(block.title).font(.headline) }
                         Text(block.body)
                     }
+                    if block.clip != nil {
+                        Label("The clip with these words, in your own voice. The rest of the recording stays on this iPhone.", systemImage: "waveform")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 if let about {
                     if !about.care.isEmpty {
@@ -41,7 +45,7 @@ struct PublishSheet: View {
                 Section {
                     TextField(hasPage ? "Keep my name as it is" : "Your public name", text: $name).textContentType(.nickname).autocorrectionDisabled()
                 } footer: {
-                    Text("Anyone can read it at slowclaw.social/commons, usually within an hour. Your journal stays on this iPhone. You can take the piece out again.")
+                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, usually within an hour. Your journal stays on this iPhone. You can take the piece out again.")
                 }
                 if let problem {
                     Section {
@@ -84,6 +88,10 @@ struct PublishSheet: View {
                 if !cleanName.isEmpty, !(hasPage && cleanName == UserDefaults.standard.string(forKey: PublishSheet.nameKey)) {
                     _ = try await cloud.value("commons_set_name", ["p_name": cleanName])
                     UserDefaults.standard.set(cleanName, forKey: PublishSheet.nameKey)
+                }
+                if block.clip != nil {
+                    guard let files = VoiceClipStore.shared.files(for: block) else { throw CloudSync.CloudError(message: "The clip is not ready yet. Play it once, then try again.") }
+                    _ = try await cloud.uploadClip(block: block.id, file: files.video)
                 }
                 let answer = try await cloud.value("commons_publish_mine", [
                     "p_block": block.id, "p_kind": kind.workKind, "p_title": block.title.isEmpty ? "Untitled" : block.title, "p_body": block.body,
@@ -128,6 +136,7 @@ enum PublishPrompt {
         case "NAME_INVALID": return "Use a name of 2 to 60 letters."
         case "HELD": return "This piece was reported and is being looked at, so it cannot be published now."
         case "TOO_MANY": return "That is enough for one day. Try again tomorrow."
+        case "NO_CLIP": return "The clip did not arrive. Try again."
         case "INVALID": return "This piece cannot be published as it is."
         default: return code
         }

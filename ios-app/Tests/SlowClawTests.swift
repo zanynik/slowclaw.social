@@ -771,6 +771,20 @@ final class OpenModelTests: XCTestCase {
         XCTAssertEqual(store.thumb(for: id), .down)
         XCTAssertFalse(store.dirtyReactions.contains { $0.blockID == id })
     }
+
+    /// The row under a card asks the store what is left to do, also for pieces that never had an approval.
+    @MainActor func testAnOpenPieceIsPublishedAndThenImproved() throws {
+        let store = WorksStore(), now = Date()
+        var b = Block(id: Block.openPrefix + "aa-1", workID: OpenKind.clip.workID, parentID: nil, position: 1, title: "t", stage: .video, body: "b", revisedAt: now,
+                      history: [], image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [],
+                      createdAt: now, updatedAt: now, deleted: false)
+        XCTAssertEqual(store.publishState(b), .draft)
+        b.commonsID = "t-0a1b2c"
+        b.doneAt = now.addingTimeInterval(5)
+        XCTAssertEqual(store.publishState(b), .out)
+        b.revisedAt = now.addingTimeInterval(9)
+        XCTAssertEqual(store.publishState(b), .improved)
+    }
 }
 
 /// The version for friends: nothing syncs, ideas come first, and only general subjects are searched.

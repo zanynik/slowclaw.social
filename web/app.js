@@ -685,7 +685,7 @@ function ideaView(id) {
 const LOOKED_KEY = 'slowclaw.feed.looked';
 const workByID = id => state.works.works.find(w => w.id === id && !w.deleted);
 const changedAt = b => (b.revised_at > b.updated_at ? b.revised_at : b.updated_at) || b.updated_at;
-// An idea for a short clip, which the agent makes only when asked. It is only in the Feed, and "No thanks" puts it away.
+// An idea for a short clip, which the agent makes only when asked. It is only in the Feed, and a thumbs-down puts it away.
 const isProposal = b => b.stage === 'video' && !b.video && !b.clip;
 const feedBlocks = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id) && !(isProposal(b) && thumbOf(b.id) === 'down')).sort((a, b) => changedAt(b).localeCompare(changedAt(a)));
 const workBlocks = id => state.works.blocks.filter(b => b.work_id === id && !b.deleted && !isProposal(b))
@@ -826,41 +826,48 @@ function publishState(b) {
   if (!current) return 'improved';
   return b.done_at && tap > Date.parse(b.done_at) ? 'updating' : 'out';
 }
-function proposalBar(b) {
+// The same row under every card, as ReactionBar in WorksViews.swift: like, dislike, comment, share, and on the right
+// the one step that is left to the owner.
+function reactionBar(b) {
+  const t = thumbOf(b.id), idea = isProposal(b);
+  const mail = b.action === 'send' ? 'mailto:' + encodeURIComponent((b.action_to || '').trim()) + '?subject=' + encodeURIComponent(b.title || '') + '&body=' + encodeURIComponent(b.body || '') : null;
+  return h('div', { class: 'reactions' },
+    h('button', { class: 'icon' + (t === 'up' ? ' on' : ''), title: 'Like', 'aria-label': 'Like', onclick: () => react(b, 'up') }, '👍'),
+    h('button', { class: 'icon' + (t === 'down' ? ' on' : ''), title: 'Dislike', 'aria-label': 'Dislike', onclick: async () => {
+      await react(b, 'down');
+      if (idea && thumbOf(b.id) === 'down') flash('Put away.', { undo: () => react(b, 'down') });
+    } }, '👎'),
+    h('button', { class: 'icon', title: 'Comment', 'aria-label': 'Comment', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, '💬'),
+    h('button', { class: 'link small', onclick: () => shareBlock(b) }, 'Share'),
+    mail ? h('a', { class: 'small', href: mail }, 'Send as email') : null,
+    h('span', { class: 'grow' }),
+    idea ? filmStep(b) : publishStep(b));
+}
+// Nothing is made of a clip idea until the owner asks for it.
+function filmStep(b) {
   const asked = reactionsFor(b.id).filter(r => r.kind === 'film');
-  if (asked.length) return h('div', { class: 'reactions' },
-    h('span', { class: 'muted small grow' }, 'Your clip is made on the next run'),
+  if (!asked.length) return h('button', { class: 'primary', onclick: () => react(b, 'film') }, 'Make clip');
+  return [h('span', { class: 'muted small' }, 'Making it soon'),
     h('button', { class: 'link small', onclick: async () => {
       if (MODE === 'local') { react(b, 'film'); return; }
       for (const r of asked) await saveReaction({ ...r, deleted: true, updated_at: new Date().toISOString() });
       render();
-    } }, 'Undo'));
-  return h('div', { class: 'reactions' },
-    h('button', { class: 'link small muted', onclick: async () => { await react(b, 'down'); if (thumbOf(b.id) === 'down') flash('Put away.', { undo: () => react(b, 'down') }); } }, 'No thanks'),
-    h('button', { class: 'link small', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, 'Say what to change'),
-    h('span', { class: 'grow' }),
-    h('button', { class: 'primary', onclick: () => react(b, 'film') }, 'Make a short clip'));
+    } }, 'Undo')];
 }
-function reactionBar(b) {
-  const t = thumbOf(b.id), state = publishState(b);
-  const done = safeHttps(b.done_url);
-  const mail = b.action === 'send' ? 'mailto:' + encodeURIComponent((b.action_to || '').trim()) + '?subject=' + encodeURIComponent(b.title || '') + '&body=' + encodeURIComponent(b.body || '') : null;
-  return h('div', { class: 'reactions' },
-    h('button', { class: 'icon' + (t === 'up' ? ' on' : ''), title: 'Good', 'aria-label': 'Good', onclick: () => react(b, 'up') }, '👍'),
-    h('button', { class: 'icon' + (t === 'down' ? ' on' : ''), title: 'Not right', 'aria-label': 'Not right', onclick: () => react(b, 'down') }, '👎'),
-    h('button', { class: 'link small', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, 'Say what to change'),
-    h('span', { class: 'grow' }),
-    b.action !== 'none' ? h('button', { class: 'link small', onclick: () => shareBlock(b) }, 'Share') : null,
-    commonsURL(b.commons_id) ? h('a', { class: 'small', href: commonsURL(b.commons_id), target: '_blank', rel: 'noopener' }, 'In the commons') : null,
-    commonsURL(b.commons_id) && MODE === 'cloud' ? h('button', { class: 'link small muted', onclick: () => withdraw(b) }, 'Take out') : null,
-    mail ? h('a', { class: 'button', href: mail }, 'Send') : null,
-    b.action === 'publish' && state === 'improved' && !b.clip ? h('button', { onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '” again, as it is now? It was improved since you published it. On the agent’s next run, this version takes the place of the public one.')) react(b, 'approve'); } }, 'Publish update') : null,
-    b.action === 'publish' && state === 'updating' ? h('span', { class: 'muted small' }, 'Update goes out soon') : null,
-    b.action === 'publish' ? (done ? h('a', { href: done, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓')
-      : b.done_at ? h('span', { class: 'muted small' }, 'Published ✓')
-      : b.clip && !safeClip(b.video) ? null
-      : state === 'queued' ? h('span', { class: 'muted small' }, 'Publishing soon')
-      : h('button', { class: 'primary', onclick: () => { if (confirm('Publish “' + (b.title || 'this') + '”? It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish')) : null);
+// Always asks before anything goes out.
+function publishStep(b) {
+  const state = publishState(b), commons = commonsURL(b.commons_id), own = safeHttps(b.done_url);
+  const name = '“' + (b.title || 'this') + '”';
+  if (isPublished(b)) return [
+    state === 'improved' && !b.clip ? h('button', { onclick: () => { if (confirm('Publish ' + name + ' again, as it is now? It was improved since you published it. On the agent’s next run, this version takes the place of the public one.')) react(b, 'approve'); } }, 'Publish update') : null,
+    state === 'updating' ? h('span', { class: 'muted small' }, 'Update goes out soon') : null,
+    commons && MODE === 'cloud' ? h('button', { class: 'link small muted', onclick: () => withdraw(b) }, 'Take out') : null,
+    commons || own ? h('a', { class: 'small', href: commons || own, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓') : h('span', { class: 'muted small' }, 'Published ✓')];
+  // The recording is only on the phone, so a voice clip goes out from there.
+  if (b.clip && !safeClip(b.video)) return h('button', { class: 'primary', onclick: () => flash('Publish this one in the iPhone app: the recording is only there.') }, 'Publish');
+  if (state === 'queued') return h('span', { class: 'muted small' }, 'Publishing soon');
+  const letter = workByID(b.work_id)?.kind === 'email' ? 'This was written as a letter to someone. ' : '';
+  return h('button', { class: 'primary', onclick: () => { if (confirm('Publish ' + name + '? ' + letter + 'It goes to the commons, where anyone can read it, on the agent’s next run.')) react(b, 'approve'); } }, 'Publish');
 }
 // A quote card says it all in its picture, so its words are not repeated under it.
 const isCard = b => workByID(b.work_id)?.kind === 'card' && !!pictureOf(b);
@@ -879,7 +886,7 @@ function blockCard(b, inFeed) {
     !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
     !inFeed && (b.history || []).length ? h('details', { class: 'small' }, h('summary', { class: 'muted' }, `${b.history.length + 1} versions`),
       versionsOf(b).reverse().map(v => h('div', { class: 'version' }, h('div', { class: 'muted' }, dayLabel(v.at)), h('p', {}, v.body)))) : null,
-    isProposal(b) ? proposalBar(b) : reactionBar(b));
+    reactionBar(b));
 }
 function feedView() {
   localStorage.setItem(LOOKED_KEY, new Date().toISOString());

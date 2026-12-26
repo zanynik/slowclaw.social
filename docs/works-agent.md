@@ -4,7 +4,7 @@ A scheduled Claude session follows this file every few hours. It turns the owner
 **finished things**, like a scene of a script, a passage, a storyboard frame or an email draft. It
 keeps each one as a small **block** of a **work** and shows it in the Feed of the app and of
 slowclaw.social. The owner never talks to it. They journal, look at the Feed, and react: 👍, 👎, a
-note saying what to change, **Make a short clip** or **Publish**. The owner set this up and asked for it to run without
+note saying what to change, **Make clip** or **Publish**. The owner set this up and asked for it to run without
 asking each time. Edit this file to change how it behaves.
 
 How it fits together:
@@ -121,7 +121,7 @@ Fields (see `supabase/migrations/20261220120000_works.sql`):
 - **Film:** `video` is the path of the clip. Never write it yourself: the upload sets it, and sets
   `stage = 'video'`. Keep the block's `svg`: it is the picture the owner taps to play.
 - **Voice clip:** `clip`, only as described under Voice clips.
-- **What the owner can do with it:** `action` is `share`, `send` (an email: set `action_to` to the
+- **What it is for:** `action`, see step 6. Older blocks may say `share`; they can be published all the same. The values are `share`, `send` (an email: set `action_to` to the
   address) or `publish`.
 - **Where it came from:** `journal_ids`, the entries it was made from.
 
@@ -150,7 +150,7 @@ and how to make them. Follow it, with the owner's `idea-to-video` skill for voic
 skill is not available, skip the clip, say so in the run summary, and do everything else as usual.
 
 **Only when asked.** Never make a film on your own idea. Propose it, and make it when the owner taps
-**Make a short clip** (a `film` reaction). The one exception: an entry or a note that asks for a film of something
+**Make clip** (a `film` reaction). The one exception: an entry or a note that asks for a film of something
 counts as the tap. Make the proposal block and the film in the same run.
 
 **Proposing.** Look for what others would gain from: something in the entries, ideas, pieces or their `thinking` that
@@ -165,7 +165,7 @@ could be shared as a short clip. It need not be a scene, nor be a block yet. Put
 - A proposal that got no answer in seven days: set `deleted = true` on it, so a better one can take its place.
 
 A proposal is a block of its own in the work it comes from, just after its source: `stage = 'video'`, no `video`,
-no `clip`, `action = 'none'`. The apps know it by exactly that and show Make a short clip and No thanks.
+no `clip`, `action = 'none'`. The apps know it by exactly that and show Make clip in the place of Publish. A 👎 puts it away.
 - If it comes from no work, put it in the work `short-clips` (create it once: kind `video`, title "Short clips", a cover, no
   `page_id`).
 - `parent_id`: the block it comes from, if there is one. `journal_ids`: the entries.
@@ -177,6 +177,7 @@ no `clip`, `action = 'none'`. The apps know it by exactly that and show Make a s
 **Answers.** Look at all proposals in every run, not only at reactions after the mark:
 - `film`, and no `video` yet: make the film. The oldest tap first, at most one film per run. The others wait.
 - `note`: change the proposal as asked. With a `film` as well, make the film as the note says.
+- `up`: the owner likes the idea but has not asked for the film. Wait for the tap.
 - `down`: the owner said no. Leave it, and learn from it what not to propose.
 - The film did not work out: say why in one plain line in the block's `caption`, and try again in the next run.
   Put the kind back when the film is there.
@@ -403,10 +404,10 @@ the commons.
      nothing goes out before the owner taps it.
 
    In `journal_ids` of every block, name all the entries it draws on, not only the newest.
-6. **Write the blocks** as described above. Choose `action`:
-   - `publish` for pieces of a public work (script, book, essay);
-   - `send` for an email, with `action_to` set;
-   - `share` for anything else worth showing.
+6. **Write the blocks** as described above. Set `action = 'publish'`, whatever the kind of work, books and documents
+   too. Only an email to someone is `send`, with the address in `action_to`, and a clip idea is `none`. The owner sees the same
+   buttons under every piece, Publish among them, so `action` never says whether something is fit to be
+   published: the owner's tap and hard rule 2 decide that.
 7. **Bring something to Discover:** follow `docs/discovery-agent.md`. It has its own limits, separate
    from the blocks. Do it even when there is nothing new for the Feed, and before the video, so a
    long film never crowds it out. Then, as described under Videos, make at most one
@@ -449,7 +450,7 @@ the commons.
       `https://zanynik.com/works/<work id>.html`.
    6. **Put it in the commons,** where every SlowClaw user's Discover can find it. Take every block
       that is published but has no piece yet, so that one that failed earlier is caught up:
-      `select id from public.blocks b where user_id = '<owner id>' and action = 'publish' and done_at
+      `select id from public.blocks b where user_id = '<owner id>' and done_at
       is not null and not deleted and not exists (select 1 from public.commons_pieces p where
       p.user_id = b.user_id and p.block_id = b.id and (p.status <> 'live' or p.updated_at >= b.done_at -
       interval '10 minutes'));`.

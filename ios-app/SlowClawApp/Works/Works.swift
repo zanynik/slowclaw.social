@@ -24,7 +24,7 @@ enum BlockAction: String, Codable {
 
 enum ReactionKind: String, Codable {
     case up, down, note, approve
-    /// "Make a short clip" on a proposal.
+    /// "Make clip" on a proposal.
     case film
 }
 
@@ -251,7 +251,7 @@ final class WorksStore: ObservableObject {
         return works.first { $0.id == id && !$0.deleted }
     }
 
-    /// The feed: every block, most recently changed first. A proposal goes away with "No thanks".
+    /// The feed: every block, most recently changed first. A proposal goes away with a thumbs-down.
     var feed: [Block] {
         blocks.filter { b in !b.deleted && work(b.workID) != nil && !(b.isProposal && thumb(for: b.id) == .down) }.sorted { $0.changedAt > $1.changedAt }
     }
@@ -273,7 +273,9 @@ final class WorksStore: ObservableObject {
     func filmAsked(_ blockID: String) -> Bool { reactions(for: blockID).contains { $0.kind == .film } }
 
     func publishState(_ b: Block) -> PublishState {
-        b.publishState(approvedAt: reactions(for: b.id).filter { $0.kind == .approve }.map(\.updatedAt).max())
+        // The open model's pieces go out right after the tap, so there is no approval waiting.
+        if b.isOpen { return !b.isPublished ? .draft : b.doneAt.map { b.revisedAt > $0 } == true ? .improved : .out }
+        return b.publishState(approvedAt: reactions(for: b.id).filter { $0.kind == .approve }.map(\.updatedAt).max())
     }
 
     var newSinceLastLook: Int {
