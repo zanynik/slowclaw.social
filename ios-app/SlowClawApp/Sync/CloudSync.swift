@@ -74,6 +74,10 @@ final class CloudSync: ObservableObject {
         let message: String
         /// True when the auth server answered 400/401/403 (as opposed to a network failure).
         var rejected = false
+        /// The server's own word for it.
+        var code: String? = nil
+        /// The code of words that were read and may not be published.
+        static let refused = "REFUSED"
         var errorDescription: String? { message }
     }
 
@@ -91,33 +95,17 @@ final class CloudSync: ObservableObject {
         await sync()
     }
 
-    /// Returns true when a session was created immediately (no email confirmation needed).
-    func signUp(email: String, password: String) async throws -> Bool {
-        let v = try await authRequest(path: "/auth/v1/signup", body: ["email": email, "password": password])
-        if v["access_token"] != nil {
-            try adopt(v, fallbackEmail: email)
-            store.markAllDirty()
-            AtlasStore.shared.markAllDirty()
-            WorksStore.shared.markAllDirty()
-            DiscoverStore.shared.markAllDirty()
-            resetCursors()
-            await linkIdentity()
-            await sync()
-            return true
-        }
-        return false
-    }
-
     // MARK: - Nostr key sign-in
 
     private var functionsURL: String { Self.projectURL + "/functions/v1/" }
 
     /// Calls an edge function. `nostr` signs the exact body with the phone's key (NIP-98).
-    private func function(_ name: String, _ value: [String: Any], nostr: Bool = false, bearer: String? = nil) async throws -> [String: Any] {
+    private func function(_ name: String, _ value: [String: Any], nostr: Bool = false, bearer: String? = nil, timeout: TimeInterval = 30) async throws -> [String: Any] {
         let url = functionsURL + name
         let body = try JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes])
         var r = URLRequest(url: URL(string: url)!)
         r.httpMethod = "POST"
+        r.timeoutInterval = timeout
         r.setValue(Self.publishableKey, forHTTPHeaderField: "apikey")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if nostr {
@@ -135,7 +123,7 @@ final class CloudSync: ObservableObject {
                 "PHONE_PROOF_INVALID": "This iPhone's clock looks wrong. Check Date & Time in Settings.",
                 "SIGN_IN_REQUIRED": "Please sign in again.",
             ]
-            throw CloudError(message: known[error] ?? "The server said: \(error)", rejected: true)
+            throw CloudError(message: known[error] ?? "The server said: \(error)", rejected: true, code: error)
         }
         guard (200..<300).contains(code) else { throw CloudError(message: "Request failed (\(code)).") }
         return v
@@ -161,11 +149,25 @@ final class CloudSync: ObservableObject {
         try adopt(v, fallbackEmail: "", phoneOnly: true)
     }
 
-    /// Opens the open model for this account with an invite code.
+    /// Opens the open model for this account. Nobody needs a code; one can give higher limits.
     func join(code: String) async throws {
-        guard try await value("sealed_ai_join", ["p_code": code]) as? Bool == true else {
-            throw CloudError(message: "That code does not work. Check it with the person who invited you.")
+        do {
+            guard try await value("sealed_ai_join", ["p_code": code]) as? Bool == true else {
+                throw CloudError(message: code.isEmpty ? "New Feeds are closed right now. Your journal works as always." : "That code does not work. Check it, or leave it empty.")
+            }
+        } catch let error as CloudError where error.message == "TOO_MANY_TODAY" {
+            throw CloudError(message: "Too many new Feeds were started today. Try again tomorrow. Your journal works as always.")
         }
+    }
+
+    /// Has the exact words read before they become public. Each group is what belongs together: the public name alone, or
+    /// a piece's title, text, picture, description and subjects, or a book's title, description and cover. The server refuses to publish words that have not passed.
+    func check(_ groups: [[String]], book: Bool = false) async throws {
+        let s = try await validSession()
+        let v: [String: Any]
+        do { v = try await function("commons-check", ["texts": groups], bearer: s.access, timeout: 150) }
+        catch let error as CloudError { throw CloudError(message: PublishPrompt.explain(error.code ?? error.message)) }
+        if v["ok"] as? Bool != true { throw CloudError(message: PublishPrompt.refused(v["reason"] as? String ?? "", book: book), code: CloudError.refused) }
     }
 
     /// Deletes the account and everything the server holds for it. What is on this iPhone stays.

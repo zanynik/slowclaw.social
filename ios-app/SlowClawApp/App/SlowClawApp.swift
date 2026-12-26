@@ -103,6 +103,10 @@ struct RootView: View {
             if AudioImport.importFiles([url]) + AudioImport.importInbox() > 0 { tab = .journal }
         }
         .onAppear {
+            #if DEBUG
+            SampleData.loadIfAsked()
+            if let sample = SampleData.tab { tab = sample; return }
+            #endif
             if recordRequest.pending && !didAutoOpen {
                 didAutoOpen = true
                 recordRequest.pending = false

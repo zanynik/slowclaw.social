@@ -117,6 +117,7 @@ struct MakeBookButton: View {
 /// Makes a book from pieces that are there, or changes the title, the order and the pieces of one.
 struct BookSheet: View {
     @EnvironmentObject private var works: WorksStore
+    @ObservedObject private var shelf = BookShelf.shared
     @Environment(\.dismiss) private var dismiss
     /// Nil for a new book.
     var workID: String?
@@ -145,7 +146,9 @@ struct BookSheet: View {
         let canTakeApart = workID != nil && !chosen.isEmpty && !works.blocks.contains { $0.workID == workID && !$0.deleted }
         NavigationStack {
             List {
-                Section("Title") { TextField("What is the book called?", text: $title) }
+                Section { TextField("What is the book called?", text: $title) } header: { Text("Title") } footer: {
+                    if let why = workID.flatMap({ shelf.refused[$0] }) { Text(why).foregroundStyle(.orange) }
+                }
                 Section {
                     ForEach(chosen) { b in
                         line(b).deleteDisabled(b.workID == workID)

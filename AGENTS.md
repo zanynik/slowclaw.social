@@ -19,14 +19,14 @@ Read `README.md` first.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr. Only a piece whose owner
-   tapped Publish becomes public, in the commons; the journal behind it never does.
+   tapped Publish becomes public, in the commons, and only after `commons-check` passed its exact words; the journal behind it never does.
    The one exception is the open model (rule 3), after the user switched it on and was told what is sent. The Private AI switch (`OpenModel.route`, off by default) picks how:
    *hosted* goes through `open-model` and OpenRouter, only to hosts with zero data retention that do not train on it (`provider` in the
    function: never loosen it), and nothing is stored or logged on the way; *sealed* locks the text to a checked machine at Tinfoil, and nobody can read it. Never
    fall back from sealed to hosted, and never claim the second while using the first: the words in `OpenModel` follow the switch.
    A web search reaches a search company, so that request holds only general subjects, never an
    entry or an idea, and Discover lists every query. Keep `web/privacy/index.html` true.
-   **Phone-only accounts** (`CloudSync.phoneOnly`, everyone with an invite code) never sync: check `syncs`, not `signedIn`, before
+   **Phone-only accounts** (`CloudSync.phoneOnly`, everyone who only turned on the Feed) never sync: check `syncs`, not `signedIn`, before
    anything is uploaded.
 6. **Two packages.** `libsecp256k1` and `Tinfoil` (both pinned; Tinfoil brings its own) are the only dependencies; prefer Apple frameworks. The
    bundled MiniLM (`Model/`, Apache-2.0) runs on Accelerate, not a package.
@@ -85,8 +85,8 @@ Read `README.md` first.
   write what it prints, so pass every value through `esc`. `check.mjs` tests it on `sample.json`.
 - `tools/films/` — draws the works agent's flat clips (five styles, `docs/clip-styles.md`): `kit.js` is the stage, `render.mjs` makes
   the pictures and the mp4, `examples/` has one film per style. Voice and music come from the owner's `idea-to-video` skill.
-- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `sealed-ai`, `open-model`, `account-delete`). `open-model` needs the secret `OPENROUTER_API_KEY` and `sealed-ai` `TINFOIL_API_KEY`; both need a row in
-  `sealed_ai_access` for each person who may use it, which an invite code (`sealed_ai_invites`) makes. Never write a code into the repository.
+- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `commons-check`, `sealed-ai`, `open-model`, `account-delete`). `open-model` needs the secret `OPENROUTER_API_KEY` and `sealed-ai` `TINFOIL_API_KEY`; both need a row in
+  `sealed_ai_access` for each person who may use it, which `sealed_ai_join` makes for anyone within the limits in `open_ai_settings`; an invite code (`sealed_ai_invites`) gives other limits. Never write a code into the repository.
 - `supabase/migrations/` — never edit an applied migration; add a new one.
 
 ## Workflow

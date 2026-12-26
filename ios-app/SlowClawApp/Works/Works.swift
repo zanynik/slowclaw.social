@@ -622,6 +622,7 @@ final class WorksStore: ObservableObject {
             if blocks[i].doneURL == nil { blocks[i].doneAt = nil }
         }
         authorID = nil
+        BookShelf.shared.accountDeleted()
         scheduleSave()
     }
 

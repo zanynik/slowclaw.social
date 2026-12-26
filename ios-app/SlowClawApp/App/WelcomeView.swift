@@ -73,46 +73,49 @@ struct WelcomeView: View {
     }
 }
 
-/// Turns the Feed on with an invite code: says what is sent, makes the account from the phone's key, and nothing syncs.
+/// Turns the Feed on: says what is sent and to whom, makes the account from the phone's key, and nothing syncs.
 struct JoinFeed: View {
     var done: () -> Void
     @EnvironmentObject private var cloud: CloudSync
     @ObservedObject private var writer = OpenWriter.shared
     @AppStorage(OpenModel.privateKey) private var privateAI = false
     @State private var code = ""
+    @State private var hasCode = false
     @State private var busy = false
     @State private var problem: String?
-
-    /// An account that was invited before needs no code.
-    private var ready: Bool { !busy && (cloud.phoneOnly || !code.trimmingCharacters(in: .whitespaces).isEmpty) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label(OpenModel.welcome(privateAI ? .sealed : .hosted), systemImage: privateAI ? "lock" : "paperplane")
             Label("For Discover, general subjects, never your words, are looked up on the web. Every search is shown to you.", systemImage: "magnifyingglass")
-            TextField("Invite code", text: $code)
-                .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                .font(.body.monospaced()).textFieldStyle(.roundedBorder)
-                .onSubmit(join)
             Button(action: join) {
-                HStack { if busy { ProgressView() }; Text("Turn on my Feed") }.frame(maxWidth: .infinity)
+                HStack { if busy { ProgressView() }; Text("Agree and turn on my Feed") }.frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).controlSize(.large)
-            .disabled(!ready)
+            .disabled(busy)
             if let problem { Text(problem).foregroundStyle(.orange) }
-            Link("Privacy", destination: SettingsView.privacy)
+            HStack(spacing: 18) {
+                Link("Privacy", destination: SettingsView.privacy)
+                Link("Rules and terms", destination: SettingsView.terms)
+            }
+            DisclosureGroup("I have an invite code", isExpanded: $hasCode) {
+                TextField("Invite code", text: $code)
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .font(.body.monospaced()).textFieldStyle(.roundedBorder)
+                    .onSubmit(join)
+            }
         }
         .font(.footnote)
     }
 
     private func join() {
-        guard ready else { return }
+        guard !busy else { return }
         busy = true
         problem = nil
         Task {
             do {
                 if !cloud.signedIn { try await cloud.signInPrivately() }
-                try await cloud.join(code: code)
+                try await cloud.join(code: hasCode ? code.trimmingCharacters(in: .whitespaces) : "")
                 writer.enabled = true
                 done()
             } catch { problem = error.localizedDescription }

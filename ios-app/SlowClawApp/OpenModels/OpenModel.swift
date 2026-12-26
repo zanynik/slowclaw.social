@@ -17,7 +17,7 @@ enum OpenModel {
     /// Before someone turns the Feed on.
     nonisolated static func welcome(_ route: Route) -> String {
         switch route {
-        case .hosted: return "To make these, your iPhone sends an entry, with the ideas and earlier entries that belong to it, over our server to an open AI model at an outside company. Text can be read there while the model works on it. We keep none of it, and we only use companies that promise to keep nothing and not to train on it. If you want nobody to be able to read it, turn on Private AI in Settings first."
+        case .hosted: return "To make these, your iPhone sends an entry, with the ideas and earlier entries that belong to it, over our server and a service called OpenRouter to an open AI model at an outside company, such as DeepInfra. Text can be read there while the model works on it. We keep none of it, and we only use companies that promise to keep nothing and not to train on it. If you want nobody to be able to read it, turn on Private AI in Settings first."
         case .sealed: return "To make these, your iPhone locks an entry with the ideas and earlier entries that belong to it, and sends them to an open AI model in a sealed machine. The iPhone checks that machine first. Neither SlowClaw nor the company that runs the machine can read them, and they are not kept."
         }
     }
@@ -86,7 +86,8 @@ enum OpenModel {
             case "KEY_REFUSED": throw Problem(message: "OpenRouter does not accept the key in Supabase.", waits: true)
             case "OUT_OF_CREDIT": throw Problem(message: "The OpenRouter account has no credit left.", waits: true)
             case "LIMIT_REACHED": throw Problem(message: "The limit is reached for now. It goes on another day.", waits: true)
-            case "SIGN_IN_REQUIRED": throw Problem(message: "Set up your Feed in Settings first.", waits: true)
+            case "TOTAL_REACHED": throw Problem(message: "The Feed is resting: SlowClaw has used up what it can spend on AI for now. It goes on by itself, at the latest next month. Your journal works as always.", waits: true)
+            case "SIGN_IN_REQUIRED", "NO_ACCESS": throw Problem(message: "Set up your Feed in Settings first.", waits: true)
             default: throw Problem(message: "The open model did not answer (\(status)). It tries again later.")
             }
         }

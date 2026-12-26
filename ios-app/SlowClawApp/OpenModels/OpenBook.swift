@@ -1,15 +1,20 @@
+import CryptoKit
 import Foundation
 
 /// Books on a phone-only account. When several pieces circle the same idea, the open model proposes a book of them; later
 /// it puts new pieces that belong to a book the person has into it. It also draws the covers. And it keeps the public side of
 /// a book in step, once a chapter of it is published. For everyone else the works agent and the database do all this.
 @MainActor
-final class BookShelf {
+final class BookShelf: ObservableObject {
     static let shared = BookShelf()
 
     private let defaults = UserDefaults.standard
     private var pushing = false
     private var looking = false
+    /// Books whose title, words or cover the check before publishing did not let through, and why.
+    @Published private(set) var refused = UserDefaults.standard.dictionary(forKey: "slowclaw.open.books.refused") as? [String: String] ?? [:] {
+        didSet { defaults.set(refused, forKey: "slowclaw.open.books.refused") }
+    }
 
     // MARK: - Proposing
 
@@ -143,6 +148,24 @@ final class BookShelf {
         set { defaults.set(Array(newValue), forKey: "slowclaw.open.books.public") }
     }
 
+    /// What last went out for each book, as a fingerprint. Only new words are checked again: the checks of a day are limited.
+    private var passed: [String: String] {
+        get { defaults.dictionary(forKey: "slowclaw.open.books.passed") as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: "slowclaw.open.books.passed") }
+    }
+
+    nonisolated static func fingerprint(_ texts: [String]) -> String {
+        SHA256.hash(data: (try? JSONEncoder().encode(texts)) ?? Data()).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The account is gone, and with it every public page.
+    func accountDeleted() {
+        waiting = []
+        shown = []
+        passed = [:]
+        refused = [:]
+    }
+
     static func changed(_ book: String) {
         guard book.hasPrefix(Work.openBook) else { return }
         shared.waiting.insert(book)
@@ -159,12 +182,22 @@ final class BookShelf {
             let works = WorksStore.shared
             let out = works.blocks(in: id).filter { $0.commonsID != nil }.map(\.id)
             guard let w = works.works.first(where: { $0.id == id }), !out.isEmpty || shown.contains(id) else { continue }
+            // Exactly the words that are sent below: the server compares them.
+            let words = [w.title, w.summary, w.cover ?? ""], print = Self.fingerprint(words)
             do {
+                if !out.isEmpty, passed[id] != print { try await CloudSync.shared.check([words], book: true) }
                 _ = try await CloudSync.shared.value("commons_book_mine", [
                     "p_work": id, "p_title": w.title, "p_summary": w.summary, "p_svg": w.cover.map { $0 as Any } ?? NSNull(), "p_blocks": out,
                 ])
+                passed[id] = out.isEmpty ? nil : print
+                refused[id] = nil
                 if out.isEmpty { shown.remove(id) } else { shown.insert(id) }
+            } catch let error as CloudSync.CloudError where error.code == CloudSync.CloudError.refused {
+                // The same words would be refused again, so it waits for a change to the book.
+                passed[id] = nil
+                refused[id] = error.message
             } catch {
+                passed[id] = nil
                 // Tried again when the app next looks at the commons.
                 waiting.insert(id)
                 return
