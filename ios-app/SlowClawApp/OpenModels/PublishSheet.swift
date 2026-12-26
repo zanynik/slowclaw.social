@@ -72,7 +72,7 @@ struct PublishSheet: View {
     private func read() async {
         problem = nil
         do {
-            let reply = try await SealedAI.shared.ask(rules: PublishPrompt.rules, material: "<piece>\n\(block.title)\n\n\(block.body)\n</piece>", effort: "low")
+            let reply = try await OpenModel.ask(rules: PublishPrompt.rules, material: "<piece>\n\(block.title)\n\n\(block.body)\n</piece>", effort: "low")
             about = PublishPrompt.about(reply)
             if about == nil { problem = "The open model's answer could not be read." }
         } catch { problem = error.localizedDescription }

@@ -77,10 +77,13 @@ Turn on **Settings → Make pieces with an open model, too** and the Feed shows 
 backgrounds: orange for Claude (the works agent, every hour) and teal for an open model, DeepSeek V4.1 Flash. The open one starts from
 your iPhone after you journal or open the app, reads the same entries, and makes passages, posts, quote cards and voice clips. It then draws a picture for each.
 
-- The iPhone checks the proof of the sealed machine the model runs in (at [Tinfoil](https://tinfoil.sh)), then locks the
-  entry, its ideas and a few earlier entries to that machine's key. If the check fails, nothing is sent.
-- The relay (`supabase/functions/sealed-ai`) adds the API key and a daily limit. It cannot read the text. It keeps the
-  account, the day, and the number, size and cost of requests.
+- The iPhone sends the entry, its ideas and a few earlier entries to `supabase/functions/open-model`, which adds the API key and
+  the limits and asks the model through [OpenRouter](https://openrouter.ai). Our server, OpenRouter and the host can read the text
+  while they work on it. The function stores and logs none of it, and every request asks for hosts with zero data retention that do not train on it.
+  What is kept: the account, the day, and the number, size and cost of requests.
+- There is a second route that nobody can read along: a sealed machine at [Tinfoil](https://tinfoil.sh), which the iPhone checks
+  before it locks the text to its key (`SealedAI`, `supabase/functions/sealed-ai`). It costs several times more. The **Private AI** switch in
+  Settings, off by default, picks it, and what the app says follows the switch. The limits per person count both routes.
 - What it makes, and your thumbs and notes on it, stay on the iPhone. Publish sends out that one piece, from the phone.
 - Settings counts pieces and thumbs for both.
 
@@ -150,7 +153,7 @@ the old database and recordings are left in place).
 
 | Path | Contents |
 | --- | --- |
-| `ios-app/` | SwiftUI app. `project.yml` is the XcodeGen spec. Sources are grouped by area under `SlowClawApp/` (`App`, `Capture`, `Journal`, `Atlas`, `Works`, `Discover`, `Sync`; see `AGENTS.md`). Two packages: `libsecp256k1` for Nostr signatures and `Tinfoil` for the open model. `Tests/` runs on the simulator in the PR check. |
+| `ios-app/` | SwiftUI app. `project.yml` is the XcodeGen spec. Sources are grouped by area under `SlowClawApp/` (`App`, `Capture`, `Journal`, `Atlas`, `Works`, `Discover`, `Sync`; see `AGENTS.md`). Two packages: `libsecp256k1` for Nostr signatures and `Tinfoil` for the sealed route to the open model. `Tests/` runs on the simulator in the PR check. |
 | `web/` | Static website (`index.html`, `app.js`, `style.css`). No build step. `mode.js` picks cloud or local; the app bundles this folder and serves it for the local view. |
 | `tools/films/` | Draws the works agent's short clips in five styles, with an example of each. See `docs/clip-styles.md`. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
@@ -158,7 +161,7 @@ the old database and recordings are left in place).
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
 | `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261225100000_sealed_ai.sql` counts the use of the open model. |
-| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films), `commons-film` (plays films of published pieces) and `sealed-ai` (passes locked requests to the open model). |
+| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films), `commons-film` (plays films of published pieces), `open-model` (asks the open model through OpenRouter), `sealed-ai` (passes locked requests to a sealed machine) and `account-delete`. |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 
 ## Building
