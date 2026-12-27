@@ -60,7 +60,7 @@ Read `README.md` first.
     a piece is shown. A block with `gathers` is an idea for a book. Making one goes through `book_save`; on a phone-only account it stays on the phone.
   - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage, a mood and the words at which its pictures change (`blocks.clip`);
     `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
-    and music, `ClipRenderer.swift` draws the video, `VoiceClipStore.swift` makes them one at a time and shows
+    and music, `ClipRenderer.swift` draws the video, `ClipStage.swift` plays a clip whose video is not made yet, `VoiceClipStore.swift` makes them one at a time and shows
     them. `Music/` is made by `tools/clip-music/make.py`.
   - `OpenModels/` — the open-model half of the Feed, on trial beside the works agent. `OpenWriter.swift` reads each new
     entry once (decide first, then write), rewrites after a note, and counts the comparison in Settings; `OpenPiece.swift` has the
