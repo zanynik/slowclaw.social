@@ -1,6 +1,6 @@
 import Foundation
 
-/// Discover on a phone-only account. The phone reads the whole public list of the commons, people's pieces and the cards that
+/// Discover by the open model: all of it on a phone-only account, a growing part of it on one that syncs (`DiscoverMix`). The phone reads the whole public list of the commons, people's pieces and the cards that
 /// the works agent made about pages on the web (only why it matters and the question are new here), and matches it with the ideas
 /// here, so nobody learns what suited whom. A few times a week the open model also looks things up on the web. That request
 /// holds only general subjects: the model that searches never sees an entry or an idea. See docs/discovery-agent.md.
@@ -32,7 +32,7 @@ final class OpenDiscover: ObservableObject {
 
     func kick() {
         let atlas = AtlasStore.shared, store = DiscoverStore.shared
-        guard work == nil, OpenWriter.shared.mapsIdeas, !atlas.visiblePages.isEmpty else { return }
+        guard work == nil, OpenWriter.shared.fillsDiscover, !atlas.visiblePages.isEmpty else { return }
         let changed = (atlas.snippets.map(\.createdAt) + store.reactions.filter { [.note, .up, .down].contains($0.kind) }.map(\.updatedAt)).max()
         let isDue = Self.isDue(now: Date(), looked: date("looked"), tried: date("tried"), changed: changed)
         guard isDue || nextPicture() != nil else { return }
@@ -80,9 +80,11 @@ final class OpenDiscover: ObservableObject {
         status = "Looking through the commons…"
         let rows = (try? await CloudSync.shared.commonsPieces()) ?? []
         let blocked = Set(rows.filter { muted.contains($0["id"] as? String ?? "") }.compactMap { $0["author"] as? String })
-        let known = Set(store.finds.compactMap(\.commonsID))
+        // What is held back was never shown, so it may be chosen like any other.
+        let held = store.heldBack, there = store.finds.filter { !held.contains($0.id) }
+        let known = Set(there.compactMap(\.commonsID))
         let pieces = rows.compactMap(Piece.init).filter { $0.authorID != WorksStore.shared.authorID && !blocked.contains($0.authorID) && !known.contains($0.id) }
-        let had = Set(store.finds.map(\.url))
+        let had = Set(there.map(\.url))
         let cards = ((try? await CloudSync.shared.commonsFinds()) ?? []).compactMap(Card.init).filter { !had.contains($0.find.url) }
         let web = Self.mayUseWeb(now: start, last: date("web"))
         let ideas = await atlas.outline(near: nil, full: 14, limit: 40)
@@ -136,7 +138,7 @@ final class OpenDiscover: ObservableObject {
                 }
             }
         }
-        guard OpenWriter.shared.mapsIdeas else { return }
+        guard OpenWriter.shared.fillsDiscover else { return }
         // The list shows the newest first, so the first pick is the newest.
         for i in found.indices { found[i].createdAt = start.addingTimeInterval(-Double(i)) }
         store.addOpen(found, run: DiscoverRun(id: Block.openPrefix + UUID().uuidString.lowercased(), startedAt: start, summary: "", searches: searches))
@@ -152,8 +154,8 @@ final class OpenDiscover: ObservableObject {
 
     /// What the person did with earlier finds: their notes first.
     private func history() -> String {
-        let store = DiscoverStore.shared
-        return store.finds.filter { !$0.deleted }.sorted { $0.createdAt > $1.createdAt }.prefix(40).map { f in
+        let store = DiscoverStore.shared, held = store.heldBack
+        return store.finds.filter { !$0.deleted && !held.contains($0.id) }.sorted { $0.createdAt > $1.createdAt }.prefix(40).map { f in
             let notes = store.reactions(for: f.id).filter { $0.kind == .note }.map { "note: " + $0.note }
             let why = store.reactions(for: f.id).last { $0.kind == .down }?.note ?? ""
             let word = store.has(.up, f.id) ? "kept" : store.has(.down, f.id) ? "turned down" + (why.isEmpty ? "" : " (\(why))") : store.has(.opened, f.id) ? "opened" : "not opened"

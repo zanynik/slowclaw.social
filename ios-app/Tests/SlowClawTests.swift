@@ -1221,6 +1221,31 @@ final class PhoneOnlyTests: XCTestCase {
         XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-3 * day)))
     }
 
+    /// The owner's Discover moves to the open model in steps.
+    @MainActor func testTwoMakersInDiscover() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        func find(_ id: String, _ at: String) throws -> Find {
+            let day = try XCTUnwrap(CloudDates.parse(at))
+            return Find(id: id, role: .gap, pageIDs: [], title: id, url: "https://example.com/" + id, source: "s", author: "", format: .article, minutes: nil,
+                        publishedOn: nil, gist: "", why: "", question: "", createdAt: day, updatedAt: day, deleted: false)
+        }
+        let before = try (0..<6).map { try find("a\($0)", "2026-12-27T0\($0):00:00Z") }
+        let first = try (0..<6).map { try find("b\($0)", "2026-12-28T0\($0):00:00Z") }
+        let second = try (0..<3).map { try find("c\($0)", "2027-01-01T0\($0):00:00Z") }
+        let last = try [find("d", "2027-01-09T01:00:00Z"), find("open:d", "2027-01-09T01:00:00Z")]
+        XCTAssertEqual(DiscoverMix.heldBack(before + first + second + last, touched: ["b5"], calendar: calendar), ["b4", "c2", "d"])
+        XCTAssertEqual(DiscoverMix.inTurn(Array(before.prefix(1)), Array(first.prefix(3))).map(\.id), ["a0", "b0", "b1", "b2"])
+
+        let store = DiscoverStore(), open = try find("open:" + UUID().uuidString, "2026-12-28T00:00:00Z")
+        let run = DiscoverRun(id: "open:r", startedAt: Date(), summary: "", searches: ["benches"])
+        store.addOpen([open], run: run)
+        store.addNote("More", open)
+        XCTAssertFalse(store.dirtyReactions.contains { $0.findID == open.id })
+        store.applyRemote(runs: [DiscoverRun(id: "drun_1", startedAt: Date(), summary: "", searches: [])])
+        XCTAssertEqual(Set(store.lastRuns.map(\.id)), ["open:r", "drun_1"])
+    }
+
     func testWorksPerIdea() {
         XCTAssertEqual(OpenKind(workID: OpenKind.card.workID(idea: "idea_1")), .card)
         XCTAssertEqual(OpenKind(workID: OpenKind.post.workID), .post)

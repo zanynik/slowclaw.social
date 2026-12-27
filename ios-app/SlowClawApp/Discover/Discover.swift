@@ -78,6 +78,8 @@ struct Find: Codable, Identifiable, Hashable {
     var surprise: Bool? = nil
 
     var isSurprise: Bool { surprise == true }
+    /// Chosen on this phone by the open model (`OpenDiscover`). It is never synced.
+    var isOpen: Bool { id.hasPrefix(Block.openPrefix) }
     var headline: String { hook.flatMap { $0.isEmpty ? nil : $0 } ?? title }
     var youTubeID: String? { YouTube.id(url) }
     /// The drawing, in the shape that the Feed's views draw, turn and share.
@@ -122,6 +124,39 @@ enum YouTube {
     }
 }
 
+/// On an account that syncs, Discover has two makers, like the Feed: the works agent (Claude) and the open model on the phone.
+/// The owner is moving to the open model in steps, to see what everybody else gets (docs/discovery-agent.md, "Two makers").
+/// The agent goes on making cards, because everybody's open model chooses from them. What is held back here can come from it, too.
+enum DiscoverMix {
+    /// From which day on, and how many of a day's finds by the agent are shown.
+    static let steps: [(day: DateComponents, shown: Int)] = [
+        (DateComponents(year: 2026, month: 12, day: 28), 4),
+        (DateComponents(year: 2027, month: 1, day: 1), 2),
+        (DateComponents(year: 2027, month: 1, day: 5), 0),
+    ]
+
+    /// Nil: all of them.
+    static func shown(on day: Date, calendar: Calendar = .current) -> Int? {
+        steps.last { calendar.date(from: $0.day).map { $0 <= day } ?? false }?.shown
+    }
+
+    /// The agent's finds that stay out of sight: all but the first few of each day. What was looked at before stays.
+    static func heldBack(_ finds: [Find], touched: Set<String>, calendar: Calendar = .current) -> Set<String> {
+        let days = Dictionary(grouping: finds.filter { !$0.isOpen }) { calendar.startOfDay(for: $0.createdAt) }
+        var out: Set<String> = []
+        for (day, list) in days {
+            guard let shown = shown(on: day, calendar: calendar) else { continue }
+            out.formUnion(list.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }.dropFirst(shown).map(\.id))
+        }
+        return out.subtracting(touched)
+    }
+
+    /// One of each in turn, so that neither maker's cards bury the other's.
+    static func inTurn(_ a: [Find], _ b: [Find]) -> [Find] {
+        (0..<max(a.count, b.count)).flatMap { i in [a, b].compactMap { i < $0.count ? $0[i] : nil } }
+    }
+}
+
 enum FindReactionKind: String, Codable {
     case up, down, note, opened
 }
@@ -144,6 +179,8 @@ struct DiscoverRun: Codable, Identifiable, Hashable {
     var startedAt: Date
     var summary: String
     var searches: [String]
+
+    var isOpen: Bool { id.hasPrefix(Block.openPrefix) }
 }
 
 /// An article read in the News tab of earlier versions; still listed under History.
@@ -232,9 +269,17 @@ final class DiscoverStore: ObservableObject {
         return x == y ? a.createdAt > b.createdAt : x < y
     }
 
+    /// Both makers fill Discover: this account syncs, and the open model is on.
+    var hasTwoMakers: Bool { CloudSync.shared.syncs && OpenWriter.shared.enabled }
+    var heldBack: Set<String> {
+        hasTwoMakers ? DiscoverMix.heldBack(finds, touched: seen.union(reactions.map(\.findID))) : []
+    }
+
     /// Everything not turned down, most important first.
     var visible: [Find] {
-        finds.filter { !$0.deleted && $0.link != nil && !has(.down, $0.id) }.sorted(by: DiscoverStore.inOrder)
+        let held = heldBack
+        let list = finds.filter { !$0.deleted && $0.link != nil && !held.contains($0.id) && !has(.down, $0.id) }.sorted(by: DiscoverStore.inOrder)
+        return hasTwoMakers ? DiscoverMix.inTurn(list.filter(\.isOpen), list.filter { !$0.isOpen }) : list
     }
 
     var kept: [Find] { visible.filter { has(.up, $0.id) } }
@@ -245,7 +290,11 @@ final class DiscoverStore: ObservableObject {
     }
     /// For the tab's badge, as on the Feed.
     var newCount: Int { let old = seenOrOpened; return visible.filter { !old.contains($0.id) }.count }
-    var lastRun: DiscoverRun? { runs.max { $0.startedAt < $1.startedAt } }
+    /// The last look of each maker, so that every search stays in sight.
+    var lastRuns: [DiscoverRun] {
+        let newest = runs.sorted { $0.startedAt > $1.startedAt }
+        return [newest.first(where: \.isOpen), newest.first { !$0.isOpen }].compactMap { $0 }.sorted { $0.startedAt > $1.startedAt }
+    }
 
     /// Finds that were opened, with when and for how long; most recent first.
     struct Opened: Identifiable {
@@ -340,8 +389,8 @@ final class DiscoverStore: ObservableObject {
         guard let piece = f.commonsID else { return }
         try await CloudSync.shared.call("commons_mute", ["p_piece": piece])
         if let i = finds.firstIndex(where: { $0.id == f.id }) { finds[i].deleted = true }
-        if CloudSync.shared.phoneOnly {
-            // These finds are only here, so their other pieces are taken out here.
+        if CloudSync.shared.phoneOnly || hasTwoMakers {
+            // The open model's finds are only here, so their other pieces are taken out here.
             OpenDiscover.shared.mute(piece: piece)
             for i in finds.indices where finds[i].commonsID != nil && finds[i].author == f.author { finds[i].deleted = true }
         }
@@ -360,7 +409,7 @@ final class DiscoverStore: ObservableObject {
         onLocalChange?()
     }
 
-    /// What this phone found by itself (`OpenDiscover`), on a phone-only account.
+    /// What this phone found by itself (`OpenDiscover`).
     func addOpen(_ found: [Find], run: DiscoverRun) {
         finds.append(contentsOf: found)
         runs = Array(([run] + runs).prefix(5))
@@ -377,7 +426,8 @@ final class DiscoverStore: ObservableObject {
 
     // MARK: - Sync
 
-    var dirtyReactions: [FindReaction] { reactions.filter(\.dirty) }
+    /// What the open model found is not on the server, so neither is what was said about it.
+    var dirtyReactions: [FindReaction] { reactions.filter { $0.dirty && !$0.findID.hasPrefix(Block.openPrefix) } }
 
     func markPushed(_ pushed: [FindReaction]) {
         for x in pushed {
@@ -409,7 +459,7 @@ final class DiscoverStore: ObservableObject {
 
     func applyRemote(runs rows: [DiscoverRun]) {
         guard !rows.isEmpty else { return }
-        runs = rows
+        runs = rows + runs.filter(\.isOpen).prefix(5)
         scheduleSave()
     }
 

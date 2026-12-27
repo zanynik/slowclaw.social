@@ -14,6 +14,16 @@ Discover exists to bring in what the owner's own thinking cannot produce:
 | `extend` | Go further | The same pattern in another field, or the work of someone who went further down this road | Who has thought about this for longer, somewhere the owner is not looking? |
 | `challenge` | Think again | The strongest fair case against something the owner keeps saying, or a different frame for it | What would a smart, kind person who disagrees hand them? |
 
+## Two makers
+
+The iPhone app has a second maker beside you: an open model on the phone, the same that fills Discover for everybody else. The owner wants
+to end with that one alone, in steps, to see what other people get. The app does this by itself (`DiscoverMix`): it shows the first four of your
+finds of a day from 28 December 2026, the first two from 1 January 2027 and none from 5 January 2027 (the website shows all of them).
+**Go on as before.** The cards you share are what everybody's open model chooses from, the owner's included. Two things follow:
+
+- A find that was never opened says nothing about the pitch: it may not have been shown.
+- What the owner does with the open model's cards stays on the phone. Only a spoken reply reaches you, as a journal entry.
+
 ## Hard rules
 
 1. **Journal text never leaves.** The only thing sent out is a search query or a page address. A query

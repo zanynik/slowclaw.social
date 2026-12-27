@@ -74,7 +74,7 @@ posts, voice clips, slideshows, clip ideas and book ideas alike.
 - With little room, choose what the entries carry best, never the first thing that comes up, and prefer what the open
   model does not make: the next scene of a script, a chapter, an improvement of an older piece. Do not make up later for what was left out.
 - Everything else goes on in every run: linking entries to ideas, answering comments, films and books the owner asked for, publishing,
-  and Discover.
+  and Discover (`docs/discovery-agent.md`, Two makers).
 
 ## The ideas
 
