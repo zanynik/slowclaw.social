@@ -16,7 +16,7 @@ A find is a card like those in the Feed: the idea it is for, a picture, a hook, 
 - **Today's surprise:** once a day, something from outside the usual subjects.
 - **The end:** first the finds that were not on the screen yet, then "You're caught up" and a button to journal. Earlier cards are
   one tap away. What was seen is remembered on each device only.
-- Accounts that stay on the phone get the same cards, without drawn pictures, slides or surprises: the open model does not make them yet.
+- Accounts that stay on the phone get the same cards. Those from `commons_finds` come with their pictures and slides. What the open model finds by itself has none, and there are no surprises yet.
 
 **Finds for everyone.** A card is made once. Its public half (what the page says, the picture, the slides, the source) goes into
 `commons_finds` and is shown on [slowclaw.social/commons/finds](https://slowclaw.social/commons/finds/), under nobody's name. Why it
