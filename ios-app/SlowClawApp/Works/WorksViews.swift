@@ -309,6 +309,15 @@ extension BlockCard {
     }
 }
 
+private struct SharedClip: Identifiable { let url: URL; var id: URL { url } }
+
+/// The system's share sheet, for a file that was not there yet when Share was tapped.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 /// The same row under every card, whatever it is: like, dislike, comment, share, and on the right the one step
 /// that is left to the owner. That is Publish, or for an idea for a clip or a book, having it made.
 struct ReactionBar: View {
@@ -322,6 +331,10 @@ struct ReactionBar: View {
     @State private var confirmWithdraw = false
     @State private var problem: String?
     @State private var publishingOpen = false
+    /// A clip that was shared before its video was made.
+    @State private var makingToShare = false
+    @State private var clipToShare: SharedClip?
+    @State private var shareProblem: String?
 
     var body: some View {
         let thumb = works.thumb(on: block)
@@ -354,6 +367,7 @@ struct ReactionBar: View {
         .font(.body)
         .sheet(isPresented: $writingNote) { NoteSheet(block: block) }
         .sheet(isPresented: $publishingOpen) { PublishSheet(block: block) }
+        .sheet(item: $clipToShare) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
         .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"\(block.isPublished ? " again, as it is now" : "")?", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button("Publish") {
                 if block.clip == nil { works.approve(block) } else { voiceClips.publish(block) }
@@ -380,6 +394,9 @@ struct ReactionBar: View {
             get: { voiceClips.publishProblem?.block == block.id }, set: { if !$0 { voiceClips.publishProblem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(voiceClips.publishProblem?.message ?? "") }
+        .alert("Could not make the video", isPresented: Binding(get: { shareProblem != nil }, set: { if !$0 { shareProblem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(shareProblem ?? "") }
         .alert("Could not take it out", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(problem ?? "") }
@@ -412,7 +429,7 @@ struct ReactionBar: View {
         } else {
             Button { askToPublish() } label: { Label("Publish", systemImage: "globe") }
                 .buttonStyle(.borderedProminent)
-                .disabled(block.clip != nil && voiceClips.files(for: block) == nil)
+                .disabled(block.clip != nil && !voiceClips.isPlayable(block))
         }
     }
 
@@ -443,6 +460,15 @@ struct ReactionBar: View {
         }
     }
 
+    /// The clip can be played before its video is made, but only the video can be shared.
+    private func shareWhenMade() {
+        makingToShare = true
+        Task {
+            do { clipToShare = SharedClip(url: try await voiceClips.finished(block).video) } catch { shareProblem = error.localizedDescription }
+            makingToShare = false
+        }
+    }
+
     private var shareIcon: some View { Image(systemName: "square.and.arrow.up") }
 
     @ViewBuilder private func share<L: View>(@ViewBuilder label: () -> L) -> some View {
@@ -451,6 +477,9 @@ struct ReactionBar: View {
         let text = isPost && !block.body.isEmpty ? block.body : [block.title, block.body].filter { !$0.isEmpty }.joined(separator: "\n\n")
         if let files = voiceClips.files(for: block) {
             ShareLink(item: files.video, subject: Text(block.title)) { label() }
+        } else if block.clip != nil {
+            Button { shareWhenMade() } label: { if makingToShare { ProgressView() } else { label() } }
+                .disabled(makingToShare || !voiceClips.isPlayable(block))
         } else if let file = block.video.flatMap({ clips.files[$0] }) {
             // Once the film has been played it is on the phone, so share the film itself.
             ShareLink(item: file, subject: Text(block.title), message: Text(block.title)) { label() }

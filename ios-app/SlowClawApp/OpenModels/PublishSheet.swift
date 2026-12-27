@@ -144,7 +144,8 @@ struct PublishSheet: View {
                     UserDefaults.standard.set(cleanName, forKey: PublishSheet.nameKey)
                 }
                 if block.clip != nil {
-                    guard let files = VoiceClipStore.shared.files(for: block) else { throw CloudSync.CloudError(message: "The clip is not ready yet. Play it once, then try again.") }
+                    // Waits for the video when it is still being made.
+                    let files = try await VoiceClipStore.shared.finished(block)
                     _ = try await cloud.uploadClip(block: block.id, file: files.video)
                 }
                 let answer = block.isOpen ? try await cloud.value("commons_publish_mine", [
