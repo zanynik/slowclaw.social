@@ -49,7 +49,7 @@ struct DiscoverView: View {
         NavigationStack {
             CardScroll(commenting: $noting) {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    if cloud.phoneOnly, let s = looker.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                    if let s = looker.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
                     if discover.visible.isEmpty {
                         empty
                     } else {
@@ -218,7 +218,10 @@ struct FindCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            topLine
+            HStack {
+                topLine
+                if let source { Text(source.label).font(.caption2.weight(.semibold)).foregroundStyle(source.colour) }
+            }
             VStack(alignment: .leading, spacing: 8) {
                 picture
                 words
@@ -245,7 +248,7 @@ struct FindCard: View {
             actions
         }
         .padding(14)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .background(source.map { AnyShapeStyle($0.colour.opacity(0.14)) } ?? AnyShapeStyle(.background.secondary), in: RoundedRectangle(cornerRadius: 14))
         .confirmationDialog("What is wrong with this piece?", isPresented: $reporting, titleVisibility: .visible) {
             ForEach(ReportReason.allCases) { reason in
                 Button(reason.label) { run { try await discover.report(find, reason) } }
@@ -258,6 +261,9 @@ struct FindCard: View {
             Button("OK", role: .cancel) {}
         } message: { Text(message ?? "") }
     }
+
+    /// Who chose it, while there are two makers, in the colours of the Feed.
+    private var source: PieceSource? { discover.hasTwoMakers ? find.isOpen ? .open : .claude : nil }
 
     private func run(_ work: @escaping () async throws -> Void) {
         Task { do { try await work() } catch { message = error.localizedDescription } }
@@ -414,9 +420,9 @@ struct DiscoverStatus: View {
     @EnvironmentObject private var discover: DiscoverStore
 
     var body: some View {
-        if let run = discover.lastRun {
+        ForEach(discover.lastRuns) { run in
             VStack(alignment: .leading, spacing: 6) {
-                Text("Last looked \(run.startedAt.formatted(.relative(presentation: .named)))").font(.footnote.weight(.semibold))
+                Text("\(discover.hasTwoMakers ? (run.isOpen ? "Open model: last" : "Claude: last") : "Last") looked \(run.startedAt.formatted(.relative(presentation: .named)))").font(.footnote.weight(.semibold))
                 if !run.summary.isEmpty { Text(run.summary).font(.footnote).foregroundStyle(.secondary) }
                 if !run.searches.isEmpty {
                     // Every query, word for word, as it left.
@@ -443,7 +449,7 @@ struct FindComments: View {
 
     var body: some View {
         CommentPanel(prompt: "More like this, less of that?",
-                     hint: CloudSync.shared.phoneOnly ? "This is read before the next look." : "Your agent reads this before it looks again.",
+                     hint: find.isOpen || CloudSync.shared.phoneOnly ? "This is read before the next look." : "Your agent reads this before it looks again.",
                      earlier: discover.reactions(for: find.id).filter { $0.kind == .note }.map(\.note)) { discover.addNote($0, find) }
     }
 }

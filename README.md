@@ -80,6 +80,7 @@ and shows the new text to check before it replaces just that recording's part of
 Turn on **Settings → Make pieces with an open model, too** and the Feed shows two makers side by side, on their own
 backgrounds: orange for Claude (the works agent, every hour) and teal for an open model, DeepSeek V4.1 Flash. The open one starts from
 your iPhone after you journal or open the app, reads the same entries, and makes passages, posts, quote cards and voice clips. It then draws a picture for each.
+Discover has the same two makers and colours: the open one also chooses finds, and the app shows fewer of Claude's in dated steps (`DiscoverMix`).
 
 - The iPhone sends the entry, its ideas and a few earlier entries to `supabase/functions/open-model`, which adds the API key and
   the limits and asks the model through [OpenRouter](https://openrouter.ai). Our server, OpenRouter and the host can read the text

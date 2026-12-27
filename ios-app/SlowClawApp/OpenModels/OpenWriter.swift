@@ -48,6 +48,8 @@ final class OpenWriter: ObservableObject {
 
     /// The open model keeps the idea map, not Apple Intelligence.
     var mapsIdeas: Bool { enabled && CloudSync.shared.phoneOnly }
+    /// It finds things for Discover, also beside the works agent.
+    var fillsDiscover: Bool { enabled && CloudSync.shared.signedIn }
 
     private init() {
         let d = UserDefaults.standard
@@ -438,7 +440,7 @@ struct OpenModelSection: View {
         } header: {
             Text("Claude or open model")
         } footer: {
-            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone sends the entry, its ideas and a few earlier entries, also to find a title when the iPhone has none, \(OpenModel.handling(privateAI ? .sealed : .hosted)) The pieces stay on this iPhone. It works while SlowClaw is open, not every hour.")
+            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone sends the entry, its ideas and a few earlier entries, also to find a title when the iPhone has none, \(OpenModel.handling(privateAI ? .sealed : .hosted)) The pieces stay on this iPhone. It works while SlowClaw is open, not every hour. For Discover it chooses with your ideas and with what you said about earlier cards; a web search holds only general subjects.")
         }
     }
 
