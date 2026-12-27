@@ -19,7 +19,7 @@ Read `README.md` first.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
    subjects, and every one is listed in Discover. Anything sent to a service other than the user's
    own Supabase rows must be shown to the user. Nothing is published to Nostr. Only a piece whose owner
-   tapped Publish becomes public, in the commons, and only after `commons-check` passed its exact words; the journal behind it never does.
+   tapped Publish becomes public, in the commons (and the works agent's cards about other people's pages, `commons_finds`, which hold nothing about a reader), and only after `commons-check` passed its exact words; the journal behind it never does.
    The one exception is the open model (rule 3), after the user switched it on and was told what is sent. The Private AI switch (`OpenModel.route`, off by default) picks how:
    *hosted* goes through `open-model` and OpenRouter, only to hosts with zero data retention that do not train on it (`provider` in the
    function: never loosen it), and nothing is stored or logged on the way; *sealed* locks the text to a checked machine at Tinfoil, and nobody can read it. Never
@@ -86,7 +86,7 @@ Read `README.md` first.
   shape as the Supabase tables, and `tools/web-dev/server.mjs` (sample data) in the same shape as
   `LocalServer.swift`.
 - `tools/commons/` — `build.mjs` writes the public pages of the commons (pieces, collections, authors, RSS, sitemap)
-  from the `commons_*` tables when Pages deploys, and hourly when something changed (`pages.yml`). People
+  and of the finds (`finds.mjs`) from the `commons_*` tables when Pages deploys, and hourly when something changed (`pages.yml`). People
   write what it prints, so pass every value through `esc`. `check.mjs` tests it on `sample.json`.
 - `tools/films/` — draws the works agent's flat clips (five styles, `docs/clip-styles.md`): `kit.js` is the stage, `render.mjs` makes
   the pictures and the mp4, `examples/` has one film per style. Voice and music come from the owner's `idea-to-video` skill.

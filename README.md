@@ -131,6 +131,10 @@ Authors can take a piece out again; one that was only in the commons is then a d
 accounts report is taken down until reviewed (`select commons_review('<piece id>', true)` puts it back,
 `false` keeps it down; `select commons_ban('<author id>')` takes everything of an author down and stops new pieces). An author needs a row in `commons_authors` (public name and address) before the first piece.
 
+**Finds** ([slowclaw.social/commons/finds](https://slowclaw.social/commons/finds/)) are something else: short cards about good things elsewhere on
+the web, each linking to its source. They are the public half of the works agent's Discover cards, without the reason, the question or anything else
+that is about a reader (table `commons_finds`, `docs/discovery-agent.md`). `select commons_review_find('<id>', false)` takes one off.
+
 ### The idea atlas
 
 Projects opens the **Idea atlas**: every idea and project, grouped by area, with the pieces of a big

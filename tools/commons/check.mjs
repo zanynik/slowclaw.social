@@ -80,15 +80,36 @@ try {
   await page.goto('https://slowclaw.social/commons/by/user-b/');
   check('unsafe links are left out', (await page.locator('a[href^="javascript"]').count()) === 0 && !/javascript:/.test(read('commons/scene-1-0d0e0f/index.html')));
 
-  for (const file of ['commons/feed.xml', 'commons/by/user-a/feed.xml', 'sitemap.xml']) {
+  await page.goto('https://slowclaw.social/commons/');
+  check('the commons shows the newest finds', (await page.locator('.small-finds li').count()) === 3);
+  await page.click('header a[href="/commons/finds/"]');
+  check('finds are cards, without unsafe ones', (await page.locator('.find h2').allInnerTexts()).slice(0, 3).join('|') === 'They whistle whole <b>sentences</b>|A rule meant for helping was used to hurt|Older card 1'
+    && (await page.locator('.find b, .find i, .find script').count()) === 0);
+  check('a find links to its source', (await page.locator('.source-line').first().getAttribute('href')) === 'https://example.com/whistles?a=1&b=2'
+    && (await page.locator('.source-line').first().innerText()).includes('Example Review · User C · Article · 9 min read · Oct 2025'));
+  const story = page.locator('.find .slides').first();
+  await story.locator('.slide-on').click();
+  await page.waitForFunction(() => document.querySelector('.slide-count').textContent === '2/3');
+  check('its slides turn and are drawn', await story.locator('img').nth(1).evaluate(async im => { await im.decode(); return im.naturalWidth > 0; }));
+  check('no player before a tap', (await page.locator('iframe').count()) === 0);
+  await page.click('.still');
+  check('a video plays in its card, from its place', /youtube-nocookie\.com\/embed\/abcdefghijk\?.*start=65$/.test(await page.locator('.find .video iframe').getAttribute('src')));
+  await page.click('.pages a[rel=next]');
+  check('earlier finds are on the next page', (await page.locator('.find h2').allInnerTexts()).join('|') === 'Older card 19|Older card 20');
+  await page.goto('https://slowclaw.social/commons/finds/whistles-0a0a0a/');
+  check('a find has a page to share, with a preview', /They whistle/.test(await page.locator('h1').innerText()) && existsSync(join(out, 'commons/finds/whistles-0a0a0a/picture.png'))
+    && (await page.locator('.small-finds li').count()) === 3);
+  check('unsafe finds have no page', !existsSync(join(out, 'commons/finds/unsafe-0c0c0c')) && !existsSync(join(out, 'commons/finds/bad-link-0d0d0d')));
+
+  for (const file of ['commons/finds/feed.xml', 'commons/feed.xml', 'commons/by/user-a/feed.xml', 'sitemap.xml']) {
     const wrong = await page.evaluate(text => new DOMParser().parseFromString(text, 'application/xml').querySelector('parsererror')?.textContent, read(file));
     check(file + ' is valid XML', !wrong);
   }
-  check('the sitemap lists every page', (read('sitemap.xml').match(/<loc>/g) || []).length === 12);
+  check('the sitemap lists every page', (read('sitemap.xml').match(/<loc>/g) || []).length === 35);
 
   await page.goto('https://slowclaw.social/');
-  await page.waitForSelector('.latest li');
-  check('the front page shows what is new', (await page.locator('.latest li').count()) === 3);
+  await page.waitForFunction(() => document.querySelectorAll('.latest li').length >= 6);
+  check('the front page shows what is new', (await page.locator('.latest li').count()) === 6);
   check('no errors on the pages', errors.length === 0);
   if (errors.length) console.log(errors.join('\n'));
 } finally {

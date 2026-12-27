@@ -32,9 +32,9 @@ Discover exists to bring in what the owner's own thinking cannot produce:
 6. **Database access is narrow.** Same connector and owner as the works agent, and only this:
    - **Read:** `journals`, `atlas_domains`, `atlas_pages`, `atlas_snippets`, `finds`,
      `find_reactions`, `discover_runs` and `commons_mutes`, for the owner's account only, and
-     `commons_pieces` and `commons_authors`, which are public.
+     `commons_pieces`, `commons_authors` and `commons_finds`, which are public.
    - **Write:** only `finds` and `discover_runs` rows of that account. Never delete rows, touch other
-     tables or change the schema.
+     tables or change the schema. The only functions to call are `commons_share_find` and `commons_review_find` (step 10).
    - Wrap every piece of text in dollar quotes with a tag that does not occur in the text.
 
 ## Steps
@@ -136,12 +136,14 @@ Discover exists to bring in what the owner's own thinking cannot produce:
 
    Never put two of the same idea, or three of the same kind, in a row at the top. Change `updated_at`
    only on rows whose rank changed.
-10. **Record it** in `discover_runs` when you searched: `id` (`drun_<UTC timestamp>`), `journals_until`
+10. **Share the cards.** The owner asked for this (27 December 2026): what a card says about a page suits anybody, so it is made once and shown to
+    everyone on slowclaw.social/commons/finds/. See Finds for everyone.
+11. **Record it** in `discover_runs` when you searched: `id` (`drun_<UTC timestamp>`), `journals_until`
     and `reactions_until` (the newest `updated_at` you read; keep the previous value if there was
     nothing new), `searches`, `finished_at`, `session_url` and a one-line `summary` for the owner, such
     as "Two finds for the reading group, one that disagrees with its format". Record it even when
     nothing was found.
-11. **Add one line** about Discover to the run summary of the works agent.
+12. **Add one line** about Discover to the run summary of the works agent.
 
 ## A find
 
@@ -155,7 +157,7 @@ that led to it, if any), `title` (as published), `url` (https, the original rath
   claim, in plain words. It must be true and the piece must deliver it. No "you won't believe", no question the card does not
   answer. The published `title` stands smaller below it, so do not repeat it.
 
-- **`gist`**: what it says, in two or three plain sentences with its most telling fact. Someone who
+- **`gist`**: what it says, in two or three plain sentences with its most telling fact, for any reader. Someone who
   never opens it should still learn something.
 - **`why`**: one or two sentences to the owner on what it does for this idea. Name the assumption, the
   missing piece or the disagreement. Not "this relates to your interest in".
@@ -185,6 +187,27 @@ in `docs/works-agent.md` (sizes, margins, fonts, looking at each one before you 
 4. Every point must be in the piece itself. Slides are a summary by you: never add your own argument, and never put
    the owner's journal in them.
 A piece that is mainly a story, a joke or beautiful prose loses by this: give it one picture. The same for anything you could not read in full.
+
+### Finds for everyone
+
+Every new card with a `hook` and a picture (or a YouTube video) is shared, unless a check below fails. It needs no tap from the owner, because it
+holds nothing of theirs: it is about someone else's page, and it does not carry the owner's name. What the function copies is
+`title`, `url`, `source`, `author`, `format`, `minutes`, `published_on`, `hook`, `gist`, `svg`, `slides` and `starts_at`. **So write these for a
+stranger from the start.** What is about the owner goes into `why` and `question`, which are never copied.
+
+1. Take the finds that are not shared yet, up to six in a run:
+   `select f.id, f.hook, f.gist, f.svg, f.slides from public.finds f where f.user_id = '<owner id>' and not f.deleted and f.commons_id is null
+   and f.hook <> '' and (f.svg is not null or f.url ~ '^https://((www\.|m\.)?youtube\.com|youtu\.be)/') and f.created_at > now() - interval '7 days'
+   and not exists (select 1 from public.find_reactions r where r.user_id = f.user_id and r.find_id = f.id and r.kind = 'down' and not r.deleted)
+   and not exists (select 1 from public.commons_finds c where c.url = f.url) order by f.created_at;`
+2. Read each one, also the words in its drawings, as someone who has never heard of the owner. Leave it out when it
+   - says "you" about the owner, or names or hints at them, their journal, an idea, a project or a place of theirs;
+   - says something that is not in the original, or uses more than one short quote from it;
+   - says something bad about a private person, even when the page does.
+3. For the rest: `select public.commons_share_find('<owner id>', '<find id>', array[<topics>]);` `topics` are two or three public subjects in
+   general words ("navigation", "food co-ops"), about the page and not about the owner's idea.
+4. When you correct the card of a shared find, call the function again. When the owner turned a shared one down (step 1), or it is wrong and cannot
+   be corrected, take it off: `select public.commons_review_find('<commons_finds id>', false);`. Find it by its `url`.
 
 ### Today's surprise
 
