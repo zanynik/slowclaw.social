@@ -294,6 +294,15 @@ final class DiscoverStore: ObservableObject {
         changed()
     }
 
+    /// Why a find was turned down, kept with the dislike.
+    func sayWhy(_ reason: String, _ f: Find) {
+        guard let i = reactions.lastIndex(where: { $0.findID == f.id && $0.kind == .down && !$0.deleted }) else { return }
+        reactions[i].note = reason
+        reactions[i].updatedAt = max(Date(), reactions[i].updatedAt.addingTimeInterval(0.001))
+        reactions[i].dirty = true
+        changed()
+    }
+
     func addNote(_ text: String, _ f: Find) {
         let clean = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         guard !clean.isEmpty else { return }

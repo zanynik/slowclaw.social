@@ -90,50 +90,114 @@ final class SpokenNote: ObservableObject {
     }
 }
 
-/// The text of a comment, typed or spoken.
-struct SpokenNoteField: View {
+/// Comments, for the Feed and Discover: a low panel over the lower part of the screen, so that the card stays in view above it.
+/// One line to type in, the mic beside it, and nothing opens the keyboard before it is asked for.
+struct CommentPanel: View {
     /// Longer comments are cut when saved (the database holds this many characters).
     static let limit = 4000
 
     let prompt: String
-    @Binding var text: String
-    @ObservedObject var spoken: SpokenNote
-    @FocusState private var focused: Bool
+    /// Who reads it, and when.
+    let hint: String
+    let earlier: [String]
+    let send: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var showsEarlier = false
+    @State private var height: CGFloat = 130
+    @StateObject private var spoken = SpokenNote()
+
+    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        TextField(prompt, text: $text, axis: .vertical)
-            .lineLimit(4...12)
-            .focused($focused)
-            .disabled(spoken.phase != .idle)
-            .onAppear { if text.isEmpty, spoken.phase == .idle { focused = true } }
-        if spoken.phase == .recording, !spoken.recorder.transcript.isEmpty {
-            Text(spoken.recorder.transcript).foregroundStyle(.secondary)
-        }
-        Button {
-            if spoken.phase == .recording { spoken.stop(into: $text) } else { focused = false; Task { await spoken.start() } }
-        } label: {
-            switch spoken.phase {
-            case .idle:
-                Label(text.isEmpty ? "Speak your comment" : "Speak more", systemImage: "mic.fill")
-            case .starting:
-                Label("Starting…", systemImage: "mic")
-            case .recording:
-                HStack {
-                    Label("Stop", systemImage: "stop.circle.fill")
-                    Spacer()
-                    Text(spoken.recorder.elapsedLabel).monospacedDigit()
+        VStack(alignment: .leading, spacing: 10) {
+            if !earlier.isEmpty {
+                Button(showsEarlier ? "Hide earlier comments" : "Earlier comments (\(earlier.count))") { showsEarlier.toggle() }
+                    .font(.footnote)
+                if showsEarlier {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) { ForEach(earlier.indices, id: \.self) { Text(earlier[$0]) } }
+                            .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(height: 140)
                 }
-                .foregroundStyle(.red)
-            case .writing:
-                HStack(spacing: 8) { ProgressView(); Text("Writing it out…") }
             }
+            if spoken.phase == .recording, !spoken.recorder.transcript.isEmpty {
+                Text(spoken.recorder.transcript).foregroundStyle(.secondary).lineLimit(4).truncationMode(.head)
+            }
+            HStack(alignment: .bottom, spacing: 12) {
+                TextField(prompt, text: $text, axis: .vertical)
+                    .lineLimit(1...5)
+                    .disabled(spoken.phase != .idle)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 20))
+                mic
+                if spoken.phase == .idle, !isEmpty {
+                    Button { send(text); dismiss() } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }
+                        .accessibilityLabel("Send the comment")
+                }
+            }
+            below.font(.footnote)
         }
-        .disabled(spoken.phase == .starting || spoken.phase == .writing)
-        if let problem = spoken.problem {
-            Text(problem).font(.footnote).foregroundStyle(.orange)
+        .padding(.horizontal).padding(.top, 24).padding(.bottom, 10)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .spokenNote(spoken, text: $text)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+    }
+
+    @ViewBuilder private var mic: some View {
+        switch spoken.phase {
+        case .idle:
+            Button { Task { await spoken.start() } } label: { Image(systemName: "mic.fill").font(.title2).padding(.vertical, 5) }
+                .accessibilityLabel(isEmpty ? "Speak your comment" : "Speak more")
+        case .recording:
+            Button { spoken.stop(into: $text) } label: { Image(systemName: "stop.circle.fill").font(.title).foregroundStyle(.red) }
+                .accessibilityLabel("Stop")
+        case .starting, .writing:
+            ProgressView().padding(.vertical, 9)
         }
-        if text.count > Self.limit {
-            Text("Only the first \(Self.limit) characters are kept.").font(.footnote).foregroundStyle(.orange)
+    }
+
+    @ViewBuilder private var below: some View {
+        if spoken.phase == .recording {
+            Text("Listening… \(spoken.recorder.elapsedLabel)").monospacedDigit().foregroundStyle(.red)
+        } else if spoken.phase == .writing {
+            Text("Writing it out…").foregroundStyle(.secondary)
+        } else if let problem = spoken.problem {
+            Text(problem).foregroundStyle(.orange)
+        } else if text.count > Self.limit {
+            Text("Only the first \(Self.limit) characters are kept.").foregroundStyle(.orange)
+        } else {
+            Text(hint).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Cards that scroll. The one that is commented on moves to the top, where the panel does not cover it.
+struct CardScroll<Item: Identifiable, Content: View, Panel: View>: View {
+    @Binding var commenting: Item?
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let panel: (Item) -> Panel
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                // The buttons behind the panel wait, because two panels cannot be open at once. Scrolling still works.
+                content().allowsHitTesting(commenting == nil)
+                // Room for the last card to move up.
+                if commenting != nil { Color.clear.frame(height: 500) }
+            }
+            .onChange(of: commenting?.id) { _, id in
+                guard let id else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    withAnimation { proxy.scrollTo(id, anchor: .top) }
+                }
+            }
+            .sheet(item: $commenting) { panel($0).presentationBackgroundInteraction(.enabled) }
         }
     }
 }

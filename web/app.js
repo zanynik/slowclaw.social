@@ -189,13 +189,15 @@ const uid = prefix => prefix + '_' + (crypto.randomUUID ? crypto.randomUUID()
 
 // One small message in the corner. `undo` adds a button and keeps the message up a little longer.
 let flashTimer;
-function flash(text, { sticky = false, undo = null } = {}) {
+// `why`: reasons to pick one of, as chips.
+function flash(text, { sticky = false, undo = null, why = null } = {}) {
   const el = document.getElementById('status');
   clearTimeout(flashTimer);
   const hide = () => { el.hidden = true; el.replaceChildren(); };
-  el.replaceChildren(text, undo ? h('button', { class: 'link', onclick: () => { hide(); undo(); } }, 'Undo') : '');
+  el.replaceChildren(text, undo ? h('button', { class: 'link', onclick: () => { hide(); undo(); } }, 'Undo') : '',
+    why ? h('span', { class: 'why' }, why.reasons.map(r => h('button', { onclick: () => { hide(); why.pick(r); } }, r))) : '');
   el.hidden = !text;
-  if (!sticky) flashTimer = setTimeout(hide, undo ? 6000 : 1500);
+  if (!sticky) flashTimer = setTimeout(hide, why ? 8000 : undo ? 6000 : 1500);
 }
 
 // ---------- routing ----------
@@ -206,6 +208,8 @@ function route() {
 const go = hash => { location.hash = hash; };
 window.addEventListener('hashchange', () => {
   document.querySelector('.side')?.classList.remove('open');
+  closeComments();
+  justPublished.clear();
   render();
 });
 
@@ -448,7 +452,7 @@ function shell() {
   side.append(
     h('div', { class: 'brand' }, 'SlowClaw', h('button', { class: 'icon', title: 'Refresh', 'aria-label': 'Refresh', onclick: loadAll }, '↻')),
     h('ul', { class: 'nav' },
-      feedBlocks().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
+      cards().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
       navItem('Journal', '#/journals', state.journals.length, r.view === 'journals'),
       navItem('To-dos', '#/todos', openTodos().length, r.view === 'todos'),
       state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', ['projects', 'singles', 'disliked'].includes(r.view)) : null,
@@ -718,7 +722,15 @@ const placeOf = b => b.book_id ? b.book_position ?? b.position : b.position;
 const isCollection = w => !['card', 'post', 'video'].includes(w.kind);
 const cards = () => state.works.blocks.filter(b => !b.deleted && workByID(b.work_id)).sort((a, b) => Date.parse(shownAt(b)) - Date.parse(shownAt(a)));
 // A thumbs-down takes a piece out of the Feed. Projects still has it, under Disliked.
-const feedBlocks = () => cards().filter(b => thumbOf(b) !== 'down');
+// Publishing it does too, once the Feed is opened again. Until then a line stands in its place.
+const feedBlocks = () => cards().filter(b => thumbOf(b) !== 'down' && (justPublished.has(b.id) || !hasLeft(b)));
+const justPublished = new Set();
+// Published, or on its way out, and not really rewritten since. As in Works.swift.
+const hasLeft = b => {
+  if (publishState(b) === 'draft') return false;
+  const times = [...reactionsFor(b.id).filter(r => r.kind === 'approve').map(r => r.updated_at), b.done_at].filter(Boolean).map(Date.parse);
+  return !times.length || Math.max(...times) >= Date.parse(shownAt(b));
+};
 const dislikedBlocks = () => cards().filter(b => thumbOf(b) === 'down');
 const workBlocks = id => state.works.blocks.filter(b => homeOf(b) === id && !b.deleted && !isProposal(b) && !isBookIdea(b))
   .sort((a, b) => (placeOf(a) - placeOf(b)) || a.created_at.localeCompare(b.created_at));
@@ -768,6 +780,7 @@ async function react(b, kind, note = '') {
     if (current === kind) { render(); return; }
   }
   await saveReaction({ id: uid('react'), block_id: b.id, work_id: b.work_id, kind, note, created_at: now, updated_at: now, deleted: false });
+  if (kind === 'approve') justPublished.add(b.id);
   flash(kind === 'approve' ? 'It goes out on the agent’s next run' : 'Saved');
   render();
 }
@@ -884,16 +897,42 @@ function publishState(b) {
 }
 // The same row under every card, as ReactionBar in WorksViews.swift: like, dislike, comment, share, and on the right
 // the one step that is left to the owner.
+// The reason stays with the dislike. The agent reads it, and it asks for no new version.
+async function sayWhy(list, save, reason) {
+  const r = list.filter(r => r.kind === 'down').pop();
+  if (!r) return;
+  await save({ ...r, note: reason, updated_at: new Date(Math.max(Date.now(), Date.parse(r.updated_at) + 1)).toISOString() });
+  flash('Noted: ' + reason.charAt(0).toLowerCase() + reason.slice(1) + '.');
+}
+// Comments open in a low panel, and the card moves up so that it stays in view above it.
+const closeComments = () => document.querySelector('.comments')?.remove();
+function openComments(card, { prompt, earlier, send }) {
+  if (MODE === 'local') { flash('React on your iPhone, or on slowclaw.social.'); return; }
+  closeComments();
+  const text = h('textarea', { rows: '2', maxlength: '4000', placeholder: prompt, 'aria-label': 'Comment' });
+  const submit = () => { const note = text.value.trim(); if (!note) return; closeComments(); send(note); };
+  document.body.append(h('div', { class: 'comments', role: 'dialog', 'aria-label': 'Comments', onkeydown: e => {
+    if (e.key === 'Escape') closeComments();
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
+  } },
+    h('div', { class: 'comments-top' }, h('strong', {}, 'Comments'), h('button', { class: 'icon', title: 'Close', 'aria-label': 'Close', onclick: closeComments }, '✕')),
+    earlier.length ? h('ul', { class: 'notes small muted' }, earlier.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
+    h('div', { class: 'comments-row' }, text, h('button', { class: 'primary', onclick: submit }, 'Send'))));
+  text.focus({ preventScroll: true });
+  document.getElementById(card)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+const heart = (on, onclick) => h('button', { class: 'icon heart' + (on ? ' on' : ''), title: 'Like', 'aria-label': 'Like: more like this', 'aria-pressed': String(on), onclick }, on ? '♥\uFE0E' : '♡');
 function reactionBar(b) {
   const t = thumbOf(b);
   const mail = b.action === 'send' ? 'mailto:' + encodeURIComponent((b.action_to || '').trim()) + '?subject=' + encodeURIComponent(b.title || '') + '&body=' + encodeURIComponent(b.body || '') : null;
   return h('div', { class: 'reactions' },
-    h('button', { class: 'icon' + (t === 'up' ? ' on' : ''), title: 'Like', 'aria-label': 'Like', onclick: () => react(b, 'up') }, '👍'),
+    heart(t === 'up', () => react(b, 'up')),
     h('button', { class: 'icon' + (t === 'down' ? ' on' : ''), title: 'Dislike', 'aria-label': 'Dislike', onclick: async () => {
       await react(b, 'down');
-      if (thumbOf(b) === 'down') flash('Out of your Feed. It is in Projects, under Disliked.', { undo: () => react(b, 'down') });
+      if (thumbOf(b) === 'down') flash('Out of your Feed. It is in Projects, under Disliked.', { undo: () => react(b, 'down'),
+        why: { reasons: ['Not my voice', 'Boring', 'Wrong idea'], pick: r => sayWhy(reactionsFor(b.id), saveReaction, r) } });
     } }, '👎'),
-    h('button', { class: 'icon', title: 'Comment', 'aria-label': 'Comment', onclick: () => { const n = prompt('What should change?'); if (n && n.trim()) react(b, 'note', n.trim().slice(0, 4000)); } }, '💬'),
+    h('button', { class: 'icon', title: 'Comment', 'aria-label': 'Comment', onclick: () => openComments('b-' + b.id, { prompt: 'What should change?', earlier: reactionsFor(b.id).filter(r => r.kind === 'note'), send: n => react(b, 'note', n) }) }, '💬'),
     h('button', { class: 'link small', onclick: () => shareBlock(b) }, 'Share'),
     mail ? h('a', { class: 'small', href: mail }, 'Send as email') : null,
     h('span', { class: 'grow' }),
@@ -1007,13 +1046,21 @@ function blockCard(b, inFeed) {
       versionsOf(b).reverse().map(v => h('div', { class: 'version' }, h('div', { class: 'muted' }, dayLabel(v.at)), h('p', {}, v.body)))) : null,
     reactionBar(b));
 }
+// What is left of a card after Publish, until the Feed is opened again.
+function publishedLine(b) {
+  const state = publishState(b);
+  return h('article', { class: 'block card published-line', id: 'b-' + b.id },
+    h('span', {}, { queued: 'Publishing soon', updating: 'The update goes out soon' }[state] || 'Published ✓'), ' · ',
+    h('button', { class: 'link', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(homeOf(b)) + '/' + encodeURIComponent(b.id)); } }, 'See it in Projects'));
+}
 function feedView() {
   localStorage.setItem(LOOKED_KEY, new Date().toISOString());
   const list = feedBlocks();
   return h('div', { class: 'feed' },
     h('h1', {}, 'Feed'),
     agentStatus(),
-    list.length ? list.map(b => blockCard(b, true))
+    list.length ? list.map(b => hasLeft(b) ? publishedLine(b) : blockCard(b, true))
+      : cards().length ? h('p', { class: 'muted' }, 'Nothing new. What you published or disliked is in Projects.')
       : h('p', { class: 'muted' }, 'Nothing made yet. Keep journaling: when an entry turns into something real, like a scene, a passage or a picture, it appears here.'));
 }
 // What a thumbs-down took out of the Feed.
@@ -1133,7 +1180,8 @@ async function reactToFind(f, kind, note = '') {
     if (!(had && (kind === 'up' || kind === 'down'))) {
       await saveFindReaction({ id: uid('react'), find_id: f.id, kind, note, seconds: 0, created_at: now, updated_at: now, deleted: false });
     }
-    if (kind === 'down' && !had) flash('Hidden. Your agent will bring less like this.', { undo: () => reactToFind(f, 'down') });
+    if (kind === 'down' && !had) flash('Hidden. Your agent will bring less like this.', { undo: () => reactToFind(f, 'down'),
+      why: { reasons: ['Not my subject', 'Too basic', 'Knew it already'], pick: r => sayWhy(findReactions(f.id), saveFindReaction, r) } });
     if (kind === 'note') flash('Saved. Your agent reads this before it looks again.');
   } catch (e) { flash(e.message, { sticky: true }); hides = true; }
   // Only the row of buttons changes with a like, so that a video goes on playing.
@@ -1189,9 +1237,9 @@ function findBar(f) {
     try { await navigator.clipboard.writeText(f.url); flash('Link copied'); } catch { flash('Copying was not allowed here'); }
   };
   return h('div', { class: 'reactions' },
-    h('button', { class: 'icon' + (liked ? ' on' : ''), title: 'Like', 'aria-label': 'Like', 'aria-pressed': String(liked), onclick: () => reactToFind(f, 'up') }, '👍'),
+    heart(liked, () => reactToFind(f, 'up')),
     h('button', { class: 'icon', title: 'Dislike', 'aria-label': 'Dislike', onclick: () => reactToFind(f, 'down') }, '👎'),
-    h('button', { class: 'icon', title: 'Comment', 'aria-label': 'Comment', onclick: () => { const n = prompt('Too basic, too long, more like this? Your agent reads it before it looks again.'); if (n && n.trim()) reactToFind(f, 'note', n.trim().slice(0, 4000)); } }, '💬'),
+    h('button', { class: 'icon', title: 'Comment', 'aria-label': 'Comment', onclick: () => openComments('f-' + f.id, { prompt: 'More like this, less of that?', earlier: findReactions(f.id).filter(r => r.kind === 'note'), send: n => reactToFind(f, 'note', n) }) }, '💬'),
     h('button', { class: 'link small', onclick: share }, 'Share'),
     f.commons_id && MODE === 'cloud' ? [h('button', { class: 'link small muted', onclick: () => reportPiece(f) }, 'Report'),
       h('button', { class: 'link small muted', onclick: () => muteAuthor(f) }, 'Block author')] : null,

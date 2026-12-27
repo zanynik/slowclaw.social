@@ -469,9 +469,11 @@ published. A `note` means: change the slides it speaks of, and keep the others a
 4. **Act on reactions first.** They are the owner steering.
    - `note`: change the block as asked. If the note asks for something new, start a new block.
    - `down`: the owner does not want this piece, and the apps have taken it out of the Feed. Learn from it what not to make.
+     A tap on a reason is in its `note`: "Not my voice" is about the wording (go back to how the entries sound), "Boring" about the
+     point or the opening, "Wrong idea" about the thought itself (misread, or not worth telling). It is never a request for a change.
      Do not write another take, and from then on do not improve, continue, illustrate, film or publish that block. Only a
      `note` that is newer than the `down` changes this: make the version it asks for, and the piece is back in the Feed.
-   - `up`: leave the text; it may move to the next stage.
+   - `up`: more like this. The text stays as it is and may move to the next stage. It is no tap on Publish.
    - `film`: the owner wants the clip you proposed. Make it in step 7, as described under Videos. It is not
      a tap on Publish. Answers to a proposal are under Videos, too, not here.
    - `approve` on a block with `done_at` null: publish it (step 8). The same for an `approve` that is newer than
@@ -480,6 +482,11 @@ published. A `note` means: change the slides it speaks of, and keep the others a
      done with that. Any other piece still has `done_at` null or older than the tap, and only the website is left for you in step 8.
    - Only an `approve` with `updated_at` after the block's `revised_at` counts. An older one was for another text:
      do not publish, and leave the block for a new tap.
+   **Likes and dislikes steer what you make later, too.** Before you make anything new, look at the thumbs of the last 60 days, with
+   their reasons and pieces: `select r.kind, r.note, b.title, left(b.body, 300) as text, w.kind as form from public.block_reactions r join
+   public.blocks b on b.user_id = r.user_id and b.id = r.block_id join public.works w on w.user_id = b.user_id and w.id = b.work_id
+   where r.user_id = '<owner>' and not r.deleted and r.kind in ('up', 'down') and r.updated_at > now() - interval '60 days';`
+   Go for the subjects, forms and tone that were liked, and stay away from what the disliked ones share. One of either is a hint, not a rule.
 5. **Then the journals.** For each new entry, first gather what is already there on the ideas it moves: their
    `thinking`, their steps in `atlas_snippets`, the full text of the two to five earlier entries that
    bear most on it (also those that disagree), and the blocks of works on those ideas (`works.page_id`,

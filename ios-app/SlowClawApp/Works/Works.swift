@@ -251,6 +251,8 @@ final class WorksStore: ObservableObject {
     var onLocalChange: (@MainActor () -> Void)?
     /// The piece that a thumbs-down has just taken out of the Feed, while Undo is offered.
     @Published var justPutAway: Block?
+    /// Published since the Feed was opened: a line stands in their place until it is opened again.
+    @Published private(set) var justPublished: Set<String> = []
     /// The book that was just made from an idea, for the Feed to open.
     @Published var justMade: Work?
     private var saveTask: Task<Void, Never>?
@@ -308,11 +310,11 @@ final class WorksStore: ObservableObject {
         return works.first { $0.id == id && !$0.deleted }
     }
 
-    /// The feed: every block, the newest first. A thumbs-down takes a piece out.
-    var feed: [Block] { cards.filter { thumb(on: $0) != .down } }
+    /// The feed: every block, the newest first. A thumbs-down takes a piece out, and so does publishing it, once the Feed is opened again.
+    var feed: [Block] { cards.filter { thumb(on: $0) != .down && (justPublished.contains($0.id) || !hasLeft($0)) } }
     /// What a thumbs-down took out of the Feed, for Projects.
     var disliked: [Block] { cards.filter { thumb(on: $0) == .down } }
-    private var cards: [Block] {
+    var cards: [Block] {
         let there = Set(works.filter { !$0.deleted }.map(\.id))
         return blocks.filter { !$0.deleted && there.contains($0.workID) }.sorted { $0.shownAt > $1.shownAt }
     }
@@ -333,6 +335,26 @@ final class WorksStore: ObservableObject {
     func thumb(on b: Block) -> ReactionKind? {
         guard let r = reactions(for: b.id).last(where: { $0.kind == .up || $0.kind == .down }) else { return nil }
         return r.kind == .down && r.updatedAt < b.shownAt ? nil : r.kind
+    }
+
+    /// " [liked]" or " [disliked: Boring]", for the open model.
+    func verdict(on b: Block) -> String {
+        switch thumb(on: b) {
+        case .up: return " [liked]"
+        case .down:
+            let why = reactions(for: b.id).last { $0.kind == .down }?.note ?? ""
+            return why.isEmpty ? " [disliked]" : " [disliked: \(why)]"
+        default: return ""
+        }
+    }
+
+    /// Published, or on its way out, and not really rewritten since. It is in Projects then, and no longer in the Feed.
+    func hasLeft(_ b: Block) -> Bool {
+        let state = publishState(b)
+        // A clip that was approved elsewhere still has to be uploaded from its card.
+        if state == .draft || (state == .queued && !VoiceClipStore.shared.isUploaded(b) && !justPublished.contains(b.id)) { return false }
+        let tap = reactions(for: b.id).filter { $0.kind == .approve }.map(\.updatedAt).max()
+        return [tap, b.doneAt].compactMap { $0 }.max().map { $0 >= b.shownAt } ?? true
     }
 
     func filmAsked(_ blockID: String) -> Bool { reactions(for: blockID).contains { $0.kind == .film } }
@@ -411,9 +433,11 @@ final class WorksStore: ObservableObject {
     /// The pieces that belong to no collection, by kind of work, the newest first.
     func singles(_ filter: PieceFilter = .all) -> [(kind: String, pieces: [Block])] {
         var kinds: [String: String] = [:]
-        for w in visibleWorks where !w.isCollection { kinds[w.id] = w.kind }
+        for w in works where !w.deleted && !w.isCollection { kinds[w.id] = w.kind }
+        let phoneOnly = CloudSync.shared.phoneOnly
         var groups: [String: [Block]] = [:]
-        for b in blocks where !b.deleted && !b.isIdea && filter.shows(b) {
+        // Beside the works agent, a piece of the open model gets here once it is published, because it leaves the Feed then.
+        for b in blocks where !b.deleted && !b.isIdea && filter.shows(b) && (phoneOnly || !b.isOpen || b.isPublished) {
             if let kind = kinds[b.homeID] { groups[kind, default: []].append(b) }
         }
         return groups.keys.sorted().map { kind in (kind: kind, pieces: groups[kind, default: []].sorted { $0.createdAt > $1.createdAt }) }
@@ -469,6 +493,16 @@ final class WorksStore: ObservableObject {
         changed()
     }
 
+    /// The Feed is opened again, or left.
+    func clearPublished() { if !justPublished.isEmpty { justPublished = [] } }
+
+    /// Why a piece was disliked, kept with the dislike. Whoever writes the next pieces reads it; it asks for no new version.
+    func sayWhy(_ reason: String, block b: Block) {
+        guard let r = reactions(for: b.id).last(where: { $0.kind == .down }) else { return }
+        update(r.id) { $0.note = reason; $0.updatedAt = max(Date(), $0.updatedAt.addingTimeInterval(0.001)) }
+        changed()
+    }
+
     /// A double tap only ever likes.
     func like(_ b: Block) {
         if thumb(on: b) != .up { toggleThumb(.up, block: b) }
@@ -486,6 +520,7 @@ final class WorksStore: ObservableObject {
         let state = publishState(b)
         guard state == .draft || state == .improved else { return }
         add(.approve, block: b)
+        justPublished.insert(b.id)
         changed()
     }
 
@@ -501,6 +536,7 @@ final class WorksStore: ObservableObject {
     func publishClip(_ b: Block, file: URL) async throws {
         let time = try await CloudSync.shared.uploadClip(block: b.id, file: file)
         add(.approve, block: b, at: time)
+        justPublished.insert(b.id)
         changed()
     }
 
@@ -633,6 +669,7 @@ final class WorksStore: ObservableObject {
     func published(_ id: String, as piece: String) {
         guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
         blocks[i].commonsID = piece
+        justPublished.insert(id)
         if blocks[i].isOpen || ["card", "post"].contains(work(blocks[i].workID)?.kind) { blocks[i].doneAt = Date() }
         if let book = blocks[i].bookID { BookShelf.changed(book) }
         scheduleSave()

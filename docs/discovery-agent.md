@@ -43,7 +43,8 @@ Discover exists to bring in what the owner's own thinking cannot produce:
    - A journal entry whose `about->>'find_id'` names a find is a spoken reply to it: the strongest sign there is. Read what it
      says about the subject and look for what answers it next.
    - `up` (liked) and a long `opened`: this subject, kind of source and depth work.
-   - `down`: do not bring this kind of thing again. Look at what the turned-down ones share.
+   - `down`: do not bring this kind of thing again. Look at what the turned-down ones share. A reason, if the owner tapped one, is in
+     `note`: "Not my subject", "Too basic" (go deeper, the subject may be right) or "Knew it already".
    - `note` (a comment): the owner's own words on what they want. It outranks everything else here.
    - Not opened for two weeks: weak evidence that the pitch or the subject was wrong.
 2. **Decide whether to search.** The owner wants something new here several times a day. Search when a
