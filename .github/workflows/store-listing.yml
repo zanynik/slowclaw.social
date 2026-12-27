@@ -1,0 +1,35 @@
+name: App Store listing
+
+# Sets the version number, the description and the newest matching build in the App Store listing that is being prepared,
+# or only says how things stand. Run it by hand from the Actions tab. It submits nothing to Apple.
+
+on:
+    workflow_dispatch:
+        inputs:
+            change:
+                description: "Change the listing (otherwise only look)"
+                type: boolean
+                default: false
+
+permissions:
+    contents: read
+
+concurrency:
+    group: store-listing
+    cancel-in-progress: false
+
+jobs:
+    listing:
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+            - name: Look at the listing or change it
+              env:
+                  ASC_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+                  ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+                  APP_BUNDLE_ID: com.slowclaw.app
+                  LOOK: ${{ inputs.change && 'change' || 'look' }}
+              run: node tools/store/listing.mjs "$LOOK"

@@ -1,13 +1,14 @@
 name: App Store screenshots
 
 # Takes pictures of the app with made-up content (SampleData.swift) in the simulator. Run it by hand from the Actions tab.
-# The pictures are an artifact of the run; tools/store/pictures.mjs puts the words above them.
+# The pictures are an artifact of the run. Started on another branch than main, it also commits them there, in
+# tools/store/shots/. tools/store/pictures.mjs puts the words above them; take shots/ out again before merging.
 
 on:
     workflow_dispatch:
 
 permissions:
-    contents: read
+    contents: write
 
 concurrency:
     group: screenshots-${{ github.ref }}
@@ -45,15 +46,13 @@ jobs:
                   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
                   APP="$(find "${RUNNER_TEMP}/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)"
                   mkdir -p shots
-                  for look in light dark; do
-                    xcrun simctl ui "$UDID" appearance "$look"
-                    for tab in journal feed piece projects discover; do
-                      xcrun simctl uninstall "$UDID" com.slowclaw.app || true
-                      xcrun simctl install "$UDID" "$APP"
-                      xcrun simctl launch "$UDID" com.slowclaw.app -sample "$tab"
-                      sleep 12
-                      xcrun simctl io "$UDID" screenshot "shots/$look-$tab.png"
-                    done
+                  for shot in light-journal light-piece light-discover dark-slides; do
+                    xcrun simctl ui "$UDID" appearance "${shot%-*}"
+                    xcrun simctl uninstall "$UDID" com.slowclaw.app || true
+                    xcrun simctl install "$UDID" "$APP"
+                    xcrun simctl launch "$UDID" com.slowclaw.app -sample "${shot#*-}"
+                    sleep 12
+                    xcrun simctl io "$UDID" screenshot "shots/$shot.png"
                   done
                   # What a new person sees first.
                   xcrun simctl uninstall "$UDID" com.slowclaw.app
@@ -66,3 +65,13 @@ jobs:
                   name: screenshots
                   path: shots/
                   retention-days: 14
+            - name: Commit them to the branch
+              if: github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+              run: |
+                  set -euo pipefail
+                  mkdir -p tools/store/shots
+                  cp shots/*.png tools/store/shots/
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add tools/store/shots
+                  git diff --cached --quiet || { git commit -m "New screenshots"; git push; }

@@ -1,0 +1,24 @@
+SlowClaw is a journal you talk to.
+
+Tap once and say what is on your mind. Your iPhone writes it down, tidies it up and finds the to-dos in it. You need no account, and your recordings and journals are kept on your iPhone.
+
+Then watch what grows. Turn on your Feed, and entries become ideas, short pieces, quote cards, picture stories and voice clips. Only you can see them. Like what you want more of, comment to have it changed, or put it away.
+
+WHAT YOU CAN DO
+• Record with one tap, or type, or share a recording from Voice Memos
+• Get a clean text, a title and your to-dos from each entry
+• See your ideas in one place, with the entries that moved them forward
+• Read short pieces made from your own words, and swipe through the ones told in pictures
+• Find articles, videos and other people’s pieces that fill a gap in your thinking or argue with it, and answer them out loud
+• Publish a single piece when you want to, and take it back when you change your mind
+
+PRIVATE BY DESIGN
+• Writing down your recordings happens on your iPhone
+• The Feed is off until you turn it on. It then sends an entry, with what belongs to it, to an open AI model at an outside company that promises to keep nothing. The app tells you this before you agree
+• Turn on Private AI to use a sealed machine that nobody can read along with
+• No ads and no tracking
+• Export your journals as text, or delete your account, at any time
+
+The Feed is free and has limits on how much it makes. Published pieces are checked before they go public, and you can report a piece or block its author.
+
+SlowClaw is open source.
