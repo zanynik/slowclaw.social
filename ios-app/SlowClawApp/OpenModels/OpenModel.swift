@@ -17,8 +17,8 @@ enum OpenModel {
     /// Before someone turns the Feed on.
     nonisolated static func welcome(_ route: Route) -> String {
         switch route {
-        case .hosted: return "To make these, your iPhone sends an entry, with the ideas and earlier entries that belong to it, over our server and a service called OpenRouter to an open AI model at an outside company, such as DeepInfra. Text can be read there while the model works on it. We keep none of it, and we only use companies that promise to keep nothing and not to train on it. If you want nobody to be able to read it, turn on Private AI in Settings first."
-        case .sealed: return "To make these, your iPhone locks an entry with the ideas and earlier entries that belong to it, and sends them to an open AI model in a sealed machine. The iPhone checks that machine first. Neither SlowClaw nor the company that runs the machine can read them, and they are not kept."
+        case .hosted: return "To make these, your iPhone sends an entry, with the ideas and earlier entries that belong to it, over our server and a service called OpenRouter to an open AI model at an outside company, such as DeepInfra. Text can be read there while the model works on it. We keep none of it, and we only use companies that promise to keep nothing and not to train on it. If your iPhone cannot find a title for an entry itself, the model does that in the same way. If you want nobody to be able to read it, turn on Private AI in Settings first."
+        case .sealed: return "To make these, your iPhone locks an entry with the ideas and earlier entries that belong to it, and sends them to an open AI model in a sealed machine. The iPhone checks that machine first. Neither SlowClaw nor the company that runs the machine can read them, and they are not kept. If your iPhone cannot find a title for an entry itself, the model does that in the same way."
         }
     }
 

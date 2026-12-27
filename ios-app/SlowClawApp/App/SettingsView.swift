@@ -41,7 +41,7 @@ struct SettingsView: View {
                 }
                 if cloud.signedIn { keySection }
                 if let reason = OnDeviceAI.unavailableReason {
-                    Section("Apple Intelligence") { Text(reason).font(.footnote).foregroundStyle(.orange) }
+                    Section("Apple Intelligence") { Text(writer.enabled ? reason + " The open model finds the titles." : reason).font(.footnote).foregroundStyle(.orange) }
                 }
                 Section {
                     ShareLink(item: exportText()) {
@@ -97,7 +97,7 @@ struct SettingsView: View {
         } header: {
             Text("Your Feed")
         } footer: {
-            Text("Your journals, ideas and Feed stay on this iPhone. To make a piece, the iPhone sends the entry and what belongs to it \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and they are gone, unless this iPhone has an iCloud backup.")
+            Text("Your journals, ideas and Feed stay on this iPhone. To make a piece, or a title when the iPhone finds none, it sends the entry and what belongs to it \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and they are gone, unless this iPhone has an iCloud backup.")
         }
     }
 

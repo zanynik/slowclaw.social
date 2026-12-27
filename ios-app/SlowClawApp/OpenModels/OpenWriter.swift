@@ -21,6 +21,8 @@ final class OpenWriter: ObservableObject {
                     UserDefaults.standard.set(since!.timeIntervalSince1970, forKey: "slowclaw.open.since")
                 }
                 tries = [:]
+                titleTries = [:]
+                titlesAfter = .distantPast
                 kick()
             } else { work?.cancel() }
         }
@@ -35,6 +37,11 @@ final class OpenWriter: ObservableObject {
     /// How long each entry was when it was read, so that one that grows a lot is read again.
     @Published private(set) var read: [String: Int]
     private var tries: [String: Int] = [:]
+    /// Entries that got a title here once. One that the person takes away does not come back.
+    private var titled: Set<String>
+    private var titleTries: [String: Int] = [:]
+    /// After a failed request, titles wait a little.
+    private var titlesAfter = Date.distantPast
     /// Picture stories whose pictures are being drawn. They are in the Feed once that is done.
     private var stories: [OpenStory] = OpenStory.load() { didSet { OpenStory.save(stories) } }
     private var work: Task<Void, Never>?
@@ -48,6 +55,7 @@ final class OpenWriter: ObservableObject {
         enabled = d.bool(forKey: "slowclaw.open.enabled")
         since = (d.object(forKey: "slowclaw.open.since") as? Double).map(Date.init(timeIntervalSince1970:))
         read = d.dictionary(forKey: "slowclaw.open.read") as? [String: Int] ?? [:]
+        titled = Set(d.stringArray(forKey: "slowclaw.open.titled") ?? [])
         rewriting = Set(stories.map(\.id))
     }
 
@@ -64,10 +72,20 @@ final class OpenWriter: ObservableObject {
         }
     }
 
+    private func untitled() -> Journal? {
+        guard let since, Date() >= titlesAfter else { return nil }
+        return Store.shared.visibleJournals.last {
+            OpenTitle.wanted($0, since: since) && !titled.contains($0.id) && titleTries[$0.id, default: 0] < 2
+        }
+    }
+
+    /// Something short or new to do, which goes before drawing.
+    private var hasEntry: Bool { untitled() != nil || next() != nil }
+
     /// Reads what is new, one entry at a time. Safe to call at any moment.
     func kick() {
         guard enabled, work == nil, CloudSync.shared.signedIn else { return }
-        guard next() != nil || nextPicture() != nil || !stories.isEmpty else { OpenDiscover.shared.kick(); return }
+        guard hasEntry || nextPicture() != nil || !stories.isEmpty else { OpenDiscover.shared.kick(); return }
         working = true
         work = Task {
             await holdingTheApp {
@@ -76,7 +94,7 @@ final class OpenWriter: ObservableObject {
                     await self.drain()
                     await self.drawPictures()
                     await self.drawStories()
-                } while self.enabled && self.status == nil && self.next() != nil
+                } while self.enabled && self.status == nil && self.hasEntry
                 if self.enabled, self.status == nil { await BookShelf.shared.look() }
             }
             work = nil
@@ -86,6 +104,7 @@ final class OpenWriter: ObservableObject {
     }
 
     private func drain() async {
+        await nameEntries()
         while enabled, !Task.isCancelled, let j = next() {
             tries[j.id, default: 0] += 1
             status = "Reading an entry…"
@@ -98,6 +117,28 @@ final class OpenWriter: ObservableObject {
                 guard !Task.isCancelled else { status = nil; return }
                 status = error.localizedDescription
                 if (error as? OpenModel.Problem)?.waits == true { tries[j.id] = 0 }
+                return
+            }
+        }
+    }
+
+    /// Titles for entries that the phone could not name. An entry is fine without one, so a failure is not shown.
+    private func nameEntries() async {
+        while enabled, !Task.isCancelled, let j = untitled() {
+            status = "Finding a title…"
+            defer { status = nil }
+            do {
+                let reply = try await OpenModel.ask(rules: OpenTitle.rules, material: Self.entry(j), effort: "low")
+                titleTries[j.id, default: 0] += 1
+                // Changed, named or deleted meanwhile, or the open model turned off.
+                guard enabled, let title = OpenTitle.clean(reply), let now = Store.shared.journal(j.id), !now.deleted,
+                      now.body == j.body, now.title == j.title else { continue }
+                titled.insert(j.id)
+                UserDefaults.standard.set(Array(titled), forKey: "slowclaw.open.titled")
+                Store.shared.updateJournal(j.id) { $0.title = title }
+                if let named = Store.shared.journal(j.id) { AtlasStore.shared.titled(named, before: now) }
+            } catch {
+                titlesAfter = Date().addingTimeInterval(600)
                 return
             }
         }
@@ -122,7 +163,7 @@ final class OpenWriter: ObservableObject {
     }
 
     private func drawPictures() async {
-        while enabled, !Task.isCancelled, next() == nil, let b = nextPicture(), let kind = OpenKind(workID: b.workID), let rules = OpenDraw.rules(kind) {
+        while enabled, !Task.isCancelled, !hasEntry, let b = nextPicture(), let kind = OpenKind(workID: b.workID), let rules = OpenDraw.rules(kind) {
             status = "Drawing a picture…"
             do {
                 let reply = try await OpenModel.ask(rules: rules, material: "<piece>\n\(b.title)\n\n\(b.body)\n</piece>", effort: "low")
@@ -143,7 +184,7 @@ final class OpenWriter: ObservableObject {
 
     /// One drawing after the other. What is there stays, so a story goes on where it stopped when the app was left.
     private func drawStories() async {
-        while enabled, !Task.isCancelled, next() == nil, var s = stories.first {
+        while enabled, !Task.isCancelled, !hasEntry, var s = stories.first {
             guard let j = Store.shared.journal(s.journalID), !j.deleted else { drop(s); continue }
             if !s.isDrawn {
                 status = "Drawing picture \(s.drawn.count + 1) of \(s.words.count)…"
@@ -397,7 +438,7 @@ struct OpenModelSection: View {
         } header: {
             Text("Claude or open model")
         } footer: {
-            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone sends the entry, its ideas and a few earlier entries \(OpenModel.handling(privateAI ? .sealed : .hosted)) The pieces stay on this iPhone. It works while SlowClaw is open, not every hour.")
+            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone sends the entry, its ideas and a few earlier entries, also to find a title when the iPhone has none, \(OpenModel.handling(privateAI ? .sealed : .hosted)) The pieces stay on this iPhone. It works while SlowClaw is open, not every hour.")
         }
     }
 

@@ -20,7 +20,7 @@ audio stays on the phone                      owner-only RLS                  st
 
 - **No server-side AI.** Cleanup, titles and to-dos use Apple's on-device
   Foundation Models (iOS 26, Apple Intelligence). Without it the app falls back to simple
-  rules and still works.
+  rules and still works. When the phone finds no title and the open model is on, the open model finds one.
 - **Recordings are never uploaded.** Only text syncs, and a voice clip you tap Publish on, which keeps the
   Supabase project comfortably on the free tier.
 - **Last edit wins.** Each row carries `updated_at`; the database ignores older writes.
