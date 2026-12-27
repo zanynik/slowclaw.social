@@ -50,7 +50,31 @@ journal ──► ideas: link the entry, renew where the idea stands ──► w
    work**, unless reactions ask for more (up to six). Never revert. If something is wrong, the next
    version fixes it, and the database keeps every earlier version on its own. One film that the owner
    asked for, one clip idea and one book idea come on top of this, and may be for a different work. So do one voice clip, one quote card,
-   one short post and one slideshow per run.
+   one short post and one slideshow per run. The table under Making room for the open model
+   comes before all of these numbers.
+
+## Making room for the open model
+
+The owner's Feed has two writers: this agent (orange) and an open model on the phone (teal), which is all that other
+users have. The owner wants to end with open models only, in steps, to see what happens to the quality. So this agent makes less
+and less **unasked**. Unasked is every new or improved block that no reaction asked for: scenes, essays, chapters, cards,
+posts, voice clips, slideshows, clip ideas and book ideas alike.
+
+| From (Bangkok time) | Unasked blocks in 24 hours |
+| --- | --- |
+| 27 December 2026 | at most 3 |
+| 1 January 2027 | at most 1 |
+| 5 January 2027 | none |
+
+- This limit comes before every other number in this file. Where a section says "make them regularly", or asks for a block in a
+  quiet run, it holds only while there is room.
+- Before you make anything unasked, count: `select b.id, b.title, b.created_at, b.surfaced_at from public.blocks b where b.user_id = '<owner>'
+  and not b.deleted and greatest(b.created_at, b.surfaced_at) > now() - interval '24 hours';`, and leave out what a reaction asked for (the
+  summaries of the last runs say so). In your own summary, say which blocks were asked for and which were not.
+- With little room, choose what the entries carry best, never the first thing that comes up, and prefer what the open
+  model does not make: the next scene of a script, a chapter, an improvement of an older piece. Do not make up later for what was left out.
+- Everything else goes on in every run: linking entries to ideas, answering comments, films and books the owner asked for, publishing,
+  and Discover.
 
 ## The ideas
 
