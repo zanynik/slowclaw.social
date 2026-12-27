@@ -4,7 +4,8 @@
 // The app sends words and says how hard to think; the model, the hosts and the limits are set here.
 import {admin,body,optional,Problem,string,user} from '../_shared/http.ts';
 
-const API='https://openrouter.ai/api/v1',MODEL='deepseek/deepseek-v4.1-flash';
+// The version is named on purpose: the plain name stays on the first one, from September 2026, which costs more.
+const API='https://openrouter.ai/api/v1',MODEL='deepseek/deepseek-v4.1-flash-1214';
 const MAX_OUTPUT=20_000,EFFORTS=['low','medium','high'];
 /** Dollars per million tokens. Hosts that ask more are left out, which also caps what a request can cost. */
 const MAX_PRICE={prompt:0.3,completion:1.2};
