@@ -1147,6 +1147,22 @@ final class PhoneOnlyTests: XCTestCase {
         XCTAssertEqual(kept.map(\.0), [1])
     }
 
+    func testSharedCardGetsItsOwnReason() throws {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\"></svg>"
+        var row: [String: Any] = ["id": "benches-0a1b2c", "url": "https://example.com/benches", "title": "Benches", "source": "Example Review", "author": "",
+                                  "format": "article", "hook": "A bench is a place to wait", "gist": "On benches.", "svg": svg, "slides": [svg], "topics": ["cities"]]
+        let card = try XCTUnwrap(OpenDiscover.Card(row))
+        XCTAssertEqual(card.line, "card-benches-0a1b2c | Example Review | A bench is a place to wait | On benches. | cities")
+        let find = card.find(for: .init(id: card.id, idea: "i", role: .gap, why: "w", question: "q"), now: Date())
+        XCTAssertTrue(find.id.hasPrefix(Block.openPrefix))
+        XCTAssertEqual([find.why, find.question, find.pageIDs[0], find.headline], ["w", "q", "i", "A bench is a place to wait"])
+        XCTAssertEqual(find.role, .gap)
+        XCTAssertEqual(find.slides?.count, 1)
+        XCTAssertNil(find.commonsID)
+        row["svg"] = "<svg onload=\"x()\"></svg>"
+        XCTAssertNil(OpenDiscover.Card(row))
+    }
+
     func testDiscoverKeepsItsPace() {
         let now = Date(), day = 86_400.0
         XCTAssertTrue(OpenDiscover.isDue(now: now, looked: nil, tried: nil, changed: nil))

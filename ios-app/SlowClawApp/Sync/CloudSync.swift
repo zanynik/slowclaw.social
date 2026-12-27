@@ -365,6 +365,12 @@ final class CloudSync: ObservableObject {
         return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
     }
 
+    /// The newest cards about good pages on the web, with their drawings (`commons_finds`). All of them are read each time, for the same reason.
+    func commonsFinds() async throws -> [[String: Any]] {
+        let data = try await rest("GET", "commons_finds?select=id,url,title,source,author,format,minutes,published_on,hook,gist,svg,slides,starts_at,topics&status=eq.live&order=shared_at.desc&limit=60")
+        return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+    }
+
     /// The owner's page in the commons; null until something is there.
     private func readMyPage() async {
         guard let answer = try? await rest("POST", "rpc/commons_my_page", body: Data("{}".utf8)) else { return }
