@@ -12,12 +12,14 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { findPages } from './finds.mjs';
 
 const SITE = 'https://slowclaw.social';
 const SUPABASE_URL = 'https://docmtelcjyvfyjlujibb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_w9ZdQLfwKjo56BDs24ziag_tt2_X_Z3';
 const CONTACT = 'zanynik@gmail.com';
 const FEED_LENGTH = 50;
+const FIND_PREVIEWS = 300; // only the newest finds get a picture for link previews, or every deploy would take longer than the last
 
 // ---------- reading ----------
 async function rows(path) {
@@ -37,6 +39,7 @@ async function published() {
     authors: await rows('commons_authors?select=id,name,url&order=id'),
     collections: await rows('commons_collections?select=id,author,kind,title,summary,svg,updated_at&order=id'),
     pieces: await rows('commons_pieces?select=id,author,collection_id,position,work_title,kind,title,body,svg,slides,caption,summary,ideas,link,has_film,published_at,updated_at&order=published_at.desc,id'),
+    finds: await rows('commons_finds?select=id,url,title,source,author,format,minutes,published_on,hook,gist,svg,slides,starts_at,topics,shared_at,updated_at&order=shared_at.desc,id'),
   };
 }
 
@@ -82,13 +85,13 @@ const prose = p => p.kind === 'script' ? `<div class="script">${esc(p.body)}</di
   : p.body.split(/\n\s*\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('\n');
 
 // ---------- pages ----------
-function page({ title, description, url, feed, feedTitle, picture, article, body }) {
+function page({ title, description, url, feed, feedTitle, picture, article, body, finds }) {
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src ${SUPABASE_URL}; style-src 'self'; script-src 'self'; connect-src ${SUPABASE_URL}; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'${finds ? ' data: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com' : ''}; media-src ${SUPABASE_URL}; style-src 'self'; script-src 'self'; connect-src ${SUPABASE_URL}; base-uri 'none'; form-action 'none'">
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   <link rel="canonical" href="${esc(url)}">
@@ -109,7 +112,7 @@ function page({ title, description, url, feed, feedTitle, picture, article, body
   <link rel="stylesheet" href="/commons.css">
 </head>
 <body class="commons">
-<header><a class="home" href="/commons/">The commons</a><nav><a href="/commons/about/">About</a><a href="/commons/feed.xml">RSS</a><a href="/">SlowClaw</a></nav></header>
+<header><a class="home" href="/commons/">The commons</a><nav><a href="/commons/finds/">Finds</a><a href="/commons/about/">About</a><a href="/commons/feed.xml">RSS</a><a href="/">SlowClaw</a></nav></header>
 <main>
 ${body}
 </main>
@@ -118,6 +121,7 @@ ${body}
 `;
 }
 
+const findsOf = findPages({ SITE, FEED_LENGTH, esc, https, safeSvg, shape, wordsIn, page });
 let allAuthors = new Map();
 const byline = (p, a) => `<a href="/commons/by/${esc(a.id)}/">${esc(a.name)}</a> · ${kindOf(p)}${p.collection ? ` in <a href="/commons/collections/${p.collection.id}/">${esc(p.collection.title)}</a>` : ''} · <time datetime="${esc(p.published_at)}">${day(p.published_at)}</time>`;
 
@@ -202,7 +206,9 @@ const about = () => page({
 <h2>How a piece finds its readers</h2>
 <p>There are no likes, no follower counts and no trending list. In SlowClaw, a reader’s own agent compares the commons with the ideas in that reader’s journal, and brings a piece to their Discover page when it fills a gap, takes an idea further or argues well against it. That happens on the reader’s side. Authors do not learn who was matched, or why.</p>
 <h2>What is public and what is not</h2>
-<p>Only the published piece is public, with its author’s public name. Journals are never published, and nothing comes here without its author’s tap. Authors can take a piece out again in the app; it leaves these pages within a few hours.</p>
+<p>Only the published piece is public, with its author’s public name. Journals are never published, and no piece comes here without its author’s tap. Authors can take a piece out again in the app; it leaves these pages within a few hours.</p>
+<h2>Finds are something else</h2>
+<p><a href="/commons/finds/">Finds</a> are nobody’s pieces. They are short cards about good things elsewhere on the web, each with its source. An AI agent looks for them, reads the original, and writes and draws the card. A card says only what the original says, and nothing about any reader or their journal.</p>
 <h2>What does not belong here</h2>
 <ul><li>Hate, harassment, threats, or sexual or violent content meant to shock or harm.</li><li>Private details about other people.</li><li>Work copied from someone else.</li><li>Spam and advertising.</li></ul>
 <p>Every piece has a <strong>Report</strong> link at the bottom. A piece that several people report is taken down until it has been reviewed, and authors who keep breaking these rules lose their place here. In the app, readers can also block an author.</p>
@@ -242,10 +248,11 @@ ${pieces.slice(0, FEED_LENGTH).map(item).join('\n')}
 }
 
 // ---------- pictures ----------
-async function drawPictures(out, pieces, collections) {
+async function drawPictures(out, pieces, collections, finds) {
   const drawable = [...pieces.map(p => [p, join(out, 'commons', p.id, 'picture.png')]), ...collections.map(c => [c, join(out, 'commons', 'collections', c.id, 'cover.png')])]
     .filter(([x]) => safeSvg(x.svg));
-  if (!drawable.length) return;
+  const previews = finds.slice(0, FIND_PREVIEWS).filter(f => !f.youTube);
+  if (!drawable.length && !previews.length) return;
   const { chromium } = createRequire(join(process.cwd(), 'x.js'))('playwright');
   const browser = await chromium.launch(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {});
   try {
@@ -268,6 +275,7 @@ async function drawPictures(out, pieces, collections) {
         p.rest.push({ file, svg, ...await draw(svg, join(path, '..', file)) });
       }
     }
+    for (const f of previews) { await draw(f.svg, join(out, 'commons', 'finds', f.id, 'picture.png')); f.preview = true; }
   } finally { await browser.close(); }
 }
 
@@ -295,7 +303,9 @@ if (args.includes('--state')) {
     for (const p of c.pieces) p.collection = c;
     await mkdir(join(out, 'commons', 'collections', c.id), { recursive: true });
   }
-  await drawPictures(out, pieces, collections);
+  const finds = findsOf.usable(data.finds);
+  for (const f of finds) await mkdir(join(out, 'commons', 'finds', f.id), { recursive: true });
+  await drawPictures(out, pieces, collections, finds);
 
   // Two others: first from different authors, then those that share a subject, then the newest.
   const others = p => pieces.filter(x => x !== p && !(p.collection && x.collection === p.collection)).map((x, i) => [x, (x.author !== p.author ? 4 : 0) + x.ideas.filter(t => p.ideas.includes(t)).length * 2 - i / 1000])
@@ -303,10 +313,12 @@ if (args.includes('--state')) {
   for (const p of pieces) await put(`commons/${p.id}/index.html`, piecePage(p, authors.get(p.author), others(p)));
   for (const c of collections) await put(`commons/collections/${c.id}/index.html`, collectionPageHtml(c, authors.get(c.author)));
 
+  await findsOf.write(finds, put);
+
   const feed = `${SITE}/commons/feed.xml`, words = 'Essays, scenes, pictures and films that grew out of people’s journals.';
   const stories = pieces.filter(p => p.rest);
-  await put('commons/index.html', page({ title: 'The commons · SlowClaw', description: words, url: `${SITE}/commons/`, feed, feedTitle: 'SlowClaw commons',
-    body: `<h1>The commons</h1>\n<p class="lead">${words} Published from <a href="/">SlowClaw</a>, newest first. <a href="/commons/about/">How it works</a></p>\n${stories.length ? `<p class="small"><a href="/commons/picture-stories/">Picture stories to swipe through</a> · ${stories.length}</p>\n` : ''}${list(pieces, authors)}` }));
+  await put('commons/index.html', page({ title: 'The commons · SlowClaw', description: words, url: `${SITE}/commons/`, feed, feedTitle: 'SlowClaw commons', finds: finds.length > 0,
+    body: `<h1>The commons</h1>\n<p class="lead">${words} Published from <a href="/">SlowClaw</a>, newest first. <a href="/commons/about/">How it works</a></p>\n${stories.length ? `<p class="small"><a href="/commons/picture-stories/">Picture stories to swipe through</a> · ${stories.length}</p>\n` : ''}${finds.length ? `<section class="new-finds"><h2 class="more"><a href="/commons/finds/">Finds from around the web</a></h2>${findsOf.small(finds.slice(0, 3))}</section>\n` : ''}${list(pieces, authors)}` }));
   if (stories.length) await put('commons/picture-stories/index.html', page({ title: 'Picture stories · SlowClaw commons', description: 'Ideas and scenes told in a few pictures, to swipe through.', url: `${SITE}/commons/picture-stories/`, feed, feedTitle: 'SlowClaw commons',
     body: `<h1>Picture stories</h1>\n<p class="lead">Ideas and scenes told in a few pictures, to swipe through.</p>\n${list(stories, authors)}` }));
   await put('commons/feed.xml', rss({ title: 'SlowClaw commons', description: words, url: `${SITE}/commons/`, self: feed, pieces, authors }));
@@ -325,7 +337,7 @@ if (args.includes('--state')) {
   const place = (loc, at) => `<url><loc>${esc(loc)}</loc>${at ? `<lastmod>${new Date(at).toISOString()}</lastmod>` : ''}</url>`;
   await put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/commons/about/`), ...(stories.length ? [place(`${SITE}/commons/picture-stories/`, newest(stories))] : []),
+${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/commons/about/`), ...(finds.length ? [place(`${SITE}/commons/finds/`, newest(finds)), ...finds.map(f => place(findsOf.pageOf(f), f.updated_at))] : []), ...(stories.length ? [place(`${SITE}/commons/picture-stories/`, newest(stories))] : []),
     ...writers.map(a => place(authorPage(a), newest(pieces.filter(p => p.author === a.id)))), ...collections.map(c => place(collectionPage(c), newest(c.pieces))), ...pieces.map(p => place(pageOf(p), p.updated_at))].join('\n')}
 </urlset>
 `);
@@ -333,5 +345,5 @@ ${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/
   // For the front page of slowclaw.social (web/app.js), and for the hourly look in pages.yml.
   await put('commons/latest.json', JSON.stringify(pieces.slice(0, 3).map(p => ({ id: p.id, title: p.title, summary: p.summary, author: authors.get(p.author).name, kind: kindOf(p) }))));
   await put('commons/state.txt', state + '\n');
-  console.log(`The commons: ${pieces.length} pieces by ${writers.length} authors, ${pieces.filter(p => p.picture).length} pictures.`);
+  console.log(`The commons: ${pieces.length} pieces by ${writers.length} authors, ${pieces.filter(p => p.picture).length} pictures, ${finds.length} finds.`);
 }

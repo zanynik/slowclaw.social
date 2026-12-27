@@ -18,6 +18,10 @@ A find is a card like those in the Feed: the idea it is for, a picture, a hook, 
   one tap away. What was seen is remembered on each device only.
 - Accounts that stay on the phone get the same cards, without drawn pictures, slides or surprises: the open model does not make them yet.
 
+**Finds for everyone.** A card is made once. Its public half (what the page says, the picture, the slides, the source) goes into
+`commons_finds` and is shown on [slowclaw.social/commons/finds](https://slowclaw.social/commons/finds/), under nobody's name. Why it
+matters and the question are made for one reader and stay in that reader's Discover.
+
 The agent looks in two places: the commons, where other people publish from SlowClaw, and the web.
 
 ```
