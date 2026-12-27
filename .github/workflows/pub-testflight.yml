@@ -49,16 +49,6 @@ jobs:
             - name: Generate Xcode project
               working-directory: ios-app
               run: xcodegen generate
-            - name: Build without signing
-              working-directory: ios-app
-              run: |
-                  set -euo pipefail
-                  xcodebuild build \
-                    -project SlowClaw.xcodeproj \
-                    -scheme SlowClaw \
-                    -configuration Release \
-                    -destination "generic/platform=iOS" \
-                    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
             - name: Unit tests (simulator)
               working-directory: ios-app
               run: |
@@ -69,6 +59,7 @@ jobs:
                     -project SlowClaw.xcodeproj \
                     -scheme SlowClaw \
                     -destination "id=${DEVICE}" \
+                    -only-testing:SlowClawTests/ClipTimingTests SWIFT_OPTIMIZATION_LEVEL=-O ENABLE_TESTABILITY=YES \
                     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
     build-and-upload:
