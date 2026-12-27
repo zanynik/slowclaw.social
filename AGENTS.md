@@ -60,13 +60,13 @@ Read `README.md` first.
     a piece is shown. A block with `gathers` is an idea for a book. Making one goes through `book_save`; on a phone-only account it stays on the phone.
   - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage, a mood and the words at which its pictures change (`blocks.clip`);
     `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
-    and music, `ClipRenderer.swift` draws the video, `VoiceClipStore.swift` makes them one at a time and shows
+    and music, `ClipRenderer.swift` draws the video, `ClipStage.swift` plays a clip whose video is not made yet, `VoiceClipStore.swift` makes them one at a time and shows
     them. `Music/` is made by `tools/clip-music/make.py`.
   - `OpenModels/` — the open-model half of the Feed, on trial beside the works agent. `OpenWriter.swift` reads each new
     entry once (decide first, then write), rewrites after a note, and counts the comparison in Settings; `OpenPiece.swift` has the
     rules, the answers and the card drawing; `OpenModel.swift` asks the model and says what the app promises; `SealedAI.swift` is the sealed route. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
-    `OpenDraw.swift` has the picture rules and checks each drawing.
+    `OpenDraw.swift` has the picture rules and checks each drawing. `OpenStory.swift` makes picture stories, one drawing after the other; unfinished ones wait in a file of their own.
     `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve phone-only accounts. `PublishSheet.swift` publishes right after the tap, also pieces of the
     works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares.
     `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).

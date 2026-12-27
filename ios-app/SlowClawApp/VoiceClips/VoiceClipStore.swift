@@ -2,8 +2,9 @@ import AVKit
 import CryptoKit
 import SwiftUI
 
-/// Makes the clips the agent picked, one at a time, and keeps them in the caches folder: iOS may
-/// clear it, and the clip is then made again from the recording.
+/// Makes the clips the agent picked and keeps them in the caches folder: iOS may clear it, and the
+/// clip is then made again from the recording. First come the cut and mixed sound, which takes a
+/// moment and is enough to play the clip on this phone. The video for sharing and publishing follows.
 @MainActor
 final class VoiceClipStore: ObservableObject {
     static let shared = VoiceClipStore()
@@ -14,8 +15,15 @@ final class VoiceClipStore: ObservableObject {
 
     /// By `key(for:)`, so that a changed passage, mood or title is a new clip.
     @Published private(set) var states: [String: State] = [:]
+    /// Clips that can be played already, whether or not their video is made.
+    @Published private(set) var previews: [String: Preview] = [:]
+    struct Preview { var score: ClipScore, sound: URL, still: UIImage? }
+
     private var queue: [Block] = []
     private var worker: Task<Void, Never>?
+    /// Clips whose sound is ready and whose video is still to be made.
+    private var films: [Block] = []
+    private var filmer: Task<Void, Never>?
 
     /// Raise this when the look or sound changes, so that existing clips are made again.
     private static let version = 2
@@ -62,14 +70,37 @@ final class VoiceClipStore: ObservableObject {
 
     /// The only way a clip leaves this phone besides the share sheet: the owner tapped Publish.
     func publish(_ b: Block) {
-        guard let key = Self.key(for: b), let files = files(for: b), !publishing.contains(b.id) else { return }
+        guard let key = Self.key(for: b), !publishing.contains(b.id) else { return }
         publishing.insert(b.id)
         Task {
             defer { publishing.remove(b.id) }
             do {
+                let files = try await finished(b)
                 try await WorksStore.shared.publishClip(b, file: files.video)
                 uploaded.insert(key)
             } catch { publishProblem = (b.id, error.localizedDescription) }
+        }
+    }
+
+    func preview(of b: Block) -> Preview? { Self.key(for: b).flatMap { previews[$0] } }
+
+    /// The clip can be played, so it can also be shared or published: those wait for the video.
+    func isPlayable(_ b: Block) -> Bool { files(for: b) != nil || preview(of: b) != nil }
+
+    /// The video, as soon as it is made. It goes ahead of other clips.
+    func finished(_ b: Block) async throws -> ClipRenderer.Files {
+        guard let key = Self.key(for: b) else { throw ClipRenderer.Problem.video }
+        prepare(b, again: true)
+        if let i = films.firstIndex(where: { Self.key(for: $0) == key }) { films.insert(films.remove(at: i), at: 0) }
+        while true {
+            switch states[key] {
+            case .ready(let files): return files
+            case .failed(let message): throw CloudSync.CloudError(message: message)
+            // It stopped because the app was left.
+            case nil: if UIApplication.shared.applicationState == .active { prepare(b) }
+            case .waiting, .making: break
+            }
+            try await Task.sleep(for: .seconds(0.2))
         }
     }
 
@@ -87,21 +118,41 @@ final class VoiceClipStore: ObservableObject {
         default: break
         }
         let files = Self.files(b, clip: clip, key: key)
-        if FileManager.default.fileExists(atPath: files.video.path) { states[key] = .ready(files); return }
+        if FileManager.default.fileExists(atPath: files.video.path) {
+            states[key] = .ready(files)
+            // Left from playing it before the video was there.
+            if previews[key] == nil { try? FileManager.default.removeItem(at: Self.soundFolder(clip, key: key)) }
+            return
+        }
         states[key] = .waiting
+        if let preview = previews[key], FileManager.default.fileExists(atPath: preview.sound.path) { film(b); return }
         queue.append(b)
         guard worker == nil else { return }
         worker = Task {
-            while !queue.isEmpty { await make(queue.removeFirst()) }
+            while !queue.isEmpty { await compose(queue.removeFirst()) }
             worker = nil
+        }
+    }
+
+    private func film(_ b: Block) {
+        films.append(b)
+        guard filmer == nil else { return }
+        filmer = Task {
+            while !films.isEmpty { await make(films.removeFirst()) }
+            filmer = nil
         }
     }
 
     /// The clips of a deleted entry hold its audio, so they go too.
     func journalDeleted(_ id: String) {
         queue.removeAll { $0.clip?.journalID == id }
+        films.removeAll { $0.clip?.journalID == id }
         try? FileManager.default.removeItem(at: Self.folder(journal: id))
-        for b in WorksStore.shared.blocks where b.clip?.journalID == id { if let key = Self.key(for: b) { states[key] = nil } }
+        for b in WorksStore.shared.blocks where b.clip?.journalID == id { if let key = Self.key(for: b) { states[key] = nil; previews[key] = nil } }
+    }
+
+    private static func soundFolder(_ clip: ClipSpec, key: String) -> URL {
+        folder(journal: clip.journalID).appendingPathComponent(key + "-sound", isDirectory: true)
     }
 
     private static func files(_ b: Block, clip: ClipSpec, key: String) -> ClipRenderer.Files {
@@ -118,19 +169,13 @@ final class VoiceClipStore: ObservableObject {
         return clean.isEmpty ? "Voice clip" : String(clean.prefix(60))
     }
 
-    private func make(_ b: Block) async {
+    /// Finds the words, cuts and mixes. After this the clip can be played.
+    private func compose(_ b: Block) async {
         guard let key = Self.key(for: b), let clip = b.clip else { return }
-        // iOS stops video encoding in the background; the card asks again when it is next seen.
-        guard UIApplication.shared.applicationState != .background else { states[key] = nil; return }
         let recordings = Self.recordings(of: Store.shared.journal(clip.journalID))
         guard !recordings.isEmpty else { states[key] = .failed("The recording for this clip is not on this iPhone."); return }
         states[key] = .making(0)
-        let files = Self.files(b, clip: clip, key: key)
-        let title = b.title
-        // Render beside the final place and move it over when done, so a stopped one is never played.
-        let done = files.video.deletingLastPathComponent()
-        let work = done.deletingLastPathComponent().appendingPathComponent(key + "-making", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: work) }
+        let title = b.title, folder = Self.soundFolder(clip, key: key)
         do {
             var slides: ClipSlides?
             if !b.pictures.isEmpty {
@@ -142,17 +187,49 @@ final class VoiceClipStore: ObservableObject {
                 slides = ClipSlides(images: images, cues: clip.cues ?? [])
             }
             let drawn = slides
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let sound = folder.appendingPathComponent("sound.m4a")
+            let preview = try await Task.detached(priority: .userInitiated) {
+                let score = try await Self.score(clip, title: title, recordings: recordings, sound: sound, slides: drawn)
+                return Preview(score: score, sound: sound, still: score.still(scale: ClipPicture.screenScale))
+            }.value
+            // The entry may have been deleted meanwhile.
+            guard let j = Store.shared.journal(clip.journalID), !j.deleted else {
+                try? FileManager.default.removeItem(at: Self.folder(journal: clip.journalID))
+                states[key] = nil
+                return
+            }
+            previews[key] = preview
+            states[key] = .waiting
+            film(b)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            states[key] = UIApplication.shared.applicationState == .active ? .failed(error.localizedDescription) : nil
+        }
+    }
+
+    /// Draws the video of a clip that can already be played.
+    private func make(_ b: Block) async {
+        guard let key = Self.key(for: b), let clip = b.clip, let preview = previews[key] else { return }
+        // iOS stops video encoding in the background; the card asks again when it is next seen.
+        guard UIApplication.shared.applicationState != .background else { states[key] = nil; return }
+        states[key] = .making(0)
+        let files = Self.files(b, clip: clip, key: key)
+        // Render beside the final place and move it over when done, so a stopped one is never played.
+        let done = files.video.deletingLastPathComponent()
+        let work = done.deletingLastPathComponent().appendingPathComponent(key + "-making", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        do {
             try? FileManager.default.removeItem(at: work)
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-            try await Task.detached(priority: .utility) {
-                try await Self.render(clip, title: title, recordings: recordings, folder: work,
-                                      name: files.video.deletingPathExtension().lastPathComponent, slides: drawn) { done in
+            let name = files.video.deletingPathExtension().lastPathComponent
+            try await Task.detached(priority: .userInitiated) {
+                _ = try await ClipRenderer.film(preview.score, sound: preview.sound, folder: work, name: name) { done in
                     Task { @MainActor in
                         if case .making = VoiceClipStore.shared.states[key] { VoiceClipStore.shared.states[key] = .making(done) }
                     }
                 }
             }.value
-            // The entry may have been deleted meanwhile.
             guard let j = Store.shared.journal(clip.journalID), !j.deleted else { states[key] = nil; return }
             try? FileManager.default.removeItem(at: done)
             try FileManager.default.moveItem(at: work, to: done)
@@ -172,79 +249,94 @@ final class VoiceClipStore: ObservableObject {
 
     /// Uses the recording that holds the words. Recordings without word timings are transcribed
     /// again first, on this phone.
-    nonisolated private static func render(_ clip: ClipSpec, title: String, recordings: [URL], folder: URL, name: String, slides: ClipSlides?,
-                                           progress: @escaping @Sendable (Double) -> Void) async throws {
+    nonisolated private static func score(_ clip: ClipSpec, title: String, recordings: [URL], sound: URL, slides: ClipSlides?) async throws -> ClipScore {
         var problem: Error = ClipPlan.Problem.notFound
         for url in recordings {
             if TimedTranscriptStore.load(for: url) == nil { _ = await Transcriber.transcribe(url: url, requireTiming: true) }
             guard let transcript = TimedTranscriptStore.load(for: url) else { continue }
             do {
-                _ = try await ClipRenderer.render(clip, title: title, recording: url, transcript: transcript, folder: folder, name: name, slides: slides, progress: progress)
-                return
+                return try ClipRenderer.compose(clip, title: title, recording: url, transcript: transcript, sound: sound, slides: slides)
             } catch let error as ClipPlan.Problem { problem = error }
         }
         throw problem
     }
 }
 
-/// A voice clip in the Feed: its first words with a play button, or how far the making is.
+/// A voice clip in the Feed: its first words with a play button. It plays as soon as its sound is cut:
+/// until the video is made, the same pictures are drawn while it plays.
 struct VoiceClipView: View {
     @ObservedObject private var clips = VoiceClipStore.shared
     @Environment(\.scenePhase) private var scenePhase
     let block: Block
     @State private var player: AVPlayer?
+    /// Set while the clip plays without its video. It stays when the video arrives, so that nothing jumps.
+    @State private var live: VoiceClipStore.Preview?
 
     var body: some View {
         Group {
-            switch clips.state(of: block) {
-            case .ready(let files):
+            if let live, let player {
+                ClipStage(score: live.score, player: player) { stop() }
+                    .aspectRatio(9 / 16, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: 560)
+                    .background(.black)
+            } else if case .ready(let files) = clips.state(of: block) {
                 if let player {
                     VideoPlayer(player: player)
                         .aspectRatio(9 / 16, contentMode: .fit)
                         .frame(maxWidth: .infinity, maxHeight: 560)
                         .background(.black)
                 } else {
-                    Button { play(files.video) } label: {
-                        Still(url: files.still)
-                            .overlay {
-                                Image(systemName: "play.fill").font(.title).foregroundStyle(.white)
-                                    .padding(18).background(.black.opacity(0.55), in: Circle())
-                            }
+                    playButton(Still(url: files.still, preview: clips.preview(of: block)?.still)) { play(files.video) }
+                }
+            } else if let preview = clips.preview(of: block) {
+                playButton(Still(preview: preview.still)) {
+                    live = preview
+                    play(preview.sound)
+                }
+            } else {
+                switch clips.state(of: block) {
+                case .failed(let message):
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                        Button("Try again") { clips.prepare(block, again: true) }.font(.footnote)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Play clip")
-                }
-            case .failed(let message):
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(message).font(.footnote).foregroundStyle(.secondary)
-                    Button("Try again") { clips.prepare(block, again: true) }.font(.footnote)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            case .making(let done):
-                VStack(alignment: .leading, spacing: 8) {
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                case .waiting, .making:
                     HStack {
-                        // Before the first picture is drawn, the words are looked up in the recording.
-                        Label(done == 0 ? "Finding the words in your recording…" : "Making your clip…", systemImage: "waveform")
+                        Label("Finding the words in your recording…", systemImage: "waveform")
                         Spacer()
-                        if done > 0 { Text(done, format: .percent.precision(.fractionLength(0))).monospacedDigit() } else { ProgressView() }
+                        ProgressView()
                     }
-                    if done > 0 { ProgressView(value: min(1, done)) }
-                    Text("Keep SlowClaw open until it is done.").foregroundStyle(.secondary)
+                    .font(.footnote)
+                    .padding(12)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                case nil, .ready:
+                    Label("Your clip is made on this iPhone while SlowClaw is open.", systemImage: "waveform").font(.footnote).foregroundStyle(.secondary)
                 }
-                .font(.footnote)
-                .padding(12)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
-            case .waiting:
-                Label("Next in line: your clip is made after the one before it.", systemImage: "clock").font(.footnote).foregroundStyle(.secondary)
-            case nil:
-                Label("Your clip is made on this iPhone while SlowClaw is open.", systemImage: "waveform").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .onAppear { clips.prepare(block) }
-        .onChange(of: block) { player?.pause(); player = nil; clips.prepare(block) }
+        .onChange(of: block) { stop(); clips.prepare(block) }
         .onChange(of: scenePhase) { _, phase in if phase == .active { clips.prepare(block) } }
         .onDisappear { player?.pause() }
+    }
+
+    private func stop() {
+        player?.pause()
+        player = nil
+        live = nil
+    }
+
+    private func playButton(_ still: Still, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            still.overlay {
+                Image(systemName: "play.fill").font(.title).foregroundStyle(.white)
+                    .padding(18).background(.black.opacity(0.55), in: Circle())
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Play clip")
     }
 
     private func play(_ url: URL) {
@@ -256,14 +348,15 @@ struct VoiceClipView: View {
     }
 
     private struct Still: View {
-        let url: URL
-        @State private var image: UIImage?
+        var url: URL?
+        var preview: UIImage?
+        @State private var file: UIImage?
         var body: some View {
             Color.black
                 .aspectRatio(9 / 16, contentMode: .fit)
-                .overlay { if let image { Image(uiImage: image).resizable().scaledToFit() } }
+                .overlay { if let image = file ?? preview { Image(uiImage: image).resizable().scaledToFit() } }
                 .frame(maxWidth: .infinity, maxHeight: 560)
-                .task(id: url) { image = UIImage(contentsOfFile: url.path) }
+                .task(id: url) { if let url { file = UIImage(contentsOfFile: url.path) } }
         }
     }
 }

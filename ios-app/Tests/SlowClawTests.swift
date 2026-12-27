@@ -701,6 +701,28 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertGreaterThan(second[2], 200); XCTAssertLessThan(second[0], 60)
     }
 
+    /// Frames are only drawn again when something in them moved.
+    func testAFrameIsDrawnAgainOnlyWhenItChanged() throws {
+        let words = ["One", "two", "three", "four"].enumerated().map { ClipPlan.Word(text: $1, start: Double($0) + 1) }
+        let score = ClipScore(title: "Counting", words: words, bars: ClipScore.bars([Float](repeating: 0.1, count: 48_000 * 6)), length: 6, mood: .calm)
+        let picture = try XCTUnwrap(ClipPicture(score, scale: 0.25))
+        let moments = (0..<180).map { picture.moment(at: Double($0) / 30) }
+        let drawn = 1 + zip(moments, moments.dropFirst()).filter { $0 != $1 }.count
+        XCTAssertGreaterThan(drawn, 50)
+        XCTAssertLessThan(drawn, 130)
+        XCTAssertNotEqual(picture.moment(at: 1.95), picture.moment(at: 2.0))
+
+        // A frame shows the same whether it is drawn alone or after others.
+        func pixels(_ picture: ClipPicture, _ time: Double) throws -> [UInt8] {
+            let canvas = try XCTUnwrap(ClipPicture.canvas(scale: 0.25))
+            picture.draw(at: time, in: canvas)
+            let data = try XCTUnwrap(canvas.data).assumingMemoryBound(to: UInt8.self)
+            return Array(UnsafeBufferPointer(start: data, count: canvas.bytesPerRow * canvas.height))
+        }
+        for time in [0.2, 1.4, 3.3] { _ = try pixels(picture, time) }
+        XCTAssertEqual(try pixels(picture, 2.5), try pixels(try XCTUnwrap(ClipPicture(score, scale: 0.25)), 2.5))
+    }
+
     func testClipRows() {
         var row: [String: Any] = ["id": "b1", "work_id": "voice-clips", "stage": "video", "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z",
                                   "clip": ["journal_id": "j1", "quotes": ["One two three"], "mood": "warm"]]
@@ -762,7 +784,17 @@ final class VoiceClipTests: XCTestCase {
         try AVAudioFile(forWriting: recording, settings: format.settings).write(from: buffer)
 
         let spec = ClipSpec(journalID: "j1", quotes: [t.text], mood: .calm)
-        let files = try await ClipRenderer.render(spec, title: "Counting", recording: recording, transcript: t, folder: folder, name: "Counting")
+        var clock = Date()
+        func took(_ what: String) { print("TIMING", what, String(format: "%.2f s", Date().timeIntervalSince(clock))); clock = Date() }
+        let cut = folder.appendingPathComponent("sound.m4a")
+        let score = try ClipRenderer.compose(spec, title: "Counting", recording: recording, transcript: t, sound: cut)
+        took("until the clip can be played")
+        // What is played before the video is there lasts as long as the video.
+        XCTAssertEqual(try ClipAudio.read(cut).count, Int(score.length * ClipAudio.rate), accuracy: 4800)
+        XCTAssertNotNil(score.still(scale: ClipPicture.screenScale))
+        took("still")
+        let files = try await ClipRenderer.film(score, sound: cut, folder: folder, name: "Counting")
+        took("video of \(score.length) s")
         let video = AVURLAsset(url: files.video)
         let pictures = try await video.loadTracks(withMediaType: .video), sound = try await video.loadTracks(withMediaType: .audio)
         XCTAssertEqual(pictures.count, 1)
@@ -820,6 +852,35 @@ final class OpenModelTests: XCTestCase {
             XCTAssertEqual(SVGCheck.aspect(svg), 0.8, accuracy: 0.001)
         }
         XCTAssertNil(OpenCard.lines(String(repeating: "longerwords ", count: 40)))
+    }
+
+    func testPictureStory() throws {
+        func answer(_ n: Int, _ words: String = "A bench waits <for> nobody") -> String {
+            let slides = (0..<n).map { _ in ["words": words, "picture": "A bench"] }
+            let v: [String: Any] = ["title": "Benches", "world": "A park", "slides": slides, "mood": "warm"]
+            return String(decoding: try! JSONSerialization.data(withJSONObject: v), as: UTF8.self)
+        }
+        XCTAssertNil(OpenPrompt.draft(answer(3), kind: .story, entry: ""))
+        XCTAssertNil(OpenPrompt.draft(answer(7), kind: .story, entry: ""))
+        XCTAssertNil(OpenPrompt.draft(answer(4, String(repeating: "many words ", count: 20)), kind: .story, entry: ""))
+        let d = try XCTUnwrap(OpenPrompt.draft(answer(4), kind: .story, entry: "")), plan = try XCTUnwrap(d.plan)
+        XCTAssertEqual(d.body.components(separatedBy: "\n\n").count, 4)
+
+        var s = OpenStory(id: "open:s", workID: OpenKind.story.workID, idea: nil, journalID: "j", title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes)
+        XCTAssertFalse(s.request.contains("<before>"))
+        let ground = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"9\" height=\"9\"/><circle r=\"4\"/><path d=\"M0 0H9V9Z\"/></svg>"
+        s.take(ground)
+        XCTAssertTrue(s.request.contains("<before>") && s.request.hasSuffix("Draw picture 2 of 4."))
+        XCTAssertNil(s.pictures)
+        // Three bad answers leave a plain ground, and the story goes on.
+        for _ in 0..<3 { s.take("no") }
+        XCTAssertEqual(s.drawn, [ground, ""])
+        s.take(ground); s.take(ground)
+        let all = try XCTUnwrap(s.pictures)
+        XCTAssertEqual(all.count, 4)
+        for svg in all { XCTAssertTrue(SVGCheck.isSafe(svg) && XMLParser(data: Data(svg.utf8)).parse()) }
+        XCTAssertEqual(SVGCheck.words(all[1]), "A bench waits <for> nobody")
+        XCTAssertTrue(all[3].contains("SlowClaw"))
     }
 
     func testOnlyPlainDrawingsAreUsed() throws {

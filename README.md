@@ -58,7 +58,8 @@ Works and blocks are read-only in the apps; your reactions are the only thing th
 **Voice clips** are short podcast-style pieces of your recordings, in your own voice. When an entry holds a
 passage worth hearing by itself, or you say "make a clip of this", the agent names the passage and a
 mood. Your iPhone cuts it from the recording, takes out pauses, fillers and repeated lines, adds soft music and shows the words
-as you say them, with pictures that the agent drew for it and that change with your words. Share it as a vertical video. **Publish** uploads that one clip
+as you say them, with pictures that the agent drew for it and that change with your words. It plays as soon as the sound is
+cut; the vertical video is made after that, and **Share** and **Publish** wait for it. **Publish** uploads that one clip
 and puts it on zanynik.com and in the commons; the recording itself never leaves the phone.
 
 **Quote cards** (a short message on an upright picture) and **short posts** are the quickest things to
@@ -66,6 +67,7 @@ share. The agent makes at most two of each a day. Publish puts them in the commo
 
 **Picture stories** are several upright pictures to swipe through, with dots under them: an idea explained step by step, or a scene of a
 script told in pictures. At most two a day. The commons lists them on a page of their own, slowclaw.social/commons/picture-stories/. Share hands all pictures to another app in order, for example for an Instagram carousel.
+The open model makes them too, straight from a journal idea and without a script: 4 to 6 pictures in one place that change with the thought, at most two a week. They come into the Feed when the last picture is drawn.
 
 **Projects** shows each collection as a cover with its title, the most recently worked on first, and the
 single pieces by kind. The top of the Feed shows when the agent last ran.

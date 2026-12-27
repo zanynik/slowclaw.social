@@ -137,20 +137,23 @@ struct PublishSheet: View {
                 let named = !cleanName.isEmpty && !(hasPage && cleanName == UserDefaults.standard.string(forKey: PublishSheet.nameKey))
                 // The same words as below: the server compares them.
                 try await cloud.check((named ? [[cleanName.split(whereSeparator: \.isWhitespace).joined(separator: " ")]] : [])
-                    + (block.isOpen ? [[title, block.body, block.svg ?? "", about.summary] + about.subjects]
+                    + (block.isOpen ? [[title, block.body, block.svg ?? ""] + (block.isSlideshow ? [(block.slides ?? []).joined()] : []) + [about.summary] + about.subjects]
                         : [Self.words(block, title: title, about: about)] + (book.map { [[$0.title, $0.summary, $0.cover ?? ""]] } ?? [])))
                 if named {
                     _ = try await cloud.value("commons_set_name", ["p_name": cleanName])
                     UserDefaults.standard.set(cleanName, forKey: PublishSheet.nameKey)
                 }
                 if block.clip != nil {
-                    guard let files = VoiceClipStore.shared.files(for: block) else { throw CloudSync.CloudError(message: "The clip is not ready yet. Play it once, then try again.") }
+                    // Waits for the video when it is still being made.
+                    let files = try await VoiceClipStore.shared.finished(block)
                     _ = try await cloud.uploadClip(block: block.id, file: files.video)
                 }
-                let answer = block.isOpen ? try await cloud.value("commons_publish_mine", [
+                var mine: [String: Any] = [
                     "p_block": block.id, "p_kind": kind?.workKind ?? "", "p_title": title, "p_body": block.body,
                     "p_svg": block.svg.map { $0 as Any } ?? NSNull(), "p_summary": about.summary, "p_ideas": about.subjects,
-                ]) : try await cloud.value("commons_publish_now", ["p_block": block.id, "p_summary": about.summary, "p_ideas": about.subjects])
+                ]
+                if block.isSlideshow { mine["p_slides"] = block.slides }
+                let answer = block.isOpen ? try await cloud.value("commons_publish_mine", mine) : try await cloud.value("commons_publish_now", ["p_block": block.id, "p_summary": about.summary, "p_ideas": about.subjects])
                 guard let piece = answer as? String else { throw CloudSync.CloudError(message: "It was not published. Try again later.") }
                 works.published(block.id, as: piece)
                 await cloud.sync()
