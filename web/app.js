@@ -396,7 +396,23 @@ function authView(mode = 'signin', message = '') {
         } }, 'Forgot password')))),
       note,
       h('p', { class: 'small muted' }, h('a', { href: 'support/' }, 'Help'), ' · ', h('a', { href: 'privacy/' }, 'Privacy'), ' · ', h('a', { href: 'terms/' }, 'Rules and terms')),
-      commonsLatest());
+      commonsFinds(), commonsLatest());
+}
+
+// The newest cards about good things elsewhere on the web, for the same visitors. Written by tools/commons/finds.mjs.
+function commonsFinds() {
+  const box = h('section', { class: 'latest', hidden: true });
+  fetch('commons/finds/latest.json').then(res => res.ok ? res.json() : []).then(finds => {
+    if (!finds.length) return;
+    box.replaceChildren(
+      h('h2', {}, 'Finds'),
+      h('p', { class: 'small muted' }, 'Good things from around the web, in short cards.'),
+      h('ul', {}, finds.map(f => h('li', {}, h('a', { href: '/commons/finds/' + encodeURIComponent(f.id) + '/' }, f.hook),
+        h('p', { class: 'small muted' }, f.source + ' · ' + f.kind)))),
+      h('a', { href: '/commons/finds/' }, 'All finds →'));
+    box.hidden = false;
+  }).catch(() => {});
+  return box;
 }
 
 // What people have published lately, for visitors who are not signed in. Written by tools/commons/build.mjs.

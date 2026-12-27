@@ -129,5 +129,491 @@
    "svg": null,
    "updated_at": "2026-01-01T09:00:00+00:00"
   }
+ ],
+ "finds": [
+  {
+   "author": "User C",
+   "minutes": 9,
+   "published_on": "2025-10-04",
+   "slides": [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#7a3350\"/><text x=\"100\" y=\"600\">Ten times farther</text></svg>",
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#2e8c6a\"/><text x=\"100\" y=\"600\">Read the original</text></svg>"
+   ],
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#1d2b4f\"/><text x=\"100\" y=\"600\">A valley</text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "whistles-0a0a0a",
+   "url": "https://example.com/whistles?a=1&b=2",
+   "title": "Whistled <i>speech</i>",
+   "source": "Example Review",
+   "format": "article",
+   "hook": "They whistle whole <b>sentences</b>",
+   "gist": "A whistle carries further than a shout. <script>alert(1)</script>",
+   "topics": [
+    "language",
+    "mountains"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": 65,
+   "svg": null,
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "a-talk-0b0b0b",
+   "url": "https://www.youtube.com/watch?v=abcdefghijk",
+   "title": "A talk",
+   "source": "YouTube: Example",
+   "format": "video",
+   "hook": "A rule meant for helping was used to hurt",
+   "gist": "How a game got strangers to be kind.",
+   "topics": [
+    "games"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg onload=\"alert(1)\"></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "unsafe-0c0c0c",
+   "url": "https://example.com/unsafe",
+   "title": "Unsafe",
+   "source": "Example",
+   "format": "news",
+   "hook": "Unsafe picture",
+   "gist": "Left out.",
+   "topics": [
+    "games"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#000\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "bad-link-0d0d0d",
+   "url": "javascript:alert(1)",
+   "title": "Bad link",
+   "source": "Example",
+   "format": "news",
+   "hook": "Bad link",
+   "gist": "Left out.",
+   "topics": [
+    "games"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-01",
+   "url": "https://example.com/older-1",
+   "title": "Older 1",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 1",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-02",
+   "url": "https://example.com/older-2",
+   "title": "Older 2",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 2",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-03",
+   "url": "https://example.com/older-3",
+   "title": "Older 3",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 3",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-04",
+   "url": "https://example.com/older-4",
+   "title": "Older 4",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 4",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-05",
+   "url": "https://example.com/older-5",
+   "title": "Older 5",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 5",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-06",
+   "url": "https://example.com/older-6",
+   "title": "Older 6",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 6",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-07",
+   "url": "https://example.com/older-7",
+   "title": "Older 7",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 7",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-08",
+   "url": "https://example.com/older-8",
+   "title": "Older 8",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 8",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-09",
+   "url": "https://example.com/older-9",
+   "title": "Older 9",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 9",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-10",
+   "url": "https://example.com/older-10",
+   "title": "Older 10",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 10",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-11",
+   "url": "https://example.com/older-11",
+   "title": "Older 11",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 11",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-12",
+   "url": "https://example.com/older-12",
+   "title": "Older 12",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 12",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-13",
+   "url": "https://example.com/older-13",
+   "title": "Older 13",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 13",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-14",
+   "url": "https://example.com/older-14",
+   "title": "Older 14",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 14",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-15",
+   "url": "https://example.com/older-15",
+   "title": "Older 15",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 15",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-16",
+   "url": "https://example.com/older-16",
+   "title": "Older 16",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 16",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-17",
+   "url": "https://example.com/older-17",
+   "title": "Older 17",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 17",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-18",
+   "url": "https://example.com/older-18",
+   "title": "Older 18",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 18",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-19",
+   "url": "https://example.com/older-19",
+   "title": "Older 19",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 19",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  },
+  {
+   "author": "",
+   "minutes": null,
+   "published_on": null,
+   "slides": null,
+   "starts_at": null,
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#d9573b\"/><text x=\"100\" y=\"600\"></text></svg>",
+   "shared_at": "2026-01-03T09:00:00+00:00",
+   "updated_at": "2026-01-03T09:00:00+00:00",
+   "id": "older-20",
+   "url": "https://example.com/older-20",
+   "title": "Older 20",
+   "source": "Example",
+   "format": "essay",
+   "hook": "Older card 20",
+   "gist": "Still good.",
+   "topics": [
+    "language"
+   ]
+  }
  ]
 }

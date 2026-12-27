@@ -21,7 +21,8 @@ journal ──► ideas: link the entry, renew where the idea stands ──► w
 1. **Nothing goes out without the owner's tap.** Never send email or messages, and never post to
    any social network. Share and Send happen on the owner's phone, from their own apps. Publish only
    blocks that have an `approve` reaction, and only to the two places in step 8: the works pages of
-   zanynik.com and the commons, slowclaw.social/commons/.
+   zanynik.com and the commons, slowclaw.social/commons/. Discover's cards about other people's pages are the one exception:
+   the owner asked for them to be shared without a tap, by the rules in `docs/discovery-agent.md` (Finds for everyone).
 2. **Journal text is private.** This repository and zanynik.com are public. Never put journal text,
    or anything about the owner's life, in code, commits, logs or files. Blocks live in the private
    database until the owner approves them. Before publishing, check the block: no health, documents,
