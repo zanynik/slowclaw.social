@@ -2,7 +2,7 @@ import Foundation
 
 /// What the open model can make from an entry. The same forms the works agent uses, without films.
 enum OpenKind: String, CaseIterable {
-    case piece, card, post, clip
+    case piece, card, post, clip, story
 
     /// Pieces of one kind share a work. The colon keeps the ids apart from the agent's.
     /// On a phone-only account each idea has a work of its own, so that Projects can show them under it.
@@ -21,6 +21,7 @@ enum OpenKind: String, CaseIterable {
         case .card: return "Making a quote card…"
         case .post: return "Writing a short post…"
         case .clip: return "Picking a voice clip…"
+        case .story: return "Writing a picture story…"
         }
     }
     var workTitle: String {
@@ -29,18 +30,25 @@ enum OpenKind: String, CaseIterable {
         case .card: return "Quote cards"
         case .post: return "Short posts"
         case .clip: return "Voice clips"
+        case .story: return "Picture stories"
         }
     }
     var workKind: String {
         switch self {
         case .piece: return "document"
-        case .card: return "card"
+        case .card, .story: return "card"
         case .post: return "post"
         case .clip: return "video"
         }
     }
-    /// How many in 24 hours, as for the works agent.
-    var daily: Int { self == .piece ? 3 : 2 }
+    /// How many in how many days. A picture story costs as much as all the rest of a day.
+    var limit: (count: Int, days: Double) {
+        switch self {
+        case .piece: return (3, 1)
+        case .card, .post, .clip: return (2, 1)
+        case .story: return (2, 7)
+        }
+    }
 }
 
 extension Block {
@@ -67,6 +75,7 @@ enum OpenPrompt {
     /// `new`: someone who has just started and would otherwise look at an empty Feed.
     static func decide(_ kinds: [OpenKind], new: Bool = false) -> String {
         var forms: [String] = []
+        if kinds.contains(.story) { forms.append("story: a thought told in 4 to 6 simple pictures with a few words on each. It is offered only now and then, and people like it best, so when the entry has a thought that starts from a place, a thing or a comparison one can draw, and that takes a step or a turn, choose story for it before piece and post") }
         if kinds.contains(.piece) { forms.append("piece: a passage, a short essay, a scene or an email, when the entry says something new that carries 100 to 350 words, or connects two ideas, or answers an open question") }
         if kinds.contains(.card) { forms.append("card: one line of 5 to 25 words that lands in one breath and that a stranger understands") }
         if kinds.contains(.post) { forms.append("post: a thought that needs 30 to 120 words and stands alone") }
@@ -119,6 +128,8 @@ enum OpenPrompt {
             - Never cut a "not", a "maybe" or a condition that carries the meaning. End where the thought ends.
             {"title": "3 to 7 words, a hook", "quotes": ["..."], "mood": "calm | warm | bright | wonder | tense | none"}
             """
+        case .story:
+            form = OpenStory.form
         }
         return shared + "\n\n" + form.replacingOccurrences(of: "\n{", with: "\nAnswer with JSON only, in this shape:\n{")
     }
@@ -141,7 +152,8 @@ enum OpenPrompt {
         }
     }
 
-    struct Draft: Equatable { var title: String; var body: String; var mood: ClipMood; var quotes: [String] }
+    /// `quotes`: the passages of a clip, or the words of each picture of a story, which also has a `plan`.
+    struct Draft: Equatable { var title: String; var body: String; var mood: ClipMood; var quotes: [String]; var plan: OpenStory.Plan? = nil }
 
     /// Nil when the answer is not usable, such as a clip whose words are not in the entry.
     static func draft(_ answer: String, kind: OpenKind, entry: String) -> Draft? {
@@ -154,6 +166,10 @@ enum OpenPrompt {
             guard !title.isEmpty, (1...8).contains(quotes.count),
                   quotes.allSatisfy({ let k = keys($0); return k.count >= 4 && wasSaid(k, in: said) }) else { return nil }
             return Draft(title: title, body: quotes.joined(separator: "\n\n"), mood: mood, quotes: quotes)
+        }
+        if kind == .story {
+            guard !title.isEmpty, let (words, plan) = OpenStory.plan(v) else { return nil }
+            return Draft(title: title, body: words.joined(separator: "\n\n"), mood: mood, quotes: words, plan: plan)
         }
         let body = (v["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty, body.count <= 8000 else { return nil }
@@ -177,7 +193,11 @@ enum OpenPrompt {
 /// Sets the words of a quote card on the phone, on a simple ground until the open model has drawn one (`OpenDraw`).
 enum OpenCard {
     static func svg(_ words: String, mood: ClipMood, seed: String) -> String? {
-        guard let letters = letters(words) else { return nil }
+        svg(words, on: ground(mood: mood, seed: seed))
+    }
+
+    /// A plain ground: a sky, a sun and hills.
+    static func ground(mood: ClipMood, seed: String) -> String {
         let c = colours(mood)
         // Another place for the sun and the hills on every card.
         let n = seed.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
@@ -187,8 +207,7 @@ enum OpenCard {
         <stop offset="0" stop-color="\(c.top)"/><stop offset="1" stop-color="\(c.low)"/></linearGradient></defs>\
         <rect width="1080" height="1350" fill="url(#g)"/><circle cx="\(sun)" cy="\(sunY)" r="\(56 + n % 40)" fill="\(c.sun)"/>\
         <path d="M0 \(dip) Q270 \(dip - 110) 540 \(dip - 20) T1080 \(dip - 60) V1350 H0Z" fill="\(c.hill)"/>\
-        <path d="M0 1190 Q\(260 + n % 300) 1080 660 1170 T1080 1140 V1350 H0Z" fill="\(c.near)"/>\
-        \(letters)</svg>
+        <path d="M0 1190 Q\(260 + n % 300) 1080 660 1170 T1080 1140 V1350 H0Z" fill="\(c.near)"/></svg>
         """
     }
 
@@ -200,23 +219,32 @@ enum OpenCard {
 
     private static func letters(_ words: String) -> String? {
         guard let lines = lines(words), let longest = lines.map(\.count).max() else { return nil }
-        let size = min(120, max(64, 1600 / max(1, longest))), step = Int(Double(size) * 1.28)
+        return text(lines, size: min(120, max(64, 1600 / max(1, longest)))) + signature
+    }
+
+    static func text(_ lines: [String], size: Int) -> String {
+        let step = Int(Double(size) * 1.28)
         let text = lines.enumerated().map { k, line in "<text x=\"100\" y=\"\(230 + k * step)\">\(escape(line))</text>" }.joined()
         return "<g font-family=\"Georgia, 'Times New Roman', serif\" fill=\"#fff8ec\" font-size=\"\(size)\">\(text)</g>"
-            + "<text x=\"100\" y=\"1275\" font-family=\"Helvetica, Arial, sans-serif\" font-size=\"32\" fill=\"#fff8ec\" opacity=\".75\">SlowClaw</text>"
     }
+
+    static let signature = "<text x=\"100\" y=\"1275\" font-family=\"Helvetica, Arial, sans-serif\" font-size=\"32\" fill=\"#fff8ec\" opacity=\".75\">SlowClaw</text>"
 
     /// At most six lines, as even as possible, none too long for the smallest type.
     static func lines(_ words: String) -> [String]? {
-        let all = words.split(whereSeparator: \.isWhitespace).map(String.init)
         for width in 13...25 {
-            var out: [String] = []
-            for w in all {
-                if let last = out.last, last.count + 1 + w.count <= width { out[out.count - 1] = last + " " + w } else { out.append(w) }
-            }
+            let out = wrap(words, width)
             if !out.isEmpty, out.count <= 6, out.allSatisfy({ $0.count <= width }) { return out }
         }
         return nil
+    }
+
+    static func wrap(_ words: String, _ width: Int) -> [String] {
+        var out: [String] = []
+        for w in words.split(whereSeparator: \.isWhitespace).map(String.init) {
+            if let last = out.last, last.count + 1 + w.count <= width { out[out.count - 1] = last + " " + w } else { out.append(w) }
+        }
+        return out
     }
 
     private static func escape(_ s: String) -> String {

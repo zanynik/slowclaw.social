@@ -40,6 +40,7 @@ enum OpenDraw {
         switch kind {
         case .piece, .post: return scene
         case .card: return card
+        case .story: return OpenStory.drawing
         case .clip: return nil
         }
     }
@@ -49,7 +50,7 @@ enum OpenDraw {
         guard let a = answer.range(of: "<svg", options: .caseInsensitive), let b = answer.range(of: "</svg>", options: [.caseInsensitive, .backwards]),
               a.lowerBound < b.lowerBound else { return nil }
         let svg = String(answer[a.lowerBound..<b.upperBound])
-        guard svg.count <= 30_000, SVGCheck.isSafe(svg), abs(SVGCheck.aspect(svg) - (kind == .card ? 0.8 : 16.0 / 9)) < 0.01 else { return nil }
+        guard svg.count <= (kind == .story ? 14_000 : 30_000), SVGCheck.isSafe(svg), abs(SVGCheck.aspect(svg) - ([.card, .story].contains(kind) ? 0.8 : 16.0 / 9)) < 0.01 else { return nil }
         let shapes = Shapes(), parser = XMLParser(data: Data(svg.utf8))
         parser.delegate = shapes
         return parser.parse() && shapes.plain && shapes.drawn >= 3 ? svg : nil

@@ -3,9 +3,12 @@ import UIKit
 
 /// Draws one frame of a voice clip: a slow, soft background, the title, the words that are being
 /// said, and the sound wave filling up. 1080 × 1920, for Reels, Shorts and Stories.
-struct ClipPicture {
+/// It keeps what it has drawn, so use one from a single thread at a time.
+final class ClipPicture: @unchecked Sendable {
     static let size = CGSize(width: 1080, height: 1920)
     static let framesPerSecond = 30
+    /// Sharp enough for the card in the Feed.
+    static let screenScale: CGFloat = 0.75
 
     let title: String
     let pages: [[ClipPlan.Word]]
@@ -16,6 +19,15 @@ struct ClipPicture {
     private let look: Look
     /// The background is drawn small and enlarged: it is all blur, and this keeps rendering quick.
     private let small: CGContext
+    /// Enlarging it is still the slowest part. It moves so slowly that ten times a second is enough, so
+    /// it is kept here in full size, with the title.
+    private let backdrop: CGContext
+    private var backdropImage: CGImage?
+    private var backdropStep = -1
+    private static let backdropsPerSecond = 10.0
+    private let scale: CGFloat
+    /// The size of the words on each page and the room they take, measured once.
+    private var fits: [Int: (points: Int, frame: CGRect)] = [:]
 
     struct Look {
         var top: UIColor, bottom: UIColor, glows: [UIColor], accent: UIColor
@@ -34,62 +46,116 @@ struct ClipPicture {
     }
 
     /// `words` and `voice` are timed from the start of the clip, music included.
-    init?(title: String, words: [ClipPlan.Word], voice: [Float], length: Double, mood: ClipMood, slides: ClipSlides? = nil) {
+    convenience init?(title: String, words: [ClipPlan.Word], voice: [Float], length: Double, mood: ClipMood, slides: ClipSlides? = nil) {
+        self.init(ClipScore(title: title, words: words, bars: ClipScore.bars(voice), length: length, mood: mood, slides: slides))
+    }
+
+    /// `scale` makes a smaller picture, for the screen: it expects a context of `size` times `scale`.
+    init?(_ score: ClipScore, scale: CGFloat = 1) {
+        let space = CGColorSpaceCreateDeviceRGB()
         guard let small = CGContext(data: nil, width: 270, height: 480, bitsPerComponent: 8, bytesPerRow: 0,
-                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+                                    space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let backdrop = Self.canvas(scale: scale) else { return nil }
         self.small = small
-        self.title = title
-        self.pages = ClipPlan.pages(words)
-        self.length = length
-        look = .of(mood)
-        let turns = slides.map { ClipPlan.turns(words, cues: $0.cues, count: $0.images.count) } ?? []
+        self.backdrop = backdrop
+        self.scale = scale
+        title = score.title
+        pages = ClipPlan.pages(score.words)
+        length = score.length
+        bars = score.bars
+        look = .of(score.mood)
+        let turns = score.slides.map { ClipPlan.turns(score.words, cues: $0.cues, count: $0.images.count) } ?? []
         // Brought to their size once, and a little larger because they move closer.
-        self.slides = zip(slides?.images ?? [], turns).map { (Self.fitted($0, ground: Look.of(mood).bottom), $1) }
-        let count = 56
-        let levels = ClipAudio.levels(voice, step: max(1, (voice.count + count - 1) / count))
-        let top = max(levels.max() ?? 0, 0.0001)
-        bars = levels.map { CGFloat(($0 / top).squareRoot()) }
+        slides = zip(score.slides?.images ?? [], turns).map { (Self.fitted($0, ground: Look.of(score.mood).bottom, scale: scale), $1) }
+    }
+
+    /// A bitmap for a picture at `scale`, laid out like the frames of the video.
+    static func canvas(scale: CGFloat) -> CGContext? {
+        CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    }
+
+    /// The moment whose picture stands for the clip: the first words are lit up.
+    var stillTime: Double { min(max(0, length - 0.05), (pages.first?.last?.start ?? 1) + 0.1) }
+
+    /// Everything a frame depends on. Two frames with the same moment are the same picture.
+    struct Moment: Equatable { var backdrop: Int, page: Int?, word: Int?, bars: Int, picture: Double? }
+
+    func moment(at time: Double) -> Moment {
+        let page = page(at: time)
+        return Moment(backdrop: Int(time * Self.backdropsPerSecond), page: page,
+                      word: page.flatMap { pages[$0].lastIndex { $0.start <= time } },
+                      bars: bars.indices.filter { played($0, time) }.count, picture: slides.isEmpty ? nil : time)
     }
 
     func draw(at time: Double, in context: CGContext) {
         let size = Self.size
+        context.saveGState()
+        context.scaleBy(x: scale, y: scale)
+        renewBackdrop(time)
+        if let image = backdropImage {
+            context.saveGState()
+            context.setBlendMode(.copy)
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(origin: .zero, size: size))
+            context.restoreGState()
+        }
         context.interpolationQuality = .medium
-        background(time)
-        if let image = small.makeImage() { context.draw(image, in: CGRect(origin: .zero, size: size)) }
 
         // UIKit text wants the origin at the top left.
-        context.saveGState()
         context.translateBy(x: 0, y: size.height)
         context.scaleBy(x: 1, y: -1)
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext(); context.restoreGState() }
+        if slides.isEmpty {
+            words(time)
+            wave(time)
+        } else {
+            pictures(time)
+            words(time, middle: 1530, height: 230, largest: 64, smallest: 40)
+            wave(time, middle: 1730, tallest: 70)
+        }
+    }
 
+    /// Background and title.
+    private func renewBackdrop(_ time: Double) {
+        let step = Int(time * Self.backdropsPerSecond)
+        guard step != backdropStep || backdropImage == nil else { return }
+        backdropStep = step
+        backdropImage = nil
+        let size = Self.size
+        background(Double(step) / Self.backdropsPerSecond)
+        backdrop.saveGState()
+        backdrop.scaleBy(x: scale, y: scale)
+        backdrop.interpolationQuality = .medium
+        if let image = small.makeImage() { backdrop.draw(image, in: CGRect(origin: .zero, size: size)) }
+        backdrop.translateBy(x: 0, y: size.height)
+        backdrop.scaleBy(x: 1, y: -1)
+        UIGraphicsPushContext(backdrop)
         let centred = NSMutableParagraphStyle()
         centred.alignment = .center
-        if !slides.isEmpty {
+        if slides.isEmpty {
+            NSAttributedString(string: title, attributes: [
+                .font: UIFont.systemFont(ofSize: 44, weight: .semibold), .foregroundColor: look.accent, .paragraphStyle: centred,
+            ]).draw(with: CGRect(x: 110, y: 270, width: size.width - 220, height: 170),
+                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+        } else {
             centred.lineBreakMode = .byTruncatingTail
             NSAttributedString(string: title, attributes: [
                 .font: UIFont.systemFont(ofSize: 40, weight: .semibold), .foregroundColor: look.accent, .paragraphStyle: centred,
             ]).draw(in: CGRect(x: 80, y: 86, width: size.width - 160, height: 54))
-            pictures(time)
-            words(time, middle: 1530, height: 230, largest: 64, smallest: 40)
-            wave(time, middle: 1730, tallest: 70)
-            return
         }
-        NSAttributedString(string: title, attributes: [
-            .font: UIFont.systemFont(ofSize: 44, weight: .semibold), .foregroundColor: look.accent, .paragraphStyle: centred,
-        ]).draw(with: CGRect(x: 110, y: 270, width: size.width - 220, height: 170),
-                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
-        words(time)
-        wave(time)
+        UIGraphicsPopContext()
+        backdrop.restoreGState()
+        backdropImage = backdrop.makeImage()
     }
 
     static let frame = CGRect(x: 60, y: 170, width: 960, height: 1200)
 
-    private static func fitted(_ image: UIImage, ground: UIColor) -> UIImage {
+    private static func fitted(_ image: UIImage, ground: UIColor, scale pixels: CGFloat) -> UIImage {
         let size = CGSize(width: frame.width * 1.05, height: frame.height * 1.05)
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
+        format.scale = pixels
         format.opaque = true
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
             ground.setFill()
@@ -154,25 +220,36 @@ struct ClipPicture {
         }
         let box = CGSize(width: Self.size.width - 180, height: height)
         var frame = CGRect.zero
-        // The largest size that fits.
-        for points in stride(from: largest, through: smallest, by: -8) {
+        func set(_ points: Int) -> UIFont {
             let font = UIFont.systemFont(ofSize: CGFloat(points), weight: .bold)
             text.addAttributes([.font: font, .paragraphStyle: style], range: NSRange(location: 0, length: text.length))
-            frame = text.boundingRect(with: box, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-            let longest = page.map { ($0.text as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-            if frame.height <= box.height, longest <= box.width { break }
+            return font
+        }
+        if let fit = fits[index] {
+            _ = set(fit.points)
+            frame = fit.frame
+        } else {
+            // The largest size that fits.
+            for points in stride(from: largest, through: smallest, by: -8) {
+                let font = set(points)
+                frame = text.boundingRect(with: box, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+                fits[index] = (points, frame)
+                let longest = page.map { ($0.text as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+                if frame.height <= box.height, longest <= box.width { break }
+            }
         }
         text.draw(with: CGRect(x: 90, y: middle - frame.height / 2, width: box.width, height: ceil(frame.height) + 4),
                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
     }
+
+    private func played(_ bar: Int, _ time: Double) -> Bool { Double(bar) / Double(bars.count) <= time / length }
 
     private func wave(_ time: Double, middle: Double = 1500, tallest: Double = 110) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
         let left = 140.0, width = Self.size.width - 280, step = width / Double(bars.count)
         for (i, level) in bars.enumerated() {
             let height = max(8, level * tallest)
-            let played = Double(i) / Double(bars.count) <= time / length
-            context.setFillColor(played ? look.accent.cgColor : UIColor.white.withAlphaComponent(0.25).cgColor)
+            context.setFillColor(played(i, time) ? look.accent.cgColor : UIColor.white.withAlphaComponent(0.25).cgColor)
             let bar = CGRect(x: left + Double(i) * step + step * 0.2, y: middle - height / 2, width: step * 0.6, height: height)
             context.addPath(UIBezierPath(roundedRect: bar, cornerRadius: step * 0.3).cgPath)
             context.fillPath()
@@ -183,6 +260,32 @@ struct ClipPicture {
 /// The pictures of a clip, drawn, and the words at which they change.
 struct ClipSlides: @unchecked Sendable { var images: [UIImage]; var cues: [String] }
 
+/// A clip, cut and mixed: all it takes to play it at once, and to make its video.
+struct ClipScore: @unchecked Sendable {
+    var title: String
+    /// Timed from the start of the clip, music included.
+    var words: [ClipPlan.Word]
+    /// The sound wave, each bar from 0 to 1.
+    var bars: [CGFloat]
+    var length: Double
+    var mood: ClipMood
+    var slides: ClipSlides?
+
+    static func bars(_ voice: [Float]) -> [CGFloat] {
+        let count = 56
+        let levels = ClipAudio.levels(voice, step: max(1, (voice.count + count - 1) / count))
+        let top = max(levels.max() ?? 0, 0.0001)
+        return levels.map { CGFloat(($0 / top).squareRoot()) }
+    }
+
+    /// The picture that stands for the clip until it is played.
+    func still(scale: CGFloat) -> UIImage? {
+        guard let picture = ClipPicture(self, scale: scale), let canvas = ClipPicture.canvas(scale: scale) else { return nil }
+        picture.draw(at: picture.stillTime, in: canvas)
+        return canvas.makeImage().map { UIImage(cgImage: $0) }
+    }
+}
+
 /// Makes the files of one clip: the video, with its sound, and a still for the Feed.
 enum ClipRenderer {
     struct Files: Equatable, Sendable { var video: URL, still: URL }
@@ -192,34 +295,33 @@ enum ClipRenderer {
         var errorDescription: String? { self == .pictures ? "The pictures for this clip could not be drawn." : "The video could not be made." }
     }
 
-    /// `name` is what the files are called when shared. `folder` must exist.
-    static func render(_ spec: ClipSpec, title: String, recording: URL, transcript: TimedTranscript,
-                       folder: URL, name: String, slides: ClipSlides? = nil, progress: @Sendable (Double) -> Void = { _ in }) async throws -> Files {
-        let files = Files(video: folder.appendingPathComponent(name + ".mp4"), still: folder.appendingPathComponent("still.jpg"))
+    /// The quick part: finds the words, cuts, and writes the finished sound to `sound`.
+    static func compose(_ spec: ClipSpec, title: String, recording: URL, transcript: TimedTranscript, sound: URL, slides: ClipSlides? = nil) throws -> ClipScore {
         let source = try AVAudioFile(forReading: recording)
         let duration = Double(source.length) / source.processingFormat.sampleRate
-
         let plan = try ClipPlan.make(spec.quotes, transcript: transcript, duration: duration) { part in
             ClipAudio.loudness(try ClipAudio.read(recording, from: part.start, to: part.end), offset: part.start)
         }
         let voice = ClipAudio.join(try plan.cuts.map { try ClipAudio.read(recording, from: $0.start, to: $0.end) })
         let mix = ClipAudio.mix(voice: voice, music: ClipAudio.music(spec.mood))
-        let sound = folder.appendingPathComponent("sound.m4a")
-        defer { try? FileManager.default.removeItem(at: sound) }
         try ClipAudio.write(mix, to: sound)
-        try Task.checkCancellation()
+        return ClipScore(title: title, words: plan.words.map { ClipPlan.Word(text: $0.text, start: $0.start + ClipAudio.intro) },
+                         bars: ClipScore.bars(mix.voice), length: Double(mix.left.count) / ClipAudio.rate, mood: spec.mood, slides: slides)
+    }
 
-        let length = Double(mix.left.count) / ClipAudio.rate
-        let words = plan.words.map { ClipPlan.Word(text: $0.text, start: $0.start + ClipAudio.intro) }
-        guard let picture = ClipPicture(title: title, words: words, voice: mix.voice, length: length, mood: spec.mood, slides: slides) else { throw Problem.video }
+    /// The slow part: draws every frame. `name` is what the video is called when shared. `folder` must exist.
+    static func film(_ score: ClipScore, sound: URL, folder: URL, name: String, progress: @Sendable (Double) -> Void = { _ in }) async throws -> Files {
+        let files = Files(video: folder.appendingPathComponent(name + ".mp4"), still: folder.appendingPathComponent("still.jpg"))
+        guard let picture = ClipPicture(score) else { throw Problem.video }
         let silent = folder.appendingPathComponent("silent.mp4")
         defer { try? FileManager.default.removeItem(at: silent) }
-        try await draw(picture, to: silent, still: files.still, progress: progress)
+        try score.still(scale: 1)?.jpegData(compressionQuality: 0.85)?.write(to: files.still)
+        try await draw(picture, to: silent, progress: progress)
         try await combine(video: silent, audio: sound, to: files.video)
         return files
     }
 
-    private static func draw(_ picture: ClipPicture, to url: URL, still: URL, progress: @Sendable (Double) -> Void) async throws {
+    private static func draw(_ picture: ClipPicture, to url: URL, progress: @Sendable (Double) -> Void) async throws {
         try? FileManager.default.removeItem(at: url)
         let width = Int(ClipPicture.size.width), height = Int(ClipPicture.size.height), fps = ClipPicture.framesPerSecond
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -236,8 +338,7 @@ enum ClipRenderer {
         guard writer.startWriting() else { throw writer.error ?? Problem.video }
         writer.startSession(atSourceTime: .zero)
         let frames = max(1, Int(picture.length * Double(fps)))
-        // The still shows the first words lit up.
-        let stillFrame = min(frames - 1, Int(((picture.pages.first?.last?.start ?? 1) + 0.1) * Double(fps)))
+        var last: (moment: ClipPicture.Moment, buffer: CVPixelBuffer)?
         do {
             for frame in 0..<frames {
                 try Task.checkCancellation()
@@ -245,21 +346,25 @@ enum ClipRenderer {
                     guard writer.status == .writing else { throw writer.error ?? Problem.video }
                     try await Task.sleep(nanoseconds: 3_000_000)
                 }
+                let time = Double(frame) / Double(fps), moment = picture.moment(at: time)
                 try autoreleasepool {
-                    guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? Problem.video }
-                    var made: CVPixelBuffer?
-                    CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
-                    guard let buffer = made else { throw Problem.video }
-                    CVPixelBufferLockBaseAddress(buffer, [])
-                    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-                    guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
-                                                  bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
-                                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-                    else { throw Problem.video }
-                    picture.draw(at: Double(frame) / Double(fps), in: context)
-                    if frame == stillFrame, let image = context.makeImage() {
-                        try UIImage(cgImage: image).jpegData(compressionQuality: 0.85)?.write(to: still)
+                    let buffer: CVPixelBuffer
+                    // Nothing moved since the last frame: use its picture again.
+                    if let last, last.moment == moment { buffer = last.buffer } else {
+                        guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? Problem.video }
+                        var made: CVPixelBuffer?
+                        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
+                        guard let new = made else { throw Problem.video }
+                        CVPixelBufferLockBaseAddress(new, [])
+                        defer { CVPixelBufferUnlockBaseAddress(new, []) }
+                        guard let context = CGContext(data: CVPixelBufferGetBaseAddress(new), width: width, height: height, bitsPerComponent: 8,
+                                                      bytesPerRow: CVPixelBufferGetBytesPerRow(new), space: CGColorSpaceCreateDeviceRGB(),
+                                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                        else { throw Problem.video }
+                        picture.draw(at: time, in: context)
+                        buffer = new
                     }
+                    last = (moment, buffer)
                     guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)))
                     else { throw writer.error ?? Problem.video }
                 }
