@@ -786,14 +786,14 @@ final class VoiceClipTests: XCTestCase {
         let spec = ClipSpec(journalID: "j1", quotes: [t.text], mood: .calm)
         var clock = Date()
         func took(_ what: String) { print("TIMING", what, String(format: "%.2f s", Date().timeIntervalSince(clock))); clock = Date() }
-        let sound = folder.appendingPathComponent("sound.m4a")
-        let score = try ClipRenderer.compose(spec, title: "Counting", recording: recording, transcript: t, sound: sound)
+        let cut = folder.appendingPathComponent("sound.m4a")
+        let score = try ClipRenderer.compose(spec, title: "Counting", recording: recording, transcript: t, sound: cut)
         took("until the clip can be played")
         // What is played before the video is there lasts as long as the video.
-        XCTAssertEqual(try ClipAudio.read(sound).count, Int(score.length * ClipAudio.rate), accuracy: 4800)
+        XCTAssertEqual(try ClipAudio.read(cut).count, Int(score.length * ClipAudio.rate), accuracy: 4800)
         XCTAssertNotNil(score.still(scale: ClipPicture.screenScale))
         took("still")
-        let files = try await ClipRenderer.film(score, sound: sound, folder: folder, name: "Counting")
+        let files = try await ClipRenderer.film(score, sound: cut, folder: folder, name: "Counting")
         took("video of \(score.length) s")
         let video = AVURLAsset(url: files.video)
         let pictures = try await video.loadTracks(withMediaType: .video), sound = try await video.loadTracks(withMediaType: .audio)
