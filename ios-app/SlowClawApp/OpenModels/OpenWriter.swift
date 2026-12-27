@@ -35,6 +35,8 @@ final class OpenWriter: ObservableObject {
     /// How long each entry was when it was read, so that one that grows a lot is read again.
     @Published private(set) var read: [String: Int]
     private var tries: [String: Int] = [:]
+    /// Picture stories whose pictures are being drawn. They are in the Feed once that is done.
+    private var stories: [OpenStory] = OpenStory.load() { didSet { OpenStory.save(stories) } }
     private var work: Task<Void, Never>?
 
     /// The open model keeps the idea map, not Apple Intelligence.
@@ -46,6 +48,7 @@ final class OpenWriter: ObservableObject {
         enabled = d.bool(forKey: "slowclaw.open.enabled")
         since = (d.object(forKey: "slowclaw.open.since") as? Double).map(Date.init(timeIntervalSince1970:))
         read = d.dictionary(forKey: "slowclaw.open.read") as? [String: Int] ?? [:]
+        rewriting = Set(stories.map(\.id))
     }
 
     nonisolated static func shouldRead(_ j: Journal, since: Date, length: Int?, words: Int = 25) -> Bool {
@@ -64,7 +67,7 @@ final class OpenWriter: ObservableObject {
     /// Reads what is new, one entry at a time. Safe to call at any moment.
     func kick() {
         guard enabled, work == nil, CloudSync.shared.signedIn else { return }
-        guard next() != nil || nextPicture() != nil else { OpenDiscover.shared.kick(); return }
+        guard next() != nil || nextPicture() != nil || !stories.isEmpty else { OpenDiscover.shared.kick(); return }
         working = true
         work = Task {
             await holdingTheApp {
@@ -72,6 +75,7 @@ final class OpenWriter: ObservableObject {
                 repeat {
                     await self.drain()
                     await self.drawPictures()
+                    await self.drawStories()
                 } while self.enabled && self.status == nil && self.next() != nil
                 if self.enabled, self.status == nil { await BookShelf.shared.look() }
             }
@@ -113,7 +117,7 @@ final class OpenWriter: ObservableObject {
     private func nextPicture() -> Block? {
         let done = pictures, since = Date().addingTimeInterval(-3 * 86_400)
         return WorksStore.shared.feed.first { b in
-            b.isOpen && b.clip == nil && !b.isIdea && b.revisedAt > since && done[Self.pictureKey(b), default: 0] < 2 && WorksStore.shared.thumb(for: b.id) != .down
+            b.isOpen && b.clip == nil && b.slides == nil && !b.isIdea && b.revisedAt > since && done[Self.pictureKey(b), default: 0] < 2 && WorksStore.shared.thumb(for: b.id) != .down
         }
     }
 
@@ -135,6 +139,45 @@ final class OpenWriter: ObservableObject {
                 return
             }
         }
+    }
+
+    /// One drawing after the other. What is there stays, so a story goes on where it stopped when the app was left.
+    private func drawStories() async {
+        while enabled, !Task.isCancelled, next() == nil, var s = stories.first {
+            guard let j = Store.shared.journal(s.journalID), !j.deleted else { drop(s); continue }
+            if !s.isDrawn {
+                status = "Drawing picture \(s.drawn.count + 1) of \(s.words.count)…"
+                do { s.take(try await OpenModel.ask(rules: OpenStory.drawing, material: s.request, effort: "low")) } catch {
+                    // It goes on another time.
+                    status = nil
+                    return
+                }
+                status = nil
+                // Turned off, or the account deleted, while it was drawn.
+                guard enabled, let i = stories.firstIndex(where: { $0.id == s.id }) else { return }
+                stories[i] = s
+            }
+            if s.isDrawn { finish(s) }
+        }
+    }
+
+    private func drop(_ s: OpenStory) {
+        stories.removeAll { $0.id == s.id }
+        rewriting.remove(s.id)
+    }
+
+    private func finish(_ s: OpenStory) {
+        defer { drop(s) }
+        guard let kind = OpenKind(workID: s.workID), let all = s.pictures else { return }
+        let old = WorksStore.shared.blocks.first { $0.id == s.id }
+        // Taken away while its new version was drawn.
+        guard old?.deleted != true else { return }
+        var b = block(kind, .init(title: s.title, body: s.words.joined(separator: "\n\n"), mood: s.mood, quotes: []), id: s.id, workID: s.workID, journal: s.journalID)
+        b.svg = all[0]
+        b.slides = Array(all.dropFirst())
+        b.stage = .image
+        if let old { b.follow(old) }
+        WorksStore.shared.saveOpen(b, kind: kind, idea: s.idea)
     }
 
     /// iOS gives about half a minute after the app is left, enough for most entries. What does not finish is
@@ -173,10 +216,7 @@ final class OpenWriter: ObservableObject {
     private func make(from j: Journal) async throws {
         try await updateIdeas(from: j)
         let works = WorksStore.shared
-        let day = Date().addingTimeInterval(-86_400)
-        let kinds = OpenKind.allCases.filter { k in
-            works.blocks.filter { $0.isOpen && OpenKind(workID: $0.workID) == k && $0.createdAt > day }.count < k.daily && (k != .clip || Self.hasRecording(j))
-        }
+        let kinds = OpenKind.allCases.filter { mayMake($0) && ($0 != .clip || Self.hasRecording(j)) }
         guard !kinds.isEmpty else { return }
         let material = await material(for: j)
         status = "Deciding what to make…"
@@ -193,9 +233,21 @@ final class OpenWriter: ObservableObject {
         guard enabled, let now = Store.shared.journal(j.id), !now.deleted else { return }
         let idea = mapsIdeas ? AtlasStore.shared.snippet(forJournal: j.id)?.pageIDs.first : nil
         for (kind, d) in made {
-            works.saveOpen(block(kind, d, id: Block.openPrefix + UUID().uuidString.lowercased(), workID: kind.workID(idea: idea), journal: j.id), kind: kind, idea: idea)
+            let id = Block.openPrefix + UUID().uuidString.lowercased()
+            if let plan = d.plan {
+                stories.append(OpenStory(id: id, workID: kind.workID(idea: idea), idea: idea, journalID: j.id, title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes))
+            } else { works.saveOpen(block(kind, d, id: id, workID: kind.workID(idea: idea), journal: j.id), kind: kind, idea: idea) }
         }
         VoiceClipStore.shared.prepareNewest()
+    }
+
+    private func mayMake(_ kind: OpenKind) -> Bool {
+        let since = Date().addingTimeInterval(-kind.limit.days * 86_400)
+        let blocks = WorksStore.shared.blocks
+        let made = blocks.filter { $0.isOpen && $0.createdAt > since && OpenKind(workID: $0.workID) == kind }.count
+        // A change to a story that is in the Feed is no new one.
+        let waiting = stories.filter { s in OpenKind(workID: s.workID) == kind && !blocks.contains { $0.id == s.id } }.count
+        return made + waiting < kind.limit.count
     }
 
     /// Nil when two answers in a row were not usable: then the piece is left out.
@@ -234,21 +286,22 @@ final class OpenWriter: ObservableObject {
         rewriting.insert(b.id)
         Task {
             await holdingTheApp {
-                defer { self.rewriting.remove(b.id) }
+                // A picture story is changed once its new pictures are drawn.
+                defer { if !self.stories.contains(where: { $0.id == b.id }) { self.rewriting.remove(b.id) } }
                 do {
                     let request = await self.material(for: j) + "\n\nThis \(kind.rawValue) was made from the entry:\n<current>\n\(b.title)\n\n\(b.body)\n</current>\nThe person asks for this change, so make it, and keep the rest as it is:\n<note>\n\(note)\n</note>"
                     guard let d = try await self.write(kind, request: request, entry: j.body) else {
                         throw OpenModel.Problem(message: "The change did not work out. Try saying it another way.")
                     }
+                    if let plan = d.plan {
+                        self.stories.append(OpenStory(id: b.id, workID: b.workID, idea: nil, journalID: journal, title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes))
+                        self.status = nil
+                        return
+                    }
                     var new = self.block(kind, d, id: b.id, workID: b.workID, journal: journal)
-                    new.createdAt = b.createdAt
-                    new.position = b.position
-                    new.history = b.versions.suffix(30)
-                    // The public copy stays as it was until the next tap on Publish.
-                    new.commonsID = b.commonsID
+                    new.follow(b)
                     // Until the changed words have a picture of their own.
                     if new.svg == nil, let svg = b.svg { new.svg = svg; new.stage = .image }
-                    new.doneAt = b.doneAt
                     WorksStore.shared.saveOpen(new, kind: kind)
                     self.status = nil
                 } catch { self.status = error.localizedDescription }
@@ -293,8 +346,10 @@ final class OpenWriter: ObservableObject {
         let made = works.blocks.filter { $0.isOpen && !$0.deleted }.sorted { $0.createdAt > $1.createdAt }
         // The newest, and older ones that were liked or disliked.
         let told = made.prefix(12) + made.dropFirst(12).filter { works.thumb(on: $0) != nil }.prefix(12)
-        if !told.isEmpty {
-            parts.append("<already-made>\n" + told.map { "- \($0.title)\(works.verdict(on: $0)): \($0.body.prefix(200))" }.joined(separator: "\n") + "\n</already-made>")
+        let waiting = stories.map { "- \($0.title): \($0.words.joined(separator: " ").prefix(200))" }
+        let list = waiting + told.map { "- \($0.title)\(works.verdict(on: $0)): \($0.body.prefix(200))" }
+        if !list.isEmpty {
+            parts.append("<already-made>\n" + list.joined(separator: "\n") + "\n</already-made>")
         }
         return parts.joined(separator: "\n\n")
     }
@@ -308,6 +363,18 @@ final class OpenWriter: ObservableObject {
         let list = works.blocks.filter { $0.isOpen == open && !$0.deleted && !$0.isIdea && $0.createdAt >= since }
         return Tally(pieces: list.count, up: list.filter { works.thumb(for: $0.id) == .up }.count,
                      down: list.filter { works.thumb(for: $0.id) == .down }.count)
+    }
+}
+
+private extension Block {
+    /// Takes the place of an earlier version.
+    mutating func follow(_ old: Block) {
+        createdAt = old.createdAt
+        position = old.position
+        history = old.versions.suffix(30)
+        // The public copy stays as it was until the next tap on Publish.
+        commonsID = old.commonsID
+        doneAt = old.doneAt
     }
 }
 

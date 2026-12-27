@@ -66,7 +66,7 @@ Read `README.md` first.
     entry once (decide first, then write), rewrites after a note, and counts the comparison in Settings; `OpenPiece.swift` has the
     rules, the answers and the card drawing; `OpenModel.swift` asks the model and says what the app promises; `SealedAI.swift` is the sealed route. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
-    `OpenDraw.swift` has the picture rules and checks each drawing.
+    `OpenDraw.swift` has the picture rules and checks each drawing. `OpenStory.swift` makes picture stories, one drawing after the other; unfinished ones wait in a file of their own.
     `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve phone-only accounts. `PublishSheet.swift` publishes right after the tap, also pieces of the
     works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares.
     `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).
