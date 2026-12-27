@@ -230,9 +230,10 @@ function dayLabel(iso) {
 
 // ---------- views ----------
 const TITLES = { feed: 'Feed', projects: 'Projects', journals: 'Journal', todos: 'To-dos', atlas: 'Idea atlas', discover: 'Discover', new: 'New entry' };
+const FRONT_TITLE = document.title;
 function pageTitle() {
   const r = route();
-  if (!state.session) return 'SlowClaw';
+  if (!state.session) return MODE === 'local' ? 'SlowClaw' : 'Sign in · SlowClaw';
   const name = r.view === 'journal' ? (j => j && journalTitle(j))(state.journals.find(j => j.id === r.id))
     : r.view === 'idea' ? atlasPage(r.id)?.title
     : r.view === 'work' ? workByID(r.id)?.title
@@ -245,6 +246,11 @@ function render() {
   stopPairing();
   // Adding several things in a row: the box you typed in keeps the cursor after the redraw.
   const focused = document.activeElement?.dataset?.add;
+  // A visitor at the plain address sees the front page, which is in index.html; #/signin and old links ask to sign in.
+  const front = MODE === 'cloud' && !state.session && !location.hash.replace(/^#\/?/, '');
+  document.documentElement.classList.toggle('in-app', !front);
+  if (front) { app.replaceChildren(); document.title = FRONT_TITLE; return; }
+  if (state.session && route().view === 'signin') history.replaceState(null, '', location.pathname + '#/');
   app.replaceChildren(state.session ? shell() : MODE === 'local' ? pairView() : authView());
   document.title = pageTitle();
   if (focused) app.querySelector(`[data-add="${CSS.escape(focused)}"]`)?.focus();
@@ -396,39 +402,7 @@ function authView(mode = 'signin', message = '') {
         } }, 'Forgot password')))),
       note,
       h('p', { class: 'small muted' }, h('a', { href: 'support/' }, 'Help'), ' · ', h('a', { href: 'privacy/' }, 'Privacy'), ' · ', h('a', { href: 'terms/' }, 'Rules and terms')),
-      commonsFinds(), commonsLatest());
-}
-
-// The newest cards about good things elsewhere on the web, for the same visitors. Written by tools/commons/finds.mjs.
-function commonsFinds() {
-  const box = h('section', { class: 'latest', hidden: true });
-  fetch('commons/finds/latest.json').then(res => res.ok ? res.json() : []).then(finds => {
-    if (!finds.length) return;
-    box.replaceChildren(
-      h('h2', {}, 'Finds'),
-      h('p', { class: 'small muted' }, 'Good things from around the web, in short cards.'),
-      h('ul', {}, finds.map(f => h('li', {}, h('a', { href: '/commons/finds/' + encodeURIComponent(f.id) + '/' }, f.hook),
-        h('p', { class: 'small muted' }, f.source + ' · ' + f.kind)))),
-      h('a', { href: '/commons/finds/' }, 'All finds →'));
-    box.hidden = false;
-  }).catch(() => {});
-  return box;
-}
-
-// What people have published lately, for visitors who are not signed in. Written by tools/commons/build.mjs.
-function commonsLatest() {
-  const box = h('section', { class: 'latest', hidden: true });
-  fetch('commons/latest.json').then(res => res.ok ? res.json() : []).then(pieces => {
-    if (!pieces.length) return;
-    box.replaceChildren(
-      h('h2', {}, 'From the commons'),
-      h('p', { class: 'small muted' }, 'Pieces that grew out of people’s journals, published for anyone to read.'),
-      h('ul', {}, pieces.map(p => h('li', {}, h('a', { href: '/commons/' + encodeURIComponent(p.id) + '/' }, p.title),
-        h('p', {}, p.summary), h('p', { class: 'small muted' }, p.author + ' · ' + p.kind)))),
-      h('a', { href: '/commons/' }, 'Everything in the commons →'));
-    box.hidden = false;
-  }).catch(() => {});
-  return box;
+      h('p', { class: 'small' }, h('a', { href: '#/' }, '← What SlowClaw is')));
 }
 
 function setPasswordView() {

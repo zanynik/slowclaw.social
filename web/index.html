@@ -3,19 +3,89 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SlowClaw</title>
-  <meta name="description" content="Your journals, the to-dos in them, and what they grow into.">
-  <meta name="theme-color" content="#faf8f5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#161514" media="(prefers-color-scheme: dark)">
+  <title>SlowClaw · A journal you talk to</title>
+  <meta name="description" content="Say what is on your mind. Your iPhone writes it down, and your own words grow into ideas, short pieces and pictures.">
+  <link rel="canonical" href="https://slowclaw.social/">
+  <meta property="og:site_name" content="SlowClaw">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SlowClaw · A journal you talk to">
+  <meta property="og:description" content="Say what is on your mind. Your iPhone writes it down, and your own words grow into ideas, short pieces and pictures.">
+  <meta property="og:url" content="https://slowclaw.social/">
+  <meta property="og:image" content="https://slowclaw.social/front/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#0d3a2d">
   <meta name="referrer" content="no-referrer">
+  <!-- app-banner -->
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="front/icon.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="commons.css">
+  <link rel="stylesheet" href="front.css">
+  <script src="mode.js"></script>
+  <script src="front.js"></script>
 </head>
 <body>
   <div id="app"></div>
   <div id="status" class="status" role="status" aria-live="polite" hidden></div>
-  <noscript>SlowClaw needs JavaScript.</noscript>
-  <script src="mode.js"></script>
+
+  <!-- The front page, for visitors who are not signed in. tools/commons/build.mjs fills the places marked with comments. -->
+  <div id="front" class="front">
+    <div class="hero">
+      <header class="site-head">
+        <a class="home" href="/"><img src="front/mark.svg" alt="" width="30" height="30">SlowClaw</a>
+        <nav><a href="/commons/">Commons</a><a href="/commons/finds/">Finds</a><a href="#/signin">Sign in</a></nav>
+      </header>
+      <div class="hero-in">
+        <div class="hero-words">
+          <h1>A journal you talk to</h1>
+          <p>Say what is on your mind. Your iPhone writes it down, and your own words grow into ideas, short pieces and pictures.</p>
+          <p class="get"><!-- store --><span class="soon">Coming soon to the App Store</span><!-- /store --></p>
+          <p class="small">Free, for iPhone with iOS 26 or later. No account needed.</p>
+        </div>
+        <div class="hero-phone">
+          <img class="claw" src="front/claw.svg" alt="">
+          <div class="phone"><img src="front/journal.jpg" width="640" height="1392" alt="The journal in SlowClaw: entries such as “The bench by the canal”, each with a title, and a red button to record."></div>
+        </div>
+      </div>
+    </div>
+
+    <main>
+      <section class="panels" aria-label="What SlowClaw does">
+        <article class="panel sage">
+          <h2>See what grows</h2>
+          <p>Turn on your Feed, and entries become short pieces, picture stories and clips in your own voice. Only you can see them.</p>
+          <div class="phone"><img src="front/feed.jpg" width="640" height="1392" loading="lazy" alt="The Feed: a short piece called “A bench is a small country”, with a drawing of two people on a bench."></div>
+        </article>
+        <article class="panel plum">
+          <h2>Keep the good lines</h2>
+          <p>A sentence you said in passing turns into a card worth keeping. Share it, or publish it when you want to.</p>
+          <div class="phone"><img src="front/slides.jpg" width="640" height="1392" loading="lazy" alt="A picture story in the Feed that begins: “Slow things were the ones that stayed.”"></div>
+        </article>
+        <article class="panel sky">
+          <h2>Find what’s missing</h2>
+          <p>Discover brings articles, talks and other people’s pieces that fill a gap in your thinking, or argue with it.</p>
+          <div class="phone"><img src="front/discover.jpg" width="640" height="1392" loading="lazy" alt="Discover: an essay about chairs in a square, with the question “Would your bench work as well if it could be moved?”"></div>
+        </article>
+      </section>
+
+      <section class="yours">
+        <h2>Your journal stays yours</h2>
+        <dl>
+          <div><dt>Written down on your iPhone</dt><dd>Your recordings stay on it, except a clip you publish. Unless you sign in for sync, your journal is kept there too.</dd></div>
+          <div><dt>The Feed asks first</dt><dd>It is off until you turn it on, and it says what is sent to an AI model, and where, before you agree.</dd></div>
+          <div><dt>Private AI, if you want it</dt><dd>One switch sends those requests to a sealed machine, so that nobody can read along.</dd></div>
+          <div><dt>No ads, no tracking</dt><dd>Export your journals as text, or delete your account, whenever you like.</dd></div>
+        </dl>
+        <p><a href="/privacy/">Read the whole privacy page</a></p>
+      </section>
+
+      <!-- latest -->
+    </main>
+
+    <footer class="site-foot">
+      <nav><a href="/commons/">The commons</a><a href="/commons/finds/">Finds</a><a href="/support/">Help</a><a href="/privacy/">Privacy</a><a href="/terms/">Rules and terms</a><a href="https://github.com/zanynik/slowclaw.social">Source code</a></nav>
+    </footer>
+  </div>
   <script src="vendor/qrcode.js"></script>
   <script src="slides.js"></script>
   <script src="app.js" type="module"></script>

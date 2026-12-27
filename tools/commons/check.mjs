@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Builds the commons pages from sample.json, which holds unsafe text on purpose, and checks them in a
 // real browser: node tools/commons/check.mjs (needs playwright, like tools/web-dev/smoke.mjs).
+// With a folder, node tools/commons/check.mjs --shots <folder>, it also saves pictures of the pages to look at.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -33,7 +34,7 @@ try {
     }
     if (url.hostname !== 'slowclaw.social') return route.abort();
     const file = join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname);
-    const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' }[extname(file)];
+    const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.json': 'application/json' }[extname(file)];
     return existsSync(file) ? route.fulfill({ body: readFileSync(file), contentType: type || 'text/plain' }) : route.fulfill({ status: 404, body: '' });
   });
 
@@ -108,8 +109,25 @@ try {
   check('the sitemap lists every page', (read('sitemap.xml').match(/<loc>/g) || []).length === 35);
 
   await page.goto('https://slowclaw.social/');
-  await page.waitForFunction(() => document.querySelectorAll('.latest li').length >= 6);
-  check('the front page shows what is new', (await page.locator('.latest li').count()) === 6);
+  check('the front page shows what is new', (await page.locator('.grown li').count()) > 0 && (await page.locator('.latest .small-finds li').count()) > 0);
+  check('it asks nothing of YouTube, and has no store link before the app is out', (await page.locator('.front img[src*="ytimg"]').count()) === 0
+    && (await page.locator('.soon').count()) === 1 && (await page.locator('a[href*="apps.apple.com"]').count()) === 0);
+  await page.click('.site-head a[href="#/signin"]');
+  await page.waitForSelector('.auth h1');
+  check('sign-in takes its place', !(await page.locator('.front').isVisible()));
+  await page.click('.auth a[href="#/"]');
+  await page.waitForSelector('.front h1', { state: 'visible' });
+  check('and leads back', (await page.locator('.auth').count()) === 0);
+  const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
+  if (shots) for (const [name, path, width, colorScheme] of [['front', '/', 1280, 'light'], ['front-dark', '/', 1280, 'dark'], ['front-phone', '/', 390, 'light'], ['front-tablet', '/', 820, 'light'],
+    ['commons', '/commons/', 1000, 'light'], ['commons-phone', '/commons/', 390, 'dark'], ['finds', '/commons/finds/whistles-0a0a0a/', 1000, 'dark'], ['help-phone', '/support/', 390, 'light']]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.emulateMedia({ colorScheme });
+    await page.goto('https://slowclaw.social' + path);
+    await page.evaluate(() => Promise.all([...document.images].map(im => { im.loading = 'eager'; return im.decode().catch(() => {}); })));
+    check(`${name} does not scroll sideways`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.screenshot({ path: join(shots, name + '.png'), fullPage: true });
+  }
   check('no errors on the pages', errors.length === 0);
   if (errors.length) console.log(errors.join('\n'));
 } finally {

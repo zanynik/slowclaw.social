@@ -1,13 +1,23 @@
 /* The public pages of the commons, built by tools/commons/build.mjs. Colours come from style.css. */
-.commons { max-width: 720px; margin: 0 auto; padding: 0 20px 80px; }
-.commons header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 22px 0; border-bottom: 1px solid var(--line); }
-.commons header a { text-decoration: none; color: var(--muted); }
-.commons header a.home { color: var(--text); font-weight: 700; }
-.commons header nav { display: flex; gap: 18px; font-size: 14px; }
-.commons header a:hover { color: var(--accent); }
+.commons { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+.site-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.site-head a { text-decoration: none; color: var(--muted); }
+.site-head a.home { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 700; font-size: 18px; }
+.site-head nav { display: flex; gap: 20px; font-size: 15px; }
+.site-head nav a[aria-current] { color: var(--text); font-weight: 600; }
+.site-head a:hover { color: var(--accent); }
 .commons main { padding: 36px 0 0; max-width: none; }
-.commons h1, .commons .pieces h2 { font-family: Georgia, "Iowan Old Style", serif; font-weight: 600; }
+.commons h1, .commons .pieces h2 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; }
 .commons h1 { font-size: clamp(30px, 6vw, 40px); line-height: 1.15; margin: 0 0 10px; text-wrap: balance; }
+.site-foot { margin-top: 72px; padding: 24px 0 48px; border-top: 1px solid var(--line); font-size: 14px; }
+.site-foot nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.site-foot nav a { color: var(--muted); text-decoration: none; }
+.site-foot nav a:hover { color: var(--accent); }
+/* For readers who came in through a shared page: what this is. */
+.about-app { display: flex; align-items: center; gap: 16px; margin-top: 72px; padding: 20px 24px; border-radius: 18px; background: #0d3a2d; color: #eef6f1; text-decoration: none; }
+.about-app strong { display: block; color: #eef6f1; font: 500 22px/1.2 ui-serif, "New York", Georgia, serif; }
+.about-app span { font-size: 15px; color: #b9d5c9; }
+.about-app + .site-foot { margin-top: 32px; }
 .lead { color: var(--muted); margin: 0 0 28px; }
 
 .pieces { list-style: none; margin: 0; padding: 0; }
@@ -47,12 +57,12 @@
 .start { display: inline-block; padding: 9px 20px; border-radius: 99px; background: var(--text); color: var(--bg); text-decoration: none; font-size: 16px; }
 .chapters { list-style: none; margin: 0; padding: 0; }
 .chapters li { padding: 18px 0; border-top: 1px solid var(--line); }
-.chapters a { font: 600 20px/1.3 Georgia, "Iowan Old Style", serif; color: inherit; text-decoration: none; }
+.chapters a { font: 600 20px/1.3 ui-serif, "New York", Georgia, serif; color: inherit; text-decoration: none; }
 .chapters a:hover { color: var(--accent); }
 .chapters p { margin: 6px 0 0; }
 .turn { margin-top: 40px; }
 .turn .next { display: grid; gap: 2px; margin: 0; }
-.turn a.next { padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; font: 600 20px/1.3 Georgia, "Iowan Old Style", serif; color: inherit; text-decoration: none; }
+.turn a.next { padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; font: 600 20px/1.3 ui-serif, "New York", Georgia, serif; color: inherit; text-decoration: none; }
 .turn a.next:hover { border-color: var(--accent); }
 .turn a.next .small { font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 
@@ -72,7 +82,7 @@
 .finds .slides:has(.upright) { max-width: none; }
 .pages { display: flex; justify-content: space-between; margin: 0 0 26px; }
 .small-finds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-.small-finds a { display: grid; gap: 8px; color: inherit; text-decoration: none; font: 600 16px/1.3 Georgia, "Iowan Old Style", serif; }
+.small-finds a { display: grid; gap: 8px; color: inherit; text-decoration: none; font: 600 16px/1.3 ui-serif, "New York", Georgia, serif; }
 .small-finds a:hover { color: var(--accent); }
 .small-finds img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-radius: 10px; }
 .new-finds { margin: 0 0 36px; }

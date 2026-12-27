@@ -18,6 +18,7 @@ const SITE = 'https://slowclaw.social';
 const SUPABASE_URL = 'https://docmtelcjyvfyjlujibb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_w9ZdQLfwKjo56BDs24ziag_tt2_X_Z3';
 const CONTACT = 'zanynik@gmail.com';
+const APP = '6760304163'; // its number in the App Store
 const FEED_LENGTH = 50;
 const FIND_PREVIEWS = 300; // only the newest finds get a picture for link previews, or every deploy would take longer than the last
 
@@ -32,6 +33,13 @@ async function rows(path) {
     all.push(...page);
     if (page.length < 500) return all;
   }
+}
+
+// Apple's public list knows the app from the moment it is out. No answer stops the build: the link must not come and go.
+async function isInStore() {
+  const res = await fetch(`https://itunes.apple.com/lookup?id=${APP}`);
+  if (!res.ok) throw new Error(`Could not ask the App Store (${res.status})`);
+  return (await res.json()).resultCount > 0;
 }
 
 async function published() {
@@ -85,7 +93,9 @@ const prose = p => p.kind === 'script' ? `<div class="script">${esc(p.body)}</di
   : p.body.split(/\n\s*\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('\n');
 
 // ---------- pages ----------
+const tab = (href, name, here) => `<a href="${href}"${here ? ' aria-current="true"' : ''}>${name}</a>`;
 function page({ title, description, url, feed, feedTitle, picture, article, body, finds }) {
+  const inFinds = url.startsWith(`${SITE}/commons/finds/`), inAbout = url === `${SITE}/commons/about/`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -104,18 +114,21 @@ function page({ title, description, url, feed, feedTitle, picture, article, body
   <meta property="og:image" content="${esc(picture)}">
   <meta name="twitter:card" content="summary_large_image">` : ''}${article ? `
   <meta property="article:published_time" content="${esc(article.published_at)}">` : ''}
-  <meta name="theme-color" content="#faf8f5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#161514" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111614" media="(prefers-color-scheme: dark)">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/front/icon.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/commons.css">
 </head>
 <body class="commons">
-<header><a class="home" href="/commons/">The commons</a><nav><a href="/commons/finds/">Finds</a><a href="/commons/about/">About</a><a href="/commons/feed.xml">RSS</a><a href="/">SlowClaw</a></nav></header>
+<header class="site-head"><a class="home" href="/"><img src="/front/mark.svg" alt="" width="30" height="30">SlowClaw</a><nav>${tab('/commons/', 'Commons', !inFinds && !inAbout)}${tab('/commons/finds/', 'Finds', inFinds)}${tab('/commons/about/', 'About', inAbout)}</nav></header>
 <main>
 ${body}
 </main>
+<a class="about-app" href="/"><img src="/front/mark.svg" alt="" width="52" height="52"><span><strong>SlowClaw is a journal you talk to</strong>See how it works, and what grows out of it.</span></a>
+<footer class="site-foot"><nav><a href="/commons/about/">About the commons</a><a href="${esc(new URL(feed).pathname)}">RSS</a><a href="/support/">Help</a><a href="/privacy/">Privacy</a><a href="/terms/">Rules and terms</a></nav></footer>
 </body>
 </html>
 `;
@@ -196,6 +209,28 @@ ${more.length ? `<section><h2 class="more">More from the commons</h2>${list(more
 <script src="/slides.js" defer></script>
 <script src="/commons.js" defer></script>`,
   });
+}
+
+// The front page is web/index.html; here it gets what is new, and the link to the App Store once the app is out.
+function frontPage(html, pieces, finds) {
+  const fill = (from, to, text) => {
+    const start = html.indexOf(from), end = html.indexOf(to, start);
+    if (start < 0 || end < 0) throw new Error(`web/index.html has lost its place for ${from}`);
+    html = html.slice(0, start) + text + html.slice(end + to.length);
+  };
+  // Pictures from YouTube stay off this page: they would tell Google about every visitor.
+  const drawn = finds.filter(f => !f.youTube).slice(0, 3), pictured = pieces.filter(p => p.picture).slice(0, 3);
+  fill('<!-- latest -->', '<!-- latest -->', `${pictured.length ? `<section class="latest"><div class="top"><h2>Grown and shared</h2><a href="/commons/">Everything in the commons</a><p>Pieces that grew out of people’s journals, published for anyone to read.</p></div>
+<ul class="grown">
+${pictured.map(p => `<li><a href="/commons/${p.id}/"><img src="/commons/${p.id}/picture.png" alt="" loading="lazy" width="${p.picture.width}" height="${p.picture.height}">${esc(p.title)}</a><span class="small muted">${esc(allAuthors.get(p.author).name)} · ${kindOf(p)}</span></li>`).join('\n')}
+</ul></section>` : ''}
+${drawn.length ? `<section class="latest"><div class="top"><h2>Finds from around the web</h2><a href="/commons/finds/">All finds</a><p>Articles, news and talks worth a minute, in short cards.</p></div>
+${findsOf.small(drawn)}</section>` : ''}`);
+  if (inStore) {
+    fill('<!-- store -->', '<!-- /store -->', `<a class="store" href="https://apps.apple.com/app/id${APP}">Get it on the App Store</a>`);
+    fill('<!-- app-banner -->', '<!-- app-banner -->', `<meta name="apple-itunes-app" content="app-id=${APP}">`);
+  }
+  return html;
 }
 
 const about = () => page({
@@ -283,7 +318,8 @@ async function drawPictures(out, pieces, collections, finds) {
 const args = process.argv.slice(2);
 const from = args.includes('--from') ? args[args.indexOf('--from') + 1] : null;
 const data = from ? JSON.parse(await readFile(from, 'utf8')) : await published();
-const state = createHash('sha256').update(JSON.stringify(data)).digest('hex');
+const inStore = from ? args.includes('--in-store') : await isInStore();
+const state = createHash('sha256').update(JSON.stringify([data, inStore])).digest('hex');
 if (args.includes('--state')) {
   console.log(state);
 } else {
@@ -342,8 +378,8 @@ ${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/
 </urlset>
 `);
   await put('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
-  // For the front page of slowclaw.social (web/app.js), and for the hourly look in pages.yml.
-  await put('commons/latest.json', JSON.stringify(pieces.slice(0, 3).map(p => ({ id: p.id, title: p.title, summary: p.summary, author: authors.get(p.author).name, kind: kindOf(p) }))));
+  await put('index.html', frontPage(await readFile(join(out, 'index.html'), 'utf8'), pieces, finds));
+  // For the hourly look in pages.yml.
   await put('commons/state.txt', state + '\n');
   console.log(`The commons: ${pieces.length} pieces by ${writers.length} authors, ${pieces.filter(p => p.picture).length} pictures, ${finds.length} finds.`);
 }

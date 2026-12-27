@@ -117,8 +117,6 @@ ${f.topics.map(t => `<category>${esc(t)}</category>`).join('')}
     const last = Math.max(1, Math.ceil(finds.length / FINDS_ON_A_PAGE));
     for (let n = 1; n <= last; n++) await put(`${pagePath(n)}index.html`, many(finds.slice((n - 1) * FINDS_ON_A_PAGE, n * FINDS_ON_A_PAGE), n, last));
     await put('commons/finds/feed.xml', rss(finds));
-    // For the front page of slowclaw.social (web/app.js).
-    await put('commons/finds/latest.json', JSON.stringify(finds.slice(0, 3).map(f => ({ id: f.id, hook: f.hook, source: f.source, kind: FORMATS[f.format] }))));
   }
   return { usable, small, pageOf, write };
 }
