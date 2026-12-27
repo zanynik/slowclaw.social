@@ -238,6 +238,13 @@ final class DiscoverStore: ObservableObject {
     }
 
     var kept: [Find] { visible.filter { has(.up, $0.id) } }
+    /// What was turned down, the latest first, with the reason if one was given.
+    var disliked: [(find: Find, why: String)] {
+        reactions.filter { $0.kind == .down && !$0.deleted }.sorted { $0.updatedAt > $1.updatedAt }
+            .compactMap { r in finds.first { $0.id == r.findID && !$0.deleted && $0.link != nil }.map { ($0, r.note) } }
+    }
+    /// For the tab's badge, as on the Feed.
+    var newCount: Int { let old = seenOrOpened; return visible.filter { !old.contains($0.id) }.count }
     var lastRun: DiscoverRun? { runs.max { $0.startedAt < $1.startedAt } }
 
     /// Finds that were opened, with when and for how long; most recent first.
@@ -357,6 +364,14 @@ final class DiscoverStore: ObservableObject {
     func addOpen(_ found: [Find], run: DiscoverRun) {
         finds.append(contentsOf: found)
         runs = Array(([run] + runs).prefix(5))
+        scheduleSave()
+    }
+
+    /// The open model's drawing for one of these.
+    func setPicture(_ svg: String, on id: String) {
+        guard let i = finds.firstIndex(where: { $0.id == id && !$0.deleted }), SVGCheck.isSafe(svg) else { return }
+        finds[i].svg = svg
+        finds[i].updatedAt = Date()
         scheduleSave()
     }
 

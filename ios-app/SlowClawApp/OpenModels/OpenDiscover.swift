@@ -33,18 +33,45 @@ final class OpenDiscover: ObservableObject {
     func kick() {
         let atlas = AtlasStore.shared, store = DiscoverStore.shared
         guard work == nil, OpenWriter.shared.mapsIdeas, !atlas.visiblePages.isEmpty else { return }
-        let changed = (atlas.snippets.map(\.createdAt) + store.reactions.filter { $0.kind == .note }.map(\.createdAt)).max()
-        guard Self.isDue(now: Date(), looked: date("looked"), tried: date("tried"), changed: changed) else { return }
-        set(Date(), "tried")
+        let changed = (atlas.snippets.map(\.createdAt) + store.reactions.filter { [.note, .up, .down].contains($0.kind) }.map(\.updatedAt)).max()
+        let isDue = Self.isDue(now: Date(), looked: date("looked"), tried: date("tried"), changed: changed)
+        guard isDue || nextPicture() != nil else { return }
+        if isDue { set(Date(), "tried") }
         work = Task {
             await OpenWriter.shared.holdingTheApp {
-                do {
-                    try await self.look()
-                    self.set(Date(), "looked")
-                    self.status = nil
-                } catch { self.status = error.localizedDescription }
+                if isDue {
+                    do {
+                        try await self.look()
+                        self.set(Date(), "looked")
+                        self.status = nil
+                    } catch { self.status = error.localizedDescription }
+                }
+                await self.drawPictures()
             }
             work = nil
+        }
+    }
+
+    /// How often each card was tried. Two times is enough, and its own words stand in for the picture.
+    private var pictures: [String: Int] {
+        get { d.dictionary(forKey: "slowclaw.open.discover.pictures") as? [String: Int] ?? [:] }
+        set { d.set(newValue, forKey: "slowclaw.open.discover.pictures") }
+    }
+
+    /// A card of the last days that came without a picture. A video has its own.
+    private func nextPicture() -> Find? {
+        let done = pictures, since = Date().addingTimeInterval(-3 * 86_400)
+        return DiscoverStore.shared.visible.first {
+            $0.id.hasPrefix(Block.openPrefix) && $0.svg == nil && $0.youTubeID == nil && $0.createdAt > since && done[$0.id, default: 0] < 2
+        }
+    }
+
+    /// As for the pieces in the Feed (`OpenWriter`). Only the public words of the card go in.
+    private func drawPictures() async {
+        while !Task.isCancelled, let f = nextPicture() {
+            pictures[f.id, default: 0] += 1
+            guard let reply = try? await OpenModel.ask(rules: OpenDraw.scene, material: "<piece>\n\(f.title)\n\n\(f.gist)\n</piece>", effort: "low") else { return }
+            if let svg = OpenDraw.svg(reply, kind: .piece) { DiscoverStore.shared.setPicture(svg, on: f.id) }
         }
     }
 
@@ -71,8 +98,11 @@ final class OpenDiscover: ObservableObject {
         var found: [Find] = choice.commons.filter { taken.insert($0.id).inserted }.prefix(5).compactMap { pick in
             if let card = cards.first(where: { $0.id == pick.id }) { return atlas.page(pick.idea) == nil ? nil : card.find(for: pick, now: start) }
             guard let p = pieces.first(where: { $0.id == pick.id }), atlas.page(pick.idea) != nil, let page = Commons.page(p.id) else { return nil }
-            return find(pick, url: page.absoluteString, title: p.title, source: "The commons", author: p.author,
-                        format: .essay, minutes: nil, published: p.day, gist: p.summary, commonsID: p.id)
+            var f = find(pick, url: page.absoluteString, title: p.title, source: "The commons", author: p.author,
+                         format: .essay, minutes: nil, published: p.day, gist: p.summary, commonsID: p.id)
+            f.svg = p.svg
+            f.slides = p.slides
+            return f
         }
 
         let entries = Store.shared.visibleJournals.prefix(200).map(\.body)
@@ -169,6 +199,9 @@ final class OpenDiscover: ObservableObject {
         var id, authorID, author, title, summary: String
         var subjects: [String]
         var day: String?
+        /// Its own picture, and the slides after it.
+        var svg: String?
+        var slides: [String]?
 
         init?(_ r: [String: Any]) {
             guard let id = r["id"] as? String, let authorID = r["author"] as? String, let title = r["title"] as? String else { return nil }
@@ -179,6 +212,8 @@ final class OpenDiscover: ObservableObject {
             summary = r["summary"] as? String ?? ""
             subjects = r["ideas"] as? [String] ?? []
             day = (r["published_at"] as? String).map { String($0.prefix(10)) }
+            svg = (r["svg"] as? String).flatMap { SVGCheck.isSafe($0) ? $0 : nil }
+            slides = (r["slides"] as? [String]).flatMap { svg != nil && (1...9).contains($0.count) && $0.allSatisfy(SVGCheck.isSafe) ? $0 : nil }
         }
 
         var line: String { "\(id) | \(author) | \(title) | \(summary) | \(subjects.joined(separator: ", "))" }

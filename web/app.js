@@ -1158,6 +1158,9 @@ const ROLES = { gap: 'Fill a gap', extend: 'Go further', challenge: 'Think again
 let findFilter = 'all';
 const findReactions = id => state.discover.reactions.filter(r => r.find_id === id && !r.deleted);
 const findHas = (id, kind) => findReactions(id).some(r => r.kind === kind);
+const dislikedFinds = () => state.discover.reactions.filter(r => r.kind === 'down' && !r.deleted).sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+  .map(r => ({ why: r.note, find: state.discover.finds.find(f => f.id === r.find_id && !f.deleted && safeHttps(f.url)) })).filter(x => x.find);
+let showDisliked = false;
 const visibleFinds = () => state.discover.finds.filter(f => !f.deleted && ROLES[f.role] && safeHttps(f.url) && !findHas(f.id, 'down'))
   .sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || b.created_at.localeCompare(a.created_at));
 const formatName = f => (f.format || 'article').replace(/^./, c => c.toUpperCase());
@@ -1340,6 +1343,10 @@ function discoverView() {
         earlier.length ? h('button', { class: 'link earlier', 'aria-expanded': String(showEarlier), onclick: () => { showEarlier = !showEarlier; render(); } },
           showEarlier ? 'Hide earlier cards' : `Show earlier cards (${earlier.length})`) : null,
         ...(showEarlier ? earlier.map(findCard) : [])],
+    dislikedFinds().length ? h('details', { class: 'disliked-finds small', open: showDisliked, ontoggle: e => { showDisliked = e.target.open; } },
+      h('summary', {}, `Disliked (${dislikedFinds().length})`),
+      h('ul', {}, dislikedFinds().map(({ find, why }) => h('li', {}, headline(find) + (why ? ' · ' + why : '') + ' ',
+        h('button', { class: 'link small', onclick: () => reactToFind(find, 'down') }, 'Bring back'))))) : null,
     run ? h('div', { class: 'agent-run small' },
       h('strong', {}, 'Last looked ' + whenLabel(run.started_at)),
       run.summary ? h('p', { class: 'muted' }, run.summary) : null,

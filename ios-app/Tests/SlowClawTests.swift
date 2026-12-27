@@ -1161,6 +1161,26 @@ final class PhoneOnlyTests: XCTestCase {
         XCTAssertNil(find.commonsID)
         row["svg"] = "<svg onload=\"x()\"></svg>"
         XCTAssertNil(OpenDiscover.Card(row))
+        let piece = try XCTUnwrap(OpenDiscover.Piece(["id": "p", "author": "a", "title": "t", "svg": svg, "slides": [svg, svg]]))
+        XCTAssertEqual(piece.slides?.count, 2)
+        XCTAssertNil(OpenDiscover.Piece(["id": "p", "author": "a", "title": "t", "svg": "<svg onload=\"x()\"></svg>", "slides": [svg]])?.slides)
+    }
+
+    /// The same as in the Feed: a turned-down card is out of sight, counts as looked at, and can be brought back.
+    @MainActor func testADislikedFindCanBeBroughtBack() throws {
+        let store = DiscoverStore(), id = "find-" + UUID().uuidString
+        let f = Find(id: id, role: .gap, pageIDs: [], title: "t", url: "https://example.com/" + id, source: "s", author: "", format: .article, minutes: nil,
+                     publishedOn: nil, gist: "", why: "", question: "", createdAt: Date(), updatedAt: Date(), deleted: false)
+        store.applyRemote(find: f)
+        let new = store.newCount
+        store.toggle(.down, f)
+        store.sayWhy("Too basic", f)
+        XCTAssertEqual(store.newCount, new - 1)
+        XCTAssertFalse(store.visible.contains { $0.id == id })
+        XCTAssertEqual(store.disliked.first { $0.find.id == id }?.why, "Too basic")
+        store.toggle(.down, f)
+        XCTAssertTrue(store.visible.contains { $0.id == id })
+        XCTAssertFalse(store.disliked.contains { $0.find.id == id })
     }
 
     func testDiscoverKeepsItsPace() {

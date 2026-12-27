@@ -449,12 +449,39 @@ struct FindComments: View {
 }
 
 /// Everything opened from Discover, newest first, then what was read in its earlier version.
+struct DislikedFindsView: View {
+    @EnvironmentObject private var discover: DiscoverStore
+
+    var body: some View {
+        List {
+            ForEach(discover.disliked, id: \.find.id) { item in
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.find.headline)
+                        Text([item.find.source, item.why].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Bring back") { withAnimation { discover.toggle(.down, item.find) } }.buttonStyle(.bordered).font(.footnote)
+                }
+            }
+        }
+        .overlay { if discover.disliked.isEmpty { ContentUnavailableView("Nothing disliked", systemImage: "hand.thumbsdown") } }
+        .navigationTitle("Disliked")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// What was opened, and the way to what was disliked.
 struct DiscoverHistoryView: View {
     @EnvironmentObject private var discover: DiscoverStore
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         List {
+            let disliked = discover.disliked.count
+            if disliked > 0 {
+                NavigationLink { DislikedFindsView() } label: { Label("Disliked (\(disliked))", systemImage: "hand.thumbsdown") }
+            }
             if discover.opened.isEmpty && discover.earlierReading.isEmpty {
                 ContentUnavailableView("Nothing opened yet", systemImage: "clock",
                                        description: Text("What you open from Discover is listed here."))

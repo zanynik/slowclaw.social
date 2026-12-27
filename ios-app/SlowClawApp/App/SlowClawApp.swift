@@ -62,6 +62,7 @@ enum AppTab: Hashable { case journal, feed, projects, discover }
 
 struct RootView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var discover: DiscoverStore
     @EnvironmentObject private var recorder: AudioRecorder
     @EnvironmentObject private var works: WorksStore
     @State private var tab: AppTab = .journal
@@ -85,6 +86,7 @@ struct RootView: View {
                 .tag(AppTab.projects)
             DiscoverView()
                 .tabItem { Label("Discover", systemImage: "sparkle.magnifyingglass") }
+                .badge(tab == .discover ? 0 : discover.newCount)
                 .tag(AppTab.discover)
         }
         .fullScreenCover(isPresented: $showRecorder) {
