@@ -42,15 +42,15 @@ Read `README.md` first.
   - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → title and to-dos),
     `OnDeviceAI.swift` (Foundation Models prompts and fallbacks), and the proven capture code:
     `AudioRecorder.swift`, `SpeechTranscriber.swift`, `TimedTranscript.swift`,
-    `RecordingSilence.swift` — change with care. `SpokenNote.swift` is the mic in the comment boxes of
-    Feed and Discover: same recorder, but the audio is deleted and no journal entry is made.
+    `RecordingSilence.swift` — change with care. `SpokenNote.swift` is the comment panel of Feed and
+    Discover (`CommentPanel`, `CardScroll`) and its mic: same recorder, but the audio is deleted and no journal entry is made.
   - `Journal/` — `JournalViews.swift`, `TodosView.swift` (one list; rows live in `space_items`, whose
     `space_id` and other kinds are leftovers of the journal spaces removed in 0.11).
   - `Atlas/` — `MiniLM.swift` (sentence embeddings on the phone), `Atlas.swift` (ideas, areas and linked entries; MiniLM shortlist, Apple
     Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`. The phone's links are a first guess: the
     works agent corrects them and writes `thinking`, only through the `atlas_*` functions, and never changes links made by hand.
   - `Works/` — `Works.swift` (works, blocks, reactions; sync rows),
-    `ProjectsView.swift` (Projects tab), `BookViews.swift` (covers, the idea for a book, the sheet that makes or changes one), `WorksViews.swift` (Feed tab, work reader; `ReactionBar` is the one row of buttons under every card, so keep it the same for all kinds), `SVGRaster.swift`
+    `ProjectsView.swift` (Projects tab), `BookViews.swift` (covers, the idea for a book, the sheet that makes or changes one), `WorksViews.swift` (Feed tab, work reader; `ReactionBar` is the one row of buttons under every card, so keep it the same for all kinds; it needs a `BlockScroll` around it, which opens the comments), `SVGRaster.swift`
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
     short films, downloaded from the owner's private bucket when first played). Written by the works agent
     (`docs/works-agent.md`); the app only writes reactions. A block with stage `video`, no film and no voice clip is a clip

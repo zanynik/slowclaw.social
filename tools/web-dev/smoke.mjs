@@ -102,8 +102,8 @@ try {
   check('feed shows the latest block first', /first evening/.test(await page.locator('.feed .block.card h2').first().innerText()));
   check('a block shows its whole text, plain', /Four chairs.*Nobody wants to read first/s.test(await page.locator('.feed .block-text').first().innerText())
     && (await page.locator('.feed mark').count()) === 0);
-  check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 6
-    && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 6);
+  check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 5
+    && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 5);
   const strip = page.locator('#b-block_7 .strip'), count = page.locator('#b-block_7 .slide-count');
   check('a slideshow has all its slides, described by their words', (await strip.locator('img').count()) === 3
     && (await strip.locator('img >> nth=1').getAttribute('alt')) === 'Slide 2 of 3. Then two.' && (await page.locator('#b-block_7 .dots span').count()) === 3);
@@ -117,10 +117,9 @@ try {
   await page.click('#b-block_2 button[title=Like]');
   await page.waitForTimeout(200);
   check('it stays where it was when something else changes', (await count.innerText()) === '3/3');
-  check('a quote card is only its picture, described by its words', (await page.locator('#b-block_4 h2, #b-block_4 .block-text').count()) === 0
-    && (await page.locator('#b-block_4 img').getAttribute('alt')) === 'Bring the page you would save from a fire.');
+  check('a published piece is not in the feed any more', (await page.locator('#b-block_4').count()) === 0);
   check('an unsafe published link is not shown', (await page.locator('.reactions a[href^="javascript"]').count()) === 0);
-  check('a published block links to its page in the commons', (await page.locator('.reactions a[href*="/commons/"]').count()) === 2
+  check('a published block links to its page in the commons', (await page.locator('.reactions a[href*="/commons/"]').count()) === 1
     && (await page.locator('.reactions a[href="https://slowclaw.social/commons/four-chairs-0a1b2c/"]').count()) === 1);
   check('phone view: says where to watch a video, and drops an unsafe one', (await page.locator('.feed :text("This scene has a video")').count()) === 1
     && (await page.locator('.feed video, .feed .clip').count()) === 0);
@@ -130,7 +129,7 @@ try {
   await page.click('#b-block_3 .reactions button.primary');
   check('and the website says so', /in the iPhone app/.test(await page.locator('#status').innerText()));
   const rows = await page.locator('.feed .reactions').evaluateAll(all => all.map(r => [...r.querySelectorAll('button')].slice(0, 4).map(b => b.title || b.innerText).join()));
-  check('every card has the same buttons, whatever it is', rows.length === 8 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
+  check('every card has the same buttons, whatever it is', rows.length === 7 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
   check('a piece the agent did not mark for publishing can be published too', (await page.locator('#b-block_2 .reactions button.primary').innerText()) === 'Publish');
   check('a long piece shows three lines and more, a new version says so', (await page.locator('#b-block_1 .block-text.cut').count()) === 1
     && (await page.locator('.feed .renewed').count()) === 1);
@@ -157,6 +156,8 @@ try {
   await page.click('.singles button:has-text("Cards")');
   await page.waitForSelector('#b-block_4');
   check('published: a kind opens with its pieces', (await page.locator('.feed .block').count()) === 1);
+  check('a quote card is only its picture, described by its words', (await page.locator('#b-block_4 h2, #b-block_4 .block-text').count()) === 0
+    && (await page.locator('#b-block_4 img').getAttribute('alt')) === 'Bring the page you would save from a fire.');
   await page.click('button:has-text("← Projects")');
   await page.click('.shelf li >> nth=0 >> button');
   await page.waitForSelector('.feed.work');
@@ -205,13 +206,16 @@ try {
       sample.blocks = sample.blocks.filter(b => !b.gathers);
       return r.fulfill({ json: saved.p_work, headers });
     }
-    if (pathname === '/rest/v1/rpc/commons_withdraw') return r.fulfill({ json: true, headers });
+    if (pathname === '/rest/v1/rpc/commons_withdraw') {
+      Object.assign(sample.blocks.find(b => b.commons_id === r.request().postDataJSON().p_piece), { commons_id: null, done_at: null });
+      return r.fulfill({ json: true, headers });
+    }
     if (pathname.startsWith('/rest/v1/') && r.request().method() === 'POST') return r.fulfill({ json: r.request().postDataJSON(), headers });
     if (pathname.startsWith('/rest/v1/')) return r.fulfill({ json: sample[pathname.slice(9)] || [], headers });
     if (pathname === '/storage/v1/object/sign/slowclaw-works/' + clip) { if (r.request().method() === 'POST') signs++; return r.fulfill({ json: { signedURL: '/object/sign/slowclaw-works/' + clip + '?token=t' }, headers }); }
     return r.fulfill({ status: 404, json: {}, headers });
   });
-  await cloud.addInitScript(() => localStorage.setItem('slowclaw.session.v2', JSON.stringify({ access: 'a', refresh: 'r', expires: Date.now() / 1000 + 9999, email: 'user_a@example.com' })));
+  await cloud.addInitScript(() => self === top && localStorage.setItem('slowclaw.session.v2', JSON.stringify({ access: 'a', refresh: 'r', expires: Date.now() / 1000 + 9999, email: 'user_a@example.com' })));
   await cloud.goto(`http://localhost:${port}/#/feed`);
   await cloud.waitForSelector('.feed .clip');
   check('website: one block has a video, over its picture', (await cloud.locator('.feed .clip').count()) === 1 && (await cloud.locator('.feed .clip img').count()) === 1);
@@ -225,8 +229,12 @@ try {
   check('website: only a published block that was improved since offers an update', (await cloud.locator('button:has-text("Publish update")').count()) === 1);
   cloud.once('dialog', d => d.accept());
   await cloud.click('#b-block_1 button:has-text("Publish update")');
-  await cloud.waitForSelector('#b-block_1 :text("Update goes out soon")');
-  check('website: a tap sends the update out', (await cloud.locator('button:has-text("Publish update")').count()) === 0);
+  await cloud.waitForSelector('#b-block_1.published-line:has-text("The update goes out soon")');
+  await cloud.click('#b-block_1 button:has-text("See it in Projects")');
+  await cloud.waitForSelector('.feed.work #b-block_1 .reactions');
+  await cloud.goto(`http://localhost:${port}/#/feed`);
+  await cloud.waitForSelector('#b-block_2');
+  check('website: a published card shrinks to a line, and is gone when the feed is opened again', (await cloud.locator('#b-block_1').count()) === 0);
 
   check('website: a clip idea can be asked for, and not published', (await cloud.locator('#b-block_5 button.primary').allInnerTexts()).join() === 'Make clip');
   await cloud.click('#b-block_5 button:has-text("Make clip")');
@@ -234,16 +242,27 @@ try {
   await cloud.click('#b-block_5 button:has-text("Undo")');
   await cloud.click('#b-block_5 button[title=Dislike]');
   await cloud.waitForSelector('#b-block_5', { state: 'detached' });
+  check('website: a dislike asks why, in one tap', (await cloud.locator('#status .why button').allInnerTexts()).join('|') === 'Not my voice|Boring|Wrong idea');
   await cloud.click('#status button:has-text("Undo")');
   await cloud.waitForSelector('#b-block_5 button:has-text("Make clip")');
   check('website: a clip idea is put away with a thumbs-down, and comes back with Undo', true);
 
-  check('website: a card says what it is and where it comes from', /^Quote card · from your journal on /.test(await cloud.locator('#b-block_4 .top-line button').innerText())
+  check('website: a card says what it is and where it comes from', /^Picture story · from your journal on /.test(await cloud.locator('#b-block_7 .top-line button').innerText())
     && /^The reading group: a short film · Scene 2/.test(await cloud.locator('#b-block_2 .top-line button').innerText()));
   await cloud.dblclick('#b-block_2 h2');
   await cloud.waitForSelector('#b-block_2 button.on[title=Like]');
+  await cloud.click('#b-block_2 button[title=Comment]');
+  await cloud.waitForFunction(() => document.querySelector('#b-block_2').getBoundingClientRect().top < 60);
+  const card = await cloud.locator('#b-block_2').boundingBox(), panel = await cloud.locator('.comments').boundingBox();
+  check('website: comments open below the card, which stays in view', card.y >= -20 && card.y + 200 < panel.y);
+  await cloud.fill('.comments textarea', 'Shorter.');
+  const [comment] = await Promise.all([cloud.waitForRequest(r => r.method() === 'POST' && /block_reactions/.test(r.url())), cloud.click('.comments button.primary')]);
+  check('website: a comment is sent, and the panel closes', comment.postDataJSON()[0].kind === 'note' && comment.postDataJSON()[0].note === 'Shorter.' && (await cloud.locator('.comments').count()) === 0);
+  await cloud.waitForSelector('#status:has-text("Saved")');
   await cloud.click('#b-block_2 button[title=Dislike]');
   await cloud.waitForSelector('#b-block_2', { state: 'detached' });
+  const [why] = await Promise.all([cloud.waitForRequest(r => r.method() === 'POST' && /block_reactions/.test(r.url())), cloud.click('#status .why button:has-text("Boring")')]);
+  check('website: the reason is kept with the dislike', why.postDataJSON()[0].kind === 'down' && why.postDataJSON()[0].note === 'Boring');
   await cloud.goto(`http://localhost:${port}/#/projects`);
   await cloud.click('button:has-text("Disliked")');
   await cloud.waitForSelector('#b-block_2 button.on[title=Dislike]');
@@ -253,6 +272,7 @@ try {
   await cloud.waitForSelector('#b-block_2');
   check('website: double click likes, and a disliked piece waits in Projects', true);
 
+  await cloud.goto(`http://localhost:${port}/#/singles/card`);
   cloud.once('dialog', d => d.accept());
   await cloud.click('#b-block_4 button:has-text("Take out")');
   await cloud.waitForSelector('#b-block_4 button.primary:has-text("Publish")');

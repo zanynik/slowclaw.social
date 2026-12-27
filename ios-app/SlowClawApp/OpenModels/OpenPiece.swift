@@ -58,6 +58,8 @@ enum OpenPrompt {
     - Stay close to what the person said: their point, their images, their words where they gave them. Add craft, not \
     content. Never invent facts, events or people.
     - Leave out health, documents, money, addresses, the employer, and private details about other people.
+    - What was already made may say that the person liked or disliked it, and why. Go for more in the spirit of what they \
+    liked, and nothing like what they disliked.
     - Write in the language of the entry, in the first person where it is the person's own thought.
     - Plain and concrete. No truisms, no advice nobody asked for, no hashtags, no emoji, no sales talk.
     """

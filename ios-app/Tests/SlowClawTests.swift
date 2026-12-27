@@ -972,6 +972,42 @@ final class OpenModelTests: XCTestCase {
         XCTAssertTrue(store.feed.contains { $0.id == "ch" })
     }
 
+    /// A published piece stays as a line until the Feed is opened again. Only a real rewrite brings it back.
+    @MainActor func testAPublishedPieceLeavesTheFeedAndTheReasonForADislikeIsKept() throws {
+        let store = WorksStore()
+        var row: [String: Any] = ["id": "es", "work_id": "w-essay", "action": "publish", "created_at": "2026-12-20T10:00:00Z",
+                                  "revised_at": "2026-12-20T10:00:00Z", "surfaced_at": "2026-12-20T10:00:00Z", "updated_at": "2026-12-20T10:00:00Z"]
+        store.applyRemote(work: try XCTUnwrap(WorksStore.work(from: ["id": "w-essay", "kind": "essay", "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-19T10:00:00Z"])))
+        let essay = try XCTUnwrap(WorksStore.block(from: row))
+        store.applyRemote(block: essay)
+        store.toggleThumb(.down, block: essay)
+        store.sayWhy("Boring", block: essay)
+        XCTAssertEqual(store.reactions(for: "es").map(\.note), ["Boring"])
+        XCTAssertEqual(store.verdict(on: essay), " [disliked: Boring]")
+        XCTAssertTrue(store.disliked.contains { $0.id == "es" }, "a reason is no comment, so the piece stays away")
+        store.like(essay)
+        XCTAssertEqual(store.verdict(on: essay), " [liked]")
+        XCTAssertFalse(store.hasLeft(essay), "a liked piece stays, so that it can be published")
+        store.approve(essay)
+        XCTAssertTrue(store.hasLeft(essay))
+        XCTAssertTrue(store.feed.contains { $0.id == "es" })
+        store.clearPublished()
+        XCTAssertFalse(store.feed.contains { $0.id == "es" })
+        XCTAssertTrue(store.cards.contains { $0.id == "es" })
+        let later = CloudDates.format(Date().addingTimeInterval(60))
+        row["revised_at"] = later; row["updated_at"] = later
+        store.applyRemote(block: try XCTUnwrap(WorksStore.block(from: row)))
+        XCTAssertTrue(store.feed.contains { $0.id == "es" }, "the tap was for another text, so it is a draft again")
+        row["done_at"] = "2026-12-21T10:00:00Z"
+        row["updated_at"] = CloudDates.format(Date().addingTimeInterval(90))
+        store.applyRemote(block: try XCTUnwrap(WorksStore.block(from: row)))
+        XCTAssertFalse(store.feed.contains { $0.id == "es" }, "a small change to a published piece waits in Projects")
+        row["surfaced_at"] = later
+        row["updated_at"] = CloudDates.format(Date().addingTimeInterval(120))
+        store.applyRemote(block: try XCTUnwrap(WorksStore.block(from: row)))
+        XCTAssertTrue(store.feed.contains { $0.id == "es" })
+    }
+
     /// The row under a card asks the store what is left to do, also for pieces that never had an approval.
     @MainActor func testAnOpenPieceIsPublishedAndThenImproved() throws {
         let store = WorksStore(), now = Date()

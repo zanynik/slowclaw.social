@@ -74,7 +74,7 @@ struct DislikedView: View {
     @EnvironmentObject private var works: WorksStore
 
     var body: some View {
-        ScrollView {
+        BlockScroll {
             LazyVStack(spacing: 14) {
                 Text(works.disliked.isEmpty ? "Nothing here. A piece you dislike moves here from the Feed." : "Tap the filled thumb again to bring a piece back to the Feed, or comment to ask for another version.")
                     .font(.footnote).foregroundStyle(.secondary)
