@@ -28,10 +28,11 @@ if(!look){
  const v=one(version?[version]:[],'a version that is being prepared');
  const text=one((await call('GET',`appStoreVersions/${v.id}/appStoreVersionLocalizations`)).filter(x=>x.attributes.locale===LOCALE),LOCALE);
  await call('PATCH','appStoreVersionLocalizations/'+text.id,{type:'appStoreVersionLocalizations',id:text.id,attributes:{description:read('description.txt').trim()}});
- if(v.attributes.versionString!==number)await call('PATCH','appStoreVersions/'+v.id,{type:'appStoreVersions',id:v.id,attributes:{versionString:number}});
+ // It goes live by itself once Apple has approved it.
+ await call('PATCH','appStoreVersions/'+v.id,{type:'appStoreVersions',id:v.id,attributes:{versionString:number,releaseType:'AFTER_APPROVAL'}});
  const build=one(known.filter(b=>b.ready&&b.number===number),`a build of ${number} that is ready`);
  await call('PATCH',`appStoreVersions/${v.id}/relationships/build`,{type:'builds',id:build.id});
- console.log(`Set: version ${number}, its newest build, the description.`);
+ console.log(`Set: version ${number}, its newest build, the description, release after approval.`);
 }
 if(version){
  const build=await call('GET',`appStoreVersions/${version.id}/build`).catch(()=>null);

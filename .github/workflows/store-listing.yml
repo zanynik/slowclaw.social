@@ -1,15 +1,20 @@
 name: App Store listing
 
 # Sets the version number, the description and the newest matching build in the App Store listing that is being prepared,
-# or only says how things stand. Run it by hand from the Actions tab. It submits nothing to Apple.
+# says how things stand, or sends the version to Apple's review. Run it by hand from the Actions tab.
+# Once approved, the version goes live by itself, so submit only what the owner wants released.
 
 on:
     workflow_dispatch:
         inputs:
-            change:
-                description: "Change the listing (otherwise only look)"
-                type: boolean
-                default: false
+            what:
+                description: "Look at the listing, change it, or send it to Apple's review"
+                type: choice
+                options:
+                    - look
+                    - change
+                    - submit
+                default: look
 
 permissions:
     contents: read
@@ -31,5 +36,6 @@ jobs:
                   ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
                   ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
                   APP_BUNDLE_ID: com.slowclaw.app
-                  LOOK: ${{ inputs.change && 'change' || 'look' }}
-              run: node tools/store/listing.mjs "$LOOK"
+                  WHAT: ${{ inputs.what }}
+              run: |
+                  if [ "$WHAT" = submit ]; then node tools/store/submit.mjs; else node tools/store/listing.mjs "$WHAT"; fi
