@@ -10,7 +10,7 @@ if(!from||!to)throw new Error('Give the folder with the screenshots and the fold
 const pictures=[
  ['light-journal','Just talk','Your iPhone writes it down','#f4e3d3','#33241c'],
  ['light-piece','See what grows','Short pieces from your own words','#dbe7df','#1f3029'],
- ['dark-feed','Keep the good lines','Quote cards you can share','#3a1d2b','#fbeadb'],
+ ['dark-slides','Swipe through a thought','Quote cards and stories in pictures','#3a1d2b','#fbeadb'],
  ['light-discover','Find what’s missing','Reads that fill a gap or argue back','#dfe3f3','#20263f'],
 ];
 mkdirSync(to,{recursive:true});
