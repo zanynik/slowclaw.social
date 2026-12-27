@@ -81,7 +81,9 @@ Read `README.md` first.
     (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98).
 - `ios-app/Tests/` — unit tests; the PR check runs them on the simulator.
 - `web/` — static site, plain JS. Set text with `textContent` only (the `h()` helper does this).
-  `slides.js` turns slideshows, here and in the commons.
+  `slides.js` turns slideshows, here and in the commons. The front page is plain HTML in `index.html`, shown when nobody is
+  signed in and hidden in local mode (`front.js`); sign-in is at `#/signin`. `build.mjs` adds what is new to it, and swaps "Coming soon"
+  for the link once Apple lists the app. Header and footer (`site-head`, `site-foot` in `commons.css`) are the same on all public pages.
   Cloud and local mode share `app.js`; keep `LocalServer.swift`'s `/api/data` rows in the same
   shape as the Supabase tables, and `tools/web-dev/server.mjs` (sample data) in the same shape as
   `LocalServer.swift`.

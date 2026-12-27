@@ -1,24 +1,26 @@
 :root {
-  --bg: #faf8f5;
+  --bg: #fafaf9;
   --panel: #ffffff;
-  --text: #1f1d1a;
-  --muted: #77716a;
-  --line: #e8e3dc;
-  --accent: #c2410c;
-  --accent-soft: #fbe9df;
+  --text: #17211d;
+  --muted: #64706a;
+  --line: #e1e6e2;
+  --accent: #0e7a5d;
+  --accent-soft: #dcefe7;
+  --on-accent: #ffffff;
   --done: #15803d;
   --radius: 12px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161514;
-    --panel: #1f1e1c;
-    --text: #ece8e2;
-    --muted: #9c958c;
-    --line: #2f2d2a;
-    --accent: #fb923c;
-    --accent-soft: #3a2518;
+    --bg: #111614;
+    --panel: #1a211e;
+    --text: #e6ebe7;
+    --muted: #95a19b;
+    --line: #2a332f;
+    --accent: #4cc9a4;
+    --accent-soft: #17362c;
+    --on-accent: #08261c;
     --done: #4ade80;
     color-scheme: dark;
   }
@@ -38,7 +40,7 @@ button {
   border-radius: 8px;
   padding: 6px 12px;
 }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 button.link { border: none; background: none; padding: 0; color: var(--accent); }
 button.icon { border: none; background: none; padding: 2px 6px; color: var(--muted); }
 button:disabled { opacity: .5; cursor: default; }
@@ -65,13 +67,6 @@ textarea { resize: vertical; min-height: 220px; line-height: 1.6; }
 .auth form { display: grid; gap: 10px; margin-top: 20px; }
 .auth .row { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
 .notice { padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 14px; }
-
-.latest { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); }
-.latest h2 { font-size: 18px; margin: 0; }
-.latest ul { list-style: none; margin: 16px 0; padding: 0; }
-.latest li { padding: 12px 0; border-top: 1px solid var(--line); }
-.latest li a { font-weight: 600; text-decoration: none; }
-.latest li p { margin: 2px 0 0; font-size: 14px; }
 
 /* Layout */
 .shell { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
@@ -150,7 +145,7 @@ canvas.qr { width: 240px; height: 240px; image-rendering: pixelated; border-radi
 .status-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--muted); transform: translateY(-1px); }
 .status-dot.spark { background: #eab308; }
 .status-dot.exploring { background: #0891b2; }
-.status-dot.building { background: var(--accent); }
+.status-dot.building { background: #ea580c; }
 .status-dot.shipped { background: var(--done); }
 .status-dot.parked { background: var(--muted); }
 .status-dot.dead-end { background: #9333ea; }
@@ -213,7 +208,7 @@ canvas.qr { width: 240px; height: 240px; image-rendering: pixelated; border-radi
 .comments textarea { resize: none; min-height: 0; height: 64px; }
 body:has(.comments) main { padding-bottom: 70vh; }
 body:has(.comments) .status { display: none; }
-.reactions a.button { padding: 5px 12px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; }
+.reactions a.button { padding: 5px 12px; border-radius: 8px; background: var(--accent); color: var(--on-accent); text-decoration: none; }
 .block .caption { font-style: italic; }
 .block .version { border-left: 3px solid var(--line, rgba(127,127,127,.3)); padding-left: 10px; margin: 8px 0; white-space: pre-wrap; }
 .block .notes { padding-left: 18px; }
@@ -276,6 +271,6 @@ body:has(.comments) .status { display: none; }
 .find-question { font-style: italic; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
 .filters button { border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 99px; cursor: pointer; }
-.filters button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.filters button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .agent-run details { margin-top: 6px; }
 .thinking { white-space: pre-line; }

@@ -142,7 +142,7 @@ struct BrowserSignInSheet: View {
                 } else {
                     QRScannerView { raw in Task { await handle(raw) } }
                         .ignoresSafeArea(edges: .bottom)
-                    Text("Open slowclaw.social, or this iPhone's local address, on your computer and scan the code it shows.")
+                    Text("On your computer, open slowclaw.social and choose Sign in, or open this iPhone's local address. Then scan the code it shows.")
                         .font(.footnote).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding()

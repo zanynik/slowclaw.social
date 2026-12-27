@@ -172,7 +172,7 @@ the old database and recordings are left in place).
 | Path | Contents |
 | --- | --- |
 | `ios-app/` | SwiftUI app. `project.yml` is the XcodeGen spec. Sources are grouped by area under `SlowClawApp/` (`App`, `Capture`, `Journal`, `Atlas`, `Works`, `Discover`, `Sync`; see `AGENTS.md`). Two packages: `libsecp256k1` for Nostr signatures and `Tinfoil` for the sealed route to the open model. `Tests/` runs on the simulator in the PR check. |
-| `web/` | Static website (`index.html`, `app.js`, `style.css`). No build step. `mode.js` picks cloud or local; the app bundles this folder and serves it for the local view. |
+| `web/` | Static website (`index.html` with the front page, `front.css`, its pictures in `front/`, `app.js`, `style.css`). No build step. `mode.js` picks cloud or local; the app bundles this folder and serves it for the local view. |
 | `tools/films/` | Draws the works agent's short clips in five styles, with an example of each. See `docs/clip-styles.md`. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |

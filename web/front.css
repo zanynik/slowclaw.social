@@ -1,0 +1,72 @@
+/* The front page of slowclaw.social. Colours of the panels follow the App Store pictures. */
+.in-app .front, html:not(.in-app) #app { display: none; }
+.front { --serif: ui-serif, "New York", Georgia, "Iowan Old Style", serif; }
+.front h1, .front h2 { font-family: var(--serif); font-weight: 500; text-wrap: balance; letter-spacing: -.01em; }
+.front main { max-width: none; padding: 0; }
+.front main > section, .front .site-head, .front .hero-in, .front .site-foot { width: min(1120px, 100% - 40px); margin-inline: auto; }
+
+.hero { overflow: clip; background: #0d3a2d; color: #eef6f1; }
+.hero .site-head { position: relative; z-index: 1; border-bottom: 0; }
+.hero .site-head a, .hero .site-head a.home { color: #eef6f1; }
+.hero .site-head a:hover { color: #7fe0c0; }
+.hero :focus-visible { outline-color: #7fe0c0; }
+.hero-in { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+.hero-words { position: relative; z-index: 1; padding: 48px 0 72px; }
+.front .hero h1 { font-size: clamp(46px, 7.2vw, 92px); line-height: 1; margin: 0 0 24px; letter-spacing: -.025em; }
+.hero-words p { max-width: 34ch; margin: 0 0 24px; font-size: 20px; line-height: 1.5; }
+.hero-words .small { font-size: 14px; color: #a9c9bb; max-width: none; margin: 0; }
+.soon, .store { display: inline-block; padding: 13px 24px; border-radius: 99px; font-size: 17px; font-weight: 600; }
+.soon { border: 1.5px solid #4d8a74; }
+.store { background: #eef6f1; color: #0d3a2d; text-decoration: none; }
+.store:hover { background: #fff; }
+.hero-phone { position: relative; height: 600px; }
+.claw { position: absolute; width: 760px; max-width: none; left: -190px; bottom: -160px; transform: rotate(-24deg); transform-origin: 18% 84%; }
+.hero-phone .phone { position: absolute; top: 24px; right: 0; }
+
+.phone { width: 300px; padding: 9px; border-radius: 48px; background: #111; box-shadow: 0 18px 50px rgb(0 0 0 / .28); }
+.phone img { display: block; width: 100%; height: auto; border-radius: 39px; }
+
+.panels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; }
+.panel { overflow: clip; height: 640px; padding: 36px 28px 0; border-radius: 28px; text-align: center; }
+.panel h2 { font-size: 32px; line-height: 1.1; margin: 0 0 12px; }
+.panel p { margin: 0 auto 28px; max-width: 32ch; min-height: 6.2em; }
+.panel .phone { width: min(280px, 100%); margin: 0 auto; }
+.sage { background: #dce7de; color: #1c3127; }
+.plum { background: #3b1c2b; color: #fbe9dc; }
+.sky { background: #dfe3f4; color: #1d2142; }
+
+.front .yours { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 20px 48px; padding: 104px 0 88px; }
+.yours h2, .latest h2 { font-size: clamp(32px, 4vw, 44px); line-height: 1.08; margin: 0; }
+.yours dl { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 40px; margin: 0; }
+.yours dt { font-weight: 650; margin-bottom: 4px; }
+.yours dd { margin: 0; color: var(--muted); }
+.yours > p { grid-column: 2; margin: 12px 0 0; }
+
+.latest { padding: 56px 0; border-top: 1px solid var(--line); }
+.latest .top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 28px; }
+.latest .top p { flex-basis: 100%; margin: 0; color: var(--muted); }
+.latest .small-finds, .latest .grown { gap: 28px; }
+.grown { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); align-items: start; }
+.grown a { display: grid; gap: 10px; color: inherit; text-decoration: none; font: 600 19px/1.3 var(--serif); }
+.grown a:hover { color: var(--accent); }
+.grown img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.front .site-foot { margin-top: 24px; }
+
+@media (max-width: 1000px) {
+  .claw { width: 640px; left: -60px; bottom: -190px; }
+  .panels { grid-template-columns: 1fr; }
+  .panel { height: 560px; }
+  .panel p { min-height: 0; }
+}
+@media (max-width: 760px) {
+  .hero-in { grid-template-columns: 1fr; gap: 0; }
+  .hero-words { padding: 28px 0 8px; }
+  .hero-words p { font-size: 18px; }
+  .hero-phone { height: 480px; }
+  .hero-phone .phone { right: 50%; top: 80px; transform: translateX(50%); }
+  .claw { width: 660px; left: -110px; bottom: -190px; }
+  .front .yours { grid-template-columns: 1fr; padding: 72px 0 56px; }
+  .yours > p { grid-column: 1; }
+  .grown { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) { .yours dl { grid-template-columns: 1fr; gap: 24px; } }
