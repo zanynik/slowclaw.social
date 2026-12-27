@@ -342,10 +342,14 @@ final class OpenWriter: ObservableObject {
             }
         }
         for e in earlier { parts.append("<earlier-entry date=\"\(e.createdAt.formatted(.iso8601.year().month().day()))\">\n\(e.title)\n\n\(e.body.prefix(4000))\n</earlier-entry>") }
-        let made = WorksStore.shared.blocks.filter { $0.isOpen && !$0.deleted }.sorted { $0.createdAt > $1.createdAt }.prefix(12)
-        let titles = stories.map { "- \($0.title): \($0.words.joined(separator: " ").prefix(200))" } + made.map { "- \($0.title): \($0.body.prefix(200))" }
-        if !titles.isEmpty {
-            parts.append("<already-made>\n" + titles.joined(separator: "\n") + "\n</already-made>")
+        let works = WorksStore.shared
+        let made = works.blocks.filter { $0.isOpen && !$0.deleted }.sorted { $0.createdAt > $1.createdAt }
+        // The newest, and older ones that were liked or disliked.
+        let told = made.prefix(12) + made.dropFirst(12).filter { works.thumb(on: $0) != nil }.prefix(12)
+        let waiting = stories.map { "- \($0.title): \($0.words.joined(separator: " ").prefix(200))" }
+        let list = waiting + told.map { "- \($0.title)\(works.verdict(on: $0)): \($0.body.prefix(200))" }
+        if !list.isEmpty {
+            parts.append("<already-made>\n" + list.joined(separator: "\n") + "\n</already-made>")
         }
         return parts.joined(separator: "\n\n")
     }
@@ -399,7 +403,7 @@ struct OpenModelSection: View {
 
     private func row(_ name: String, _ t: OpenWriter.Tally, _ source: PieceSource) -> some View {
         LabeledContent {
-            Text("\(t.pieces) made · \(t.up) 👍 · \(t.down) 👎").font(.footnote)
+            Text("\(t.pieces) made · \(t.up) liked · \(t.down) disliked").font(.footnote)
         } label: {
             Label { Text(name) } icon: { Image(systemName: "circle.fill").foregroundStyle(source.colour) }
         }

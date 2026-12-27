@@ -47,7 +47,7 @@ struct DiscoverView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            CardScroll(commenting: $noting) {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if cloud.phoneOnly, let s = looker.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
                     if discover.visible.isEmpty {
@@ -75,7 +75,7 @@ struct DiscoverView: View {
                     DiscoverStatus()
                 }
                 .padding()
-            }
+            } panel: { FindComments(find: $0) }
             .navigationTitle("Discover")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -84,11 +84,10 @@ struct DiscoverView: View {
                 }
             }
             .refreshable { await cloud.sync(); writer.kick(); begin() }
-            .safeAreaInset(edge: .bottom) { if let f = discover.justPutAway { HiddenNote(find: f) } }
+            .safeAreaInset(edge: .bottom) { if let f = discover.justPutAway { HiddenNote(find: f).id(f.id) } }
             .sheet(item: $reading, onDismiss: finishReading) { f in
                 if let url = f.link { SafariView(url: url).ignoresSafeArea() }
             }
-            .sheet(item: $noting) { FindNoteSheet(find: $0) }
             .fullScreenCover(item: $answering) { RecordView(about: JournalContext($0)) }
             .background { Color.clear.fullScreenCover(isPresented: $recording) { RecordView() } }
         }
@@ -193,18 +192,9 @@ struct HiddenNote: View {
     let find: Find
 
     var body: some View {
-        HStack {
-            Text("Hidden. You will get less like this.").font(.footnote)
-            Spacer()
-            Button("Undo") { withAnimation { discover.toggle(.down, find) } }.font(.footnote.weight(.semibold))
-        }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .padding(.horizontal).padding(.bottom, 8)
-        .task(id: find.id) {
-            try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled, discover.justPutAway?.id == find.id { withAnimation { discover.justPutAway = nil } }
-        }
+        AwayNote(text: "Hidden. You will get less like this.", reasons: ["Not my subject", "Too basic", "Knew it already"],
+                 undo: { discover.toggle(.down, find) }, pick: { discover.sayWhy($0, find) },
+                 done: { if discover.justPutAway?.id == find.id { discover.justPutAway = nil } })
     }
 }
 
@@ -237,7 +227,7 @@ struct FindCard: View {
             .onTapGesture(count: 2) { like() }
             .overlay {
                 if justLiked {
-                    Image(systemName: "hand.thumbsup.fill").font(.system(size: 64)).foregroundStyle(.white).shadow(radius: 8)
+                    Image(systemName: "heart.fill").font(.system(size: 64)).foregroundStyle(.white).shadow(radius: 8)
                         .transition(.scale.combined(with: .opacity)).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
@@ -380,8 +370,8 @@ struct FindCard: View {
     private var actions: some View {
         let liked = discover.has(.up, find.id)
         return HStack(spacing: 18) {
-            Button { discover.toggle(.up, find) } label: { Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup") }
-                .accessibilityLabel("Like")
+            Button { discover.toggle(.up, find) } label: { LikeIcon(on: liked) }
+                .accessibilityLabel("Like").accessibilityHint("More like this")
             // The card is hidden with this.
             Button { withAnimation { discover.toggle(.down, find) } } label: { Image(systemName: "hand.thumbsdown") }
                 .accessibilityLabel("Dislike")
@@ -447,38 +437,14 @@ struct DiscoverStatus: View {
     }
 }
 
-struct FindNoteSheet: View {
+struct FindComments: View {
     @EnvironmentObject private var discover: DiscoverStore
-    @Environment(\.dismiss) private var dismiss
     let find: Find
-    @State private var text = ""
-    @StateObject private var spoken = SpokenNote()
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    SpokenNoteField(prompt: "More like this, less of that, or what you already know", text: $text, spoken: spoken)
-                } footer: {
-                    Text(CloudSync.shared.phoneOnly ? "This is read before the next look." : "Your agent reads this before it looks again.")
-                }
-                let notes = discover.reactions(for: find.id).filter { $0.kind == .note }
-                if !notes.isEmpty {
-                    Section("Earlier notes") { ForEach(notes) { Text($0.note) } }
-                }
-            }
-            .navigationTitle("Comment")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { discover.addNote(text, find); dismiss() }
-                        .disabled(spoken.phase != .idle || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-        .spokenNote(spoken, text: $text)
-        .presentationDetents([.medium, .large])
+        CommentPanel(prompt: "More like this, less of that?",
+                     hint: CloudSync.shared.phoneOnly ? "This is read before the next look." : "Your agent reads this before it looks again.",
+                     earlier: discover.reactions(for: find.id).filter { $0.kind == .note }.map(\.note)) { discover.addNote($0, find) }
     }
 }
 

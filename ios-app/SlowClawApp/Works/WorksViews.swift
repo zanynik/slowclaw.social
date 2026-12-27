@@ -5,19 +5,22 @@ struct FeedView: View {
     @EnvironmentObject private var works: WorksStore
     @EnvironmentObject private var cloud: CloudSync
     @ObservedObject private var writer = OpenWriter.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
             Group {
-                if works.feed.isEmpty {
+                let feed = works.feed
+                if feed.isEmpty {
                     ScrollView {
                         VStack(spacing: 14) {
                             OpenStatus()
                             if cloud.syncs || writer.mapsIdeas {
                                 ContentUnavailableView {
-                                    Label("Nothing made yet", systemImage: "sparkles")
+                                    Label(works.cards.isEmpty ? "Nothing made yet" : "Nothing new", systemImage: "sparkles")
                                 } description: {
-                                    Text("Keep journaling. When your journal turns into something real, like a scene, a passage or a picture, it appears here, ready to share.")
+                                    Text(works.cards.isEmpty ? "Keep journaling. When your journal turns into something real, like a scene, a passage or a picture, it appears here, ready to share."
+                                         : "What you published or disliked is in Projects. Keep journaling, and the next piece appears here.")
                                 }
                             } else {
                                 SetUpFeed()
@@ -26,22 +29,25 @@ struct FeedView: View {
                         .padding()
                     }
                 } else {
-                    ScrollView {
+                    BlockScroll {
                         LazyVStack(spacing: 14) {
                             AgentStatus()
                             OpenStatus()
-                            ForEach(works.feed) { b in
-                                BlockCard(block: b, inFeed: true)
+                            ForEach(feed) { b in
+                                if works.hasLeft(b) { PublishedLine(block: b) } else { BlockCard(block: b, inFeed: true) }
                             }
                         }
                         .padding()
+                        .animation(.default, value: works.justPublished)
                     }
                 }
             }
             .navigationTitle("Feed")
             .refreshable { await cloud.sync(); writer.kick() }
-            .safeAreaInset(edge: .bottom) { if let b = works.justPutAway { PutAwayNote(block: b) } }
+            .safeAreaInset(edge: .bottom) { if let b = works.justPutAway { PutAwayNote(block: b).id(b.id) } }
         }
+        .onAppear { works.clearPublished() }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { works.clearPublished() } }
         .onDisappear { works.markLooked() }
         // The new book, right after the tap that made it.
         .sheet(item: $works.justMade) { w in
@@ -59,18 +65,92 @@ struct PutAwayNote: View {
     let block: Block
 
     var body: some View {
-        HStack {
-            Text("Out of your Feed. It is in Projects, under Disliked.").font(.footnote)
-            Spacer()
-            Button("Undo") { withAnimation { works.toggleThumb(.down, block: block) } }.font(.footnote.weight(.semibold))
+        AwayNote(text: "Out of your Feed. It is in Projects, under Disliked.", reasons: ["Not my voice", "Boring", "Wrong idea"],
+                 undo: { works.toggleThumb(.down, block: block) }, pick: { works.sayWhy($0, block: block) },
+                 done: { if works.justPutAway?.id == block.id { works.justPutAway = nil } })
+    }
+}
+
+/// For a few seconds after a dislike, in the Feed and in Discover: Undo, and one tap to say why.
+struct AwayNote: View {
+    let text: String
+    let reasons: [String]
+    let undo: () -> Void
+    let pick: (String) -> Void
+    let done: () -> Void
+    @State private var picked: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(picked.map { "Noted: \($0.prefix(1).lowercased() + $0.dropFirst())." } ?? text).font(.footnote)
+                Spacer()
+                Button("Undo") { withAnimation { undo() } }.font(.footnote.weight(.semibold))
+            }
+            if picked == nil {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(reasons, id: \.self) { reason in
+                            Button(reason) { pick(reason); withAnimation { picked = reason } }
+                                .buttonStyle(.bordered).buttonBorderShape(.capsule).font(.footnote)
+                        }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            }
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal).padding(.bottom, 8)
-        .task(id: block.id) {
-            try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled, works.justPutAway?.id == block.id { withAnimation { works.justPutAway = nil } }
+        .task(id: picked) {
+            try? await Task.sleep(for: .seconds(picked == nil ? 8 : 2))
+            if !Task.isCancelled { withAnimation { done() } }
         }
+    }
+}
+
+/// The heart, the same in the Feed and in Discover.
+struct LikeIcon: View {
+    let on: Bool
+    var body: some View { Image(systemName: on ? "heart.fill" : "heart").foregroundStyle(on ? AnyShapeStyle(.red) : AnyShapeStyle(.tint)) }
+}
+
+/// What is left of a card after Publish, until the Feed is opened again.
+struct PublishedLine: View {
+    @EnvironmentObject private var works: WorksStore
+    let block: Block
+
+    var body: some View {
+        let state = works.publishState(block)
+        NavigationLink { WorkView(workID: block.homeID, focus: block.id) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: state == .queued || state == .updating ? "clock" : "checkmark.circle.fill").foregroundStyle(.green)
+                Text(state == .queued ? "Publishing soon" : state == .updating ? "The update goes out soon" : "Published").foregroundStyle(.primary)
+                Text("· See it in Projects").foregroundStyle(Color.accentColor)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            .padding(14)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension EnvironmentValues {
+    /// The piece whose comments are open, set by the button under a card and shown by the `BlockScroll` around it.
+    @Entry var commenting: Binding<Block?> = .constant(nil)
+}
+
+/// Every list of cards is in one of these, because it opens the comments.
+struct BlockScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var commenting: Block?
+
+    var body: some View {
+        CardScroll(commenting: $commenting, content: content) { BlockComments(block: $0) }
+            .environment(\.commenting, $commenting)
     }
 }
 
@@ -170,7 +250,7 @@ struct SinglesView: View {
 
     var body: some View {
         let list = works.singles(filter).first { $0.kind == kind }?.pieces ?? []
-        ScrollView {
+        BlockScroll {
             LazyVStack(spacing: 14) {
                 FilterPicker(filter: $filter)
                 if list.isEmpty { NothingFiltered(filter: filter) }
@@ -214,7 +294,7 @@ struct BlockCard: View {
                 .onTapGesture(count: 2) { like() }
                 .overlay {
                     if justLiked {
-                        Image(systemName: "hand.thumbsup.fill").font(.system(size: 64)).foregroundStyle(.white).shadow(radius: 8)
+                        Image(systemName: "heart.fill").font(.system(size: 64)).foregroundStyle(.white).shadow(radius: 8)
                             .transition(.scale.combined(with: .opacity)).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
@@ -317,7 +397,7 @@ struct ReactionBar: View {
     @ObservedObject private var voiceClips = VoiceClipStore.shared
     @Environment(\.openURL) private var openURL
     let block: Block
-    @State private var writingNote = false
+    @Environment(\.commenting) private var commenting
     @State private var confirmPublish = false
     @State private var confirmWithdraw = false
     @State private var problem: String?
@@ -327,15 +407,15 @@ struct ReactionBar: View {
         let thumb = works.thumb(on: block)
         HStack(spacing: 18) {
             Button { works.toggleThumb(.up, block: block) } label: {
-                Image(systemName: thumb == .up ? "hand.thumbsup.fill" : "hand.thumbsup")
+                LikeIcon(on: thumb == .up)
             }
-            .accessibilityLabel("Like")
+            .accessibilityLabel("Like").accessibilityHint("More like this")
             // The piece leaves the Feed with this.
             Button { withAnimation { works.toggleThumb(.down, block: block) } } label: {
                 Image(systemName: thumb == .down ? "hand.thumbsdown.fill" : "hand.thumbsdown")
             }
             .accessibilityLabel("Dislike")
-            Button { writingNote = true } label: { Image(systemName: "text.bubble") }
+            Button { commenting.wrappedValue = block } label: { Image(systemName: "text.bubble") }
                 .accessibilityLabel("Comment")
             if block.action == .send, let url = mailURL {
                 Menu {
@@ -352,7 +432,6 @@ struct ReactionBar: View {
         }
         .buttonStyle(.borderless)
         .font(.body)
-        .sheet(isPresented: $writingNote) { NoteSheet(block: block) }
         .sheet(isPresented: $publishingOpen) { PublishSheet(block: block) }
         .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"\(block.isPublished ? " again, as it is now" : "")?", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button("Publish") {
@@ -478,45 +557,14 @@ struct ReactionBar: View {
     }
 }
 
-struct NoteSheet: View {
+struct BlockComments: View {
     @EnvironmentObject private var works: WorksStore
-    @Environment(\.dismiss) private var dismiss
     let block: Block
-    @State private var text = ""
-    @StateObject private var spoken = SpokenNote()
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    SpokenNoteField(prompt: "What should change?", text: $text, spoken: spoken)
-                } footer: {
-                    Text(block.isOpen ? "The open model changes it now, on this iPhone. Your note stays here." : "Your works agent reads this on its next run and changes the block. You can also just say it in a journal entry.")
-                }
-                let notes = works.reactions(for: block.id).filter { $0.kind == .note }
-                if !notes.isEmpty {
-                    Section("Earlier notes") {
-                        ForEach(notes) { n in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(n.note)
-                                Text(n.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle(block.title.isEmpty ? "Note" : block.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { works.addNote(text, block: block); dismiss() }
-                        .disabled(spoken.phase != .idle || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-        .spokenNote(spoken, text: $text)
-        .presentationDetents([.medium, .large])
+        CommentPanel(prompt: "What should change?",
+                     hint: block.isOpen ? "The open model changes it now, on this iPhone. Your comment stays here." : "Your works agent changes it on its next run.",
+                     earlier: works.reactions(for: block.id).filter { $0.kind == .note }.map(\.note)) { works.addNote($0, block: block) }
     }
 }
 
@@ -533,7 +581,7 @@ struct WorkView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            BlockScroll {
                 VStack(alignment: .leading, spacing: 22) {
                     if let w = works.work(workID) {
                         VStack(alignment: .leading, spacing: 6) {

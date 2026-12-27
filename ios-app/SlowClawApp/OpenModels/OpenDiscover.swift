@@ -120,7 +120,8 @@ final class OpenDiscover: ObservableObject {
         let store = DiscoverStore.shared
         return store.finds.filter { !$0.deleted }.sorted { $0.createdAt > $1.createdAt }.prefix(40).map { f in
             let notes = store.reactions(for: f.id).filter { $0.kind == .note }.map { "note: " + $0.note }
-            let word = store.has(.up, f.id) ? "kept" : store.has(.down, f.id) ? "turned down" : store.has(.opened, f.id) ? "opened" : "not opened"
+            let why = store.reactions(for: f.id).last { $0.kind == .down }?.note ?? ""
+            let word = store.has(.up, f.id) ? "kept" : store.has(.down, f.id) ? "turned down" + (why.isEmpty ? "" : " (\(why))") : store.has(.opened, f.id) ? "opened" : "not opened"
             return "- \(f.title) (\(f.source)): " + ([word] + notes).joined(separator: "; ")
         }.joined(separator: "\n")
     }
