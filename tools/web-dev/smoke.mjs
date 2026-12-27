@@ -313,7 +313,13 @@ try {
   await cloud.waitForSelector('#f-find_1', { state: 'detached' });
   await cloud.click('#status button:has-text("Undo")');
   await cloud.waitForSelector('#f-find_1');
-  check('website: a find can be disliked and brought back', true);
+  await cloud.click('#f-find_1 button[title=Dislike]');
+  await cloud.click('#status .why button:has-text("Too basic")');
+  await cloud.waitForSelector('#status:has-text("Noted")');
+  await cloud.click('.disliked-finds summary');
+  await cloud.click('.disliked-finds button:has-text("Bring back")');
+  await cloud.waitForSelector('#f-find_1');
+  check('website: a find can be disliked and brought back, also later', (await cloud.locator('.disliked-finds').count()) === 0);
 
   await cloud.click('#f-find_1 button.primary');
   await cloud.waitForSelector('.answers');

@@ -361,7 +361,7 @@ final class CloudSync: ObservableObject {
 
     /// The newest pieces in the commons. The whole list is read, so the server never learns what suits whom.
     func commonsPieces() async throws -> [[String: Any]] {
-        let data = try await rest("GET", "commons_pieces?select=id,author,title,kind,summary,ideas,published_at,commons_authors(name)&status=eq.live&order=published_at.desc&limit=200")
+        let data = try await rest("GET", "commons_pieces?select=id,author,title,kind,summary,ideas,published_at,svg,slides,commons_authors(name)&status=eq.live&order=published_at.desc&limit=100")
         return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
     }
 
