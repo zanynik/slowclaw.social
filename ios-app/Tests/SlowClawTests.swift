@@ -822,6 +822,35 @@ final class OpenModelTests: XCTestCase {
         XCTAssertNil(OpenCard.lines(String(repeating: "longerwords ", count: 40)))
     }
 
+    func testPictureStory() throws {
+        func answer(_ n: Int, _ words: String = "A bench waits <for> nobody") -> String {
+            let slides = (0..<n).map { _ in ["words": words, "picture": "A bench"] }
+            let v: [String: Any] = ["title": "Benches", "world": "A park", "slides": slides, "mood": "warm"]
+            return String(decoding: try! JSONSerialization.data(withJSONObject: v), as: UTF8.self)
+        }
+        XCTAssertNil(OpenPrompt.draft(answer(3), kind: .story, entry: ""))
+        XCTAssertNil(OpenPrompt.draft(answer(7), kind: .story, entry: ""))
+        XCTAssertNil(OpenPrompt.draft(answer(4, String(repeating: "many words ", count: 20)), kind: .story, entry: ""))
+        let d = try XCTUnwrap(OpenPrompt.draft(answer(4), kind: .story, entry: "")), plan = try XCTUnwrap(d.plan)
+        XCTAssertEqual(d.body.components(separatedBy: "\n\n").count, 4)
+
+        var s = OpenStory(id: "open:s", workID: OpenKind.story.workID, idea: nil, journalID: "j", title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes)
+        XCTAssertFalse(s.request.contains("<before>"))
+        let ground = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"9\" height=\"9\"/><circle r=\"4\"/><path d=\"M0 0H9V9Z\"/></svg>"
+        s.take(ground)
+        XCTAssertTrue(s.request.contains("<before>") && s.request.hasSuffix("Draw picture 2 of 4."))
+        XCTAssertNil(s.pictures)
+        // Three bad answers leave a plain ground, and the story goes on.
+        for _ in 0..<3 { s.take("no") }
+        XCTAssertEqual(s.drawn, [ground, ""])
+        s.take(ground); s.take(ground)
+        let all = try XCTUnwrap(s.pictures)
+        XCTAssertEqual(all.count, 4)
+        for svg in all { XCTAssertTrue(SVGCheck.isSafe(svg) && XMLParser(data: Data(svg.utf8)).parse()) }
+        XCTAssertEqual(SVGCheck.words(all[1]), "A bench waits <for> nobody")
+        XCTAssertTrue(all[3].contains("SlowClaw"))
+    }
+
     func testOnlyPlainDrawingsAreUsed() throws {
         let shapes = ##"<rect width="1080" height="1350" fill="#123"/><circle cx="9" cy="9" r="4"/><path d="M0 0H9V9Z"/>"##
         func svg(_ inside: String, _ box: String = "0 0 1080 1350") -> String { "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"\(box)\">\(inside)</svg>" }
