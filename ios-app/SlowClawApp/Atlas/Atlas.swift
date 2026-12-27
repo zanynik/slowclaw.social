@@ -353,6 +353,13 @@ final class AtlasStore: ObservableObject {
     /// True when an entry has been put on the map as it is now.
     func isMapped(_ j: Journal) -> Bool { mapped[j.id].map { j.updatedAt <= $0.addingTimeInterval(1) } ?? false }
 
+    /// A title is no reason to link an entry again.
+    func titled(_ j: Journal, before: Journal) {
+        guard isMapped(before) else { return }
+        mapped[j.id] = j.updatedAt
+        scheduleSave()
+    }
+
     /// Puts what the open model said about an entry on the map: its links, a new idea, its step, and where the thinking
     /// stands. An idea's title, summary and status are the owner's, and so are links made by hand.
     func apply(_ a: IdeaPrompt.Answer, to j: Journal) {

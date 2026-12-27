@@ -854,6 +854,33 @@ final class OpenModelTests: XCTestCase {
         XCTAssertNil(OpenCard.lines(String(repeating: "longerwords ", count: 40)))
     }
 
+    func testOpenTitle() {
+        XCTAssertEqual(OpenTitle.clean("“Moving the bench outside.”\n"), "Moving the bench outside")
+        XCTAssertEqual(OpenTitle.clean("Title: Why I walk"), "Why I walk")
+        XCTAssertEqual(OpenTitle.clean("What now?"), "What now?")
+        XCTAssertNil(OpenTitle.clean("Here is a title:\nWhy I walk"))
+        XCTAssertNil(OpenTitle.clean("  \n"))
+        XCTAssertNil(OpenTitle.clean(String(repeating: "word ", count: 13)))
+
+        let start = Date(timeIntervalSince1970: 1_000)
+        var j = Journal(id: "a", title: "", body: String(repeating: "word ", count: 12), transcript: "word", audioPath: "a.m4a", createdAt: start,
+                        updatedAt: start, status: .ready, organized: true, deleted: false, dirty: false)
+        XCTAssertTrue(OpenTitle.wanted(j, since: start))
+        XCTAssertFalse(OpenTitle.wanted(j, since: start.addingTimeInterval(1)))
+        j.transcript = nil
+        XCTAssertFalse(OpenTitle.wanted(j, since: start), "Only the app's note that nothing was heard")
+        j.audioPath = nil
+        XCTAssertTrue(OpenTitle.wanted(j, since: start), "Typed")
+        j.organized = false
+        XCTAssertFalse(OpenTitle.wanted(j, since: start), "The phone tries first")
+        j.organized = true
+        j.title = "Mine"
+        XCTAssertFalse(OpenTitle.wanted(j, since: start))
+        j.title = ""
+        j.body = "Buy milk"
+        XCTAssertFalse(OpenTitle.wanted(j, since: start))
+    }
+
     func testPictureStory() throws {
         func answer(_ n: Int, _ words: String = "A bench waits <for> nobody") -> String {
             let slides = (0..<n).map { _ in ["words": words, "picture": "A bench"] }
