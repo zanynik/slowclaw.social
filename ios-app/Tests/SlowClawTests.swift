@@ -1242,8 +1242,8 @@ final class PhoneOnlyTests: XCTestCase {
         XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day / 2), tried: nil))
         // Also when nothing was said since, and when no agent linked what was said.
         XCTAssertTrue(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day), tried: nil))
-        XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-2 * day)))
-        XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-3 * day)))
+        XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day / 2)))
+        XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day)))
     }
 
     /// The owner's Discover moves to the open model in steps.

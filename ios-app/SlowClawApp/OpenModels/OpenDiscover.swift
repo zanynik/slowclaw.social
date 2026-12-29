@@ -2,7 +2,7 @@ import Foundation
 
 /// Discover by the open model: all of it on a phone-only account, a growing part of it on one that syncs (`DiscoverMix`). The phone reads the whole public list of the commons, people's pieces and the cards that
 /// the works agent made about pages on the web (only why it matters and the question are new here), and matches it with the ideas
-/// here, so nobody learns what suited whom. A few times a week the open model also looks things up on the web. That request
+/// here, so nobody learns what suited whom. With each daily look the open model also looks things up on the web. That request
 /// holds only general subjects: the model that searches never sees an entry or an idea. See docs/discovery-agent.md.
 @MainActor
 final class OpenDiscover: ObservableObject {
@@ -25,8 +25,8 @@ final class OpenDiscover: ObservableObject {
         return looked.map { now.timeIntervalSince($0) > 20 * 3600 } ?? true
     }
 
-    /// Three a week, spread out. The server keeps the same limit.
-    nonisolated static func mayUseWeb(now: Date, last: Date?) -> Bool { last.map { now.timeIntervalSince($0) > 2.4 * 86_400 } ?? true }
+    /// Once a day. The server allows seven a week.
+    nonisolated static func mayUseWeb(now: Date, last: Date?) -> Bool { last.map { now.timeIntervalSince($0) > 18 * 3600 } ?? true }
 
     func kick() {
         guard work == nil, OpenWriter.shared.fillsDiscover, !AtlasStore.shared.visiblePages.isEmpty else { return }
