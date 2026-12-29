@@ -46,7 +46,8 @@ struct PublishSheet: View {
                     }
                     if !works.isCard(block) || (picture == nil && !block.isSlideshow) {
                         if !block.title.isEmpty { Text(block.title).font(.headline) }
-                        Text(block.body)
+                        // What is new since the last time is marked.
+                        Text(works.changes(of: block)?.whole ?? AttributedString(block.body))
                     }
                     if !block.caption.isEmpty { Text(block.caption).font(.footnote).foregroundStyle(.secondary) }
                     if block.video != nil, block.clip == nil { Label("Its film goes along.", systemImage: "film").font(.footnote).foregroundStyle(.secondary) }
@@ -93,13 +94,13 @@ struct PublishSheet: View {
                     }
                 }
             }
-            .navigationTitle("Publish")
+            .navigationTitle(block.isPublished ? "Update" : "Publish")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(sending) }
                 ToolbarItem(placement: .confirmationAction) {
                     if sending { ProgressView() } else {
-                        Button("Publish") { publish() }.disabled(about == nil || (!hasPage && cleanName.count < 2))
+                        Button(block.isPublished ? "Update" : "Publish") { publish() }.disabled(about == nil || (!hasPage && cleanName.count < 2))
                     }
                 }
             }

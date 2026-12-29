@@ -100,8 +100,12 @@ try {
   await nav('Feed');
   await page.waitForSelector('.feed .block.card');
   check('feed shows the latest block first', /first evening/.test(await page.locator('.feed .block.card h2').first().innerText()));
-  check('a block shows its whole text, plain', /Four chairs.*Nobody wants to read first/s.test(await page.locator('.feed .block-text').first().innerText())
-    && (await page.locator('.feed mark').count()) === 0);
+  check('an updated card shows only what is new, marked, and says why', (await page.locator('#b-block_1 .block-text').innerText()).replace(/\s+/g, ' ') === 'Each guest holds one page. ⋯ Someone coughs.'
+    && (await page.locator('.feed mark').count()) === 2
+    && /What changed since you published it\s+After your comment: “Show what they hold.”/.test(await page.locator('#b-block_1 .changes').innerText()));
+  await page.click('#b-block_1 button:has-text("See the whole piece")');
+  check('and then the whole text, with the new lines still marked', /Four chairs.*Nobody wants to read first/s.test(await page.locator('#b-block_1 .block-text').innerText())
+    && (await page.locator('#b-block_1 mark').count()) === 2);
   check('safe drawings and png or jpeg pictures are shown, nothing else', (await page.locator('.feed img').count()) === 5
     && (await page.locator('.feed img[src^="data:image/svg+xml"]').count()) === 5);
   const strip = page.locator('#b-block_7 .strip'), count = page.locator('#b-block_7 .slide-count');
@@ -131,10 +135,10 @@ try {
   const rows = await page.locator('.feed .reactions').evaluateAll(all => all.map(r => [...r.querySelectorAll('button')].slice(0, 4).map(b => b.title || b.innerText).join()));
   check('every card has the same buttons, whatever it is', rows.length === 7 && new Set(rows).size === 1 && rows[0] === 'Like,Dislike,Comment,Share');
   check('a piece the agent did not mark for publishing can be published too', (await page.locator('#b-block_2 .reactions button.primary').innerText()) === 'Publish');
-  check('a long piece shows three lines and more, a new version says so', (await page.locator('#b-block_1 .block-text.cut').count()) === 1
+  check('a long piece shows three lines and more, a new version says so', (await page.locator('#b-block_2 .block-text.cut').count()) === 1
     && (await page.locator('.feed .renewed').count()) === 1);
-  await page.click('#b-block_1 button:has-text("more")');
-  check('more shows the whole text', (await page.locator('#b-block_1 .block-text.cut').count()) === 0);
+  await page.click('#b-block_2 button:has-text("more")');
+  check('more shows the whole text', (await page.locator('#b-block_2 .block-text.cut').count()) === 0);
   await page.click('.feed .block.card >> nth=0 >> .top-line button');
   await page.waitForSelector('.feed.work details');
   check('a work shows its blocks in order, with versions', (await page.locator('.feed.work .block h2').allInnerTexts()).join('|') === 'Scene 1: the first evening|Scene 2: the page');
@@ -226,9 +230,9 @@ try {
   await cloud.waitForSelector('.feed button.on[title=Like]');
   check('website: a reaction keeps the player', (await cloud.locator('.feed video').count()) === 1 && signs === 1);
 
-  check('website: only a published block that was improved since offers an update', (await cloud.locator('button:has-text("Publish update")').count()) === 1);
+  check('website: only a published block that was improved since offers an update', (await cloud.locator('button:text-is("Update")').count()) === 1);
   cloud.once('dialog', d => d.accept());
-  await cloud.click('#b-block_1 button:has-text("Publish update")');
+  await cloud.click('#b-block_1 button:text-is("Update")');
   await cloud.waitForSelector('#b-block_1.published-line:has-text("The update goes out soon")');
   await cloud.click('#b-block_1 button:has-text("See it in Projects")');
   await cloud.waitForSelector('.feed.work #b-block_1 .reactions');

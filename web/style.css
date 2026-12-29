@@ -191,9 +191,14 @@ canvas.qr { width: 240px; height: 240px; image-rendering: pixelated; border-radi
 .top-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .top-line button { text-align: left; }
 .renewed { color: var(--accent); font-weight: 600; }
+.changes { margin: 6px 0; }
+.changes strong { color: var(--accent); }
+/* Like a marker pen, on light and on dark paper. */
+.block-text mark { background: rgba(250, 204, 21, .34); color: inherit; border-radius: 3px; padding: 1px 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .block-text.script { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .92rem; }
 .reactions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .reactions .grow { flex: 1; }
+.reactions button.primary { margin-left: auto; }
 .reactions button.icon { font-size: 1.05rem; opacity: .55; }
 .reactions button.icon.on { opacity: 1; }
 .reactions button.heart { font-size: 1.35rem; line-height: 1; }

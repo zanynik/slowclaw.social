@@ -469,7 +469,7 @@ Hard rule 2 applies as strictly as for quote cards.
    Delete the PNG.
 4. **Write `svg` and `slides` in one statement:** `slides = jsonb_build_array($s2$<svg…$s2$::text, $s3$<svg…$s3$::text, …)`.
 
-New slides count as a new version: a piece that is published already gets Publish update, and never change the slides of one that waits to be
+New slides count as a new version: a piece that is published already gets an Update button, and never change the slides of one that waits to be
 published. A `note` means: change the slides it speaks of, and keep the others as they are.
 
 ## Steps
@@ -547,7 +547,7 @@ published. A `note` means: change the slides it speaks of, and keep the others a
      or older than the `approve`), one with a `video`, one with a 👍 unless the entry changes its point, quote
      cards, short posts, slideshows, voice clips, and anything the owner has sent.
    - **A published piece** (`done_at` set) may be improved too. What is public stays as it is: change only the
-     block, and leave `done_at`, `done_url` and `commons_id` alone. The apps then offer Publish update, and
+     block, and leave `done_at`, `done_url` and `commons_id` alone. The apps then mark what is new and offer Update, and
      nothing goes out before the owner taps it.
 
    In `journal_ids` of every block, name all the entries it draws on, not only the newest.

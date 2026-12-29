@@ -340,10 +340,15 @@ extension BlockCard {
     }
 
     /// The picture first, then the words. A quote card says it all in its picture.
-    private var piece: some View {
+    @ViewBuilder private var piece: some View {
+        let changes = works.changes(of: block)
+        // In the Feed only what is new, until the whole piece is asked for.
+        let onlyNew = inFeed && !showsAll && !isCard && changes.map { $0.hasNew && !$0.isRewrite } == true
         VStack(alignment: .leading, spacing: 8) {
             if block.isBookIdea {
                 BookIdeaView(block: block)
+            } else if onlyNew, block.clip == nil, block.video == nil {
+                EmptyView()
             } else if block.clip != nil {
                 VoiceClipView(block: block)
             } else if let video = block.video {
@@ -354,8 +359,16 @@ extension BlockCard {
                 picture
             }
             if !block.title.isEmpty, !isCard, !block.isBookIdea { Text(block.title).font(.headline) }
-            if !block.body.isEmpty, !isCard, !block.isBookIdea {
-                Text(block.body)
+            if let changes { ChangesHeader(block: block, changes: changes) }
+            if let changes, isCard { Text("Before: “\(changes.before)”").font(.callout).foregroundStyle(.secondary) }
+            if let changes, onlyNew {
+                Text(changes.onlyNew)
+                    .font(works.work(block.workID)?.kind == "script" ? .system(.callout, design: .monospaced) : .body)
+                    .lineLimit(14).textSelection(.enabled)
+                Button("See the whole piece") { withAnimation { showsAll = true } }
+                    .buttonStyle(.borderless).font(.callout).foregroundStyle(.secondary)
+            } else if !block.body.isEmpty, !isCard, !block.isBookIdea {
+                Text(changes?.whole ?? AttributedString(block.body))
                     .font(works.work(block.workID)?.kind == "script" && !block.isProposal ? .system(.callout, design: .monospaced) : .body)
                     .lineLimit(isCut ? 3 : nil)
                     .textSelection(.enabled)
@@ -365,7 +378,7 @@ extension BlockCard {
                         .accessibilityLabel("Show the whole text")
                 }
             }
-            if !block.caption.isEmpty, !isCard, !isCut || block.isProposal {
+            if !block.caption.isEmpty, !isCard, !isCut || block.isProposal, !onlyNew {
                 Text(block.caption).font(.caption).foregroundStyle(.secondary).italic()
             }
         }
@@ -448,7 +461,7 @@ struct ReactionBar: View {
         .sheet(isPresented: $publishingOpen) { PublishSheet(block: block) }
         .sheet(item: $clipToShare) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
         .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"\(block.isPublished ? " again, as it is now" : "")?", isPresented: $confirmPublish, titleVisibility: .visible) {
-            Button("Publish") {
+            Button(block.isPublished ? "Update" : "Publish") {
                 if block.clip == nil { works.approve(block) } else { voiceClips.publish(block) }
             }
         } message: {
@@ -520,9 +533,8 @@ struct ReactionBar: View {
     @ViewBuilder private func published(_ state: PublishState) -> some View {
         // The works agent makes a changed clip a new one, which the phone has to upload first.
         let improved = state == .improved && (block.clip == nil || block.isOpen)
-        if improved || block.commonsURL != nil || block.safeDoneURL != nil {
+        if block.commonsURL != nil || block.safeDoneURL != nil {
             Menu {
-                if improved { Button { askToPublish() } label: { Label("Publish update", systemImage: "arrow.up.circle") } }
                 if state == .updating { Text("The update goes out soon") }
                 if let url = block.commonsURL { Link(destination: url) { Label("Open in the commons", systemImage: "globe") } }
                 if let own = block.safeDoneURL { Link(destination: own) { Label("Open on \(own.host() ?? "the web")", systemImage: "safari") } }
@@ -530,12 +542,15 @@ struct ReactionBar: View {
                     Button(role: .destructive) { confirmWithdraw = true } label: { Label("Take out of the commons", systemImage: "minus.circle") }
                 }
             } label: {
-                if improved { Label("Update", systemImage: "arrow.up.circle") }
+                if improved { Image(systemName: "ellipsis.circle").accessibilityLabel("Where it is published") }
                 else if state == .updating { Label("Updating soon", systemImage: "clock") }
                 else { Label("Published", systemImage: "checkmark.circle") }
             }
-        } else {
+        } else if !improved {
             Label("Published", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        }
+        if improved {
+            Button { askToPublish() } label: { Label("Update", systemImage: "arrow.up.circle") }.buttonStyle(.borderedProminent)
         }
     }
 
