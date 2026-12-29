@@ -19,22 +19,18 @@ final class OpenDiscover: ObservableObject {
     private var muted: [String] { d.stringArray(forKey: "slowclaw.open.discover.muted") ?? [] }
     func mute(piece id: String) { d.set(muted + [id], forKey: "slowclaw.open.discover.muted") }
 
-    /// Once a day, when something was said since the last look. After a failed look, an hour later.
-    nonisolated static func isDue(now: Date, looked: Date?, tried: Date?, changed: Date?) -> Bool {
+    /// Once a day, also when nothing was said: others may have made something new. After a failed look, an hour later.
+    nonisolated static func isDue(now: Date, looked: Date?, tried: Date?) -> Bool {
         if let tried, now.timeIntervalSince(tried) < 3600 { return false }
-        guard let looked else { return true }
-        guard let changed, changed > looked else { return false }
-        return now.timeIntervalSince(looked) > 20 * 3600
+        return looked.map { now.timeIntervalSince($0) > 20 * 3600 } ?? true
     }
 
     /// Three a week, spread out. The server keeps the same limit.
     nonisolated static func mayUseWeb(now: Date, last: Date?) -> Bool { last.map { now.timeIntervalSince($0) > 2.4 * 86_400 } ?? true }
 
     func kick() {
-        let atlas = AtlasStore.shared, store = DiscoverStore.shared
-        guard work == nil, OpenWriter.shared.fillsDiscover, !atlas.visiblePages.isEmpty else { return }
-        let changed = (atlas.snippets.map(\.createdAt) + store.reactions.filter { [.note, .up, .down].contains($0.kind) }.map(\.updatedAt)).max()
-        let isDue = Self.isDue(now: Date(), looked: date("looked"), tried: date("tried"), changed: changed)
+        guard work == nil, OpenWriter.shared.fillsDiscover, !AtlasStore.shared.visiblePages.isEmpty else { return }
+        let isDue = Self.isDue(now: Date(), looked: date("looked"), tried: date("tried"))
         guard isDue || nextPicture() != nil else { return }
         if isDue { set(Date(), "tried") }
         work = Task {
@@ -112,10 +108,16 @@ final class OpenDiscover: ObservableObject {
         var searches: [String] = []
         if !subjects.isEmpty {
             status = "Looking on the web…"
-            set(Date(), "web")
             // The request that searches. Nothing but the general subjects goes in.
             let list = subjects.enumerated().map { "\($0 + 1). (\($1.kind)) \($1.text)" }.joined(separator: "\n")
-            let answer = try await OpenModel.search(rules: DiscoverPrompt.look, subjects: today + "\n\n" + list)
+            let answer: OpenModel.Reply
+            do { answer = try await OpenModel.search(rules: DiscoverPrompt.look, subjects: today + "\n\n" + list) }
+            catch {
+                // Without the web, what the commons gave still arrives.
+                guard !found.isEmpty else { throw error }
+                return add(found, searches: [], at: start)
+            }
+            set(Date(), "web")
             let known = had.union(found.map(\.url))
             searches = answer.queries
             var pages = DiscoverPrompt.pages(answer, now: start)
@@ -138,10 +140,15 @@ final class OpenDiscover: ObservableObject {
                 }
             }
         }
+        add(found, searches: searches, at: start)
+    }
+
+    private func add(_ list: [Find], searches: [String], at start: Date) {
         guard OpenWriter.shared.fillsDiscover else { return }
+        var found = list
         // The list shows the newest first, so the first pick is the newest.
         for i in found.indices { found[i].createdAt = start.addingTimeInterval(-Double(i)) }
-        store.addOpen(found, run: DiscoverRun(id: Block.openPrefix + UUID().uuidString.lowercased(), startedAt: start, summary: "", searches: searches))
+        DiscoverStore.shared.addOpen(found, run: DiscoverRun(id: Block.openPrefix + UUID().uuidString.lowercased(), startedAt: start, summary: "", searches: searches))
     }
 
     private func find(_ pick: DiscoverPrompt.Pick, url: String, title: String, source: String, author: String, format: FindFormat,
