@@ -244,6 +244,8 @@ final class WorksStore: ObservableObject {
     @Published private(set) var runs: [AgentRun] = []
     /// When the owner last opened the feed, for the tab's badge.
     @Published private(set) var lastLooked: Date?
+    /// When the Feed was looked at, to know which version of a piece was seen last (`PieceChanges`).
+    private(set) var looks: [Date] = []
     /// The owner's address in the commons, once something of theirs is there. Asked for on every sync.
     @Published var authorID: String? = UserDefaults.standard.string(forKey: "slowclaw.commons.author") {
         didSet { UserDefaults.standard.set(authorID, forKey: "slowclaw.commons.author") }
@@ -267,6 +269,7 @@ final class WorksStore: ObservableObject {
         var blocks: [Block]
         var reactions: [BlockReaction]
         var lastLooked: Date?
+        var looks: [Date]?
         var runs: [AgentRun]?
     }
 
@@ -280,6 +283,7 @@ final class WorksStore: ObservableObject {
         let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
         if let data = try? Data(contentsOf: Self.fileURL), let s = try? d.decode(Snapshot.self, from: data) {
             works = s.works; blocks = s.blocks; reactions = s.reactions; lastLooked = s.lastLooked; runs = s.runs ?? []
+            looks = s.looks ?? s.lastLooked.map { [$0] } ?? []
         }
     }
 
@@ -294,7 +298,7 @@ final class WorksStore: ObservableObject {
 
     func saveNow() {
         let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970
-        let snap = Snapshot(works: works, blocks: blocks, reactions: reactions, lastLooked: lastLooked, runs: runs)
+        let snap = Snapshot(works: works, blocks: blocks, reactions: reactions, lastLooked: lastLooked, looks: looks, runs: runs)
         guard let data = try? e.encode(snap) else { return }
         try? FileManager.default.createDirectory(at: Self.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: Self.fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -477,6 +481,7 @@ final class WorksStore: ObservableObject {
 
     func markLooked() {
         lastLooked = Date()
+        looks = looks.suffix(299) + [Date()]
         scheduleSave()
     }
 

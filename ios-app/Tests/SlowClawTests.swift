@@ -1064,6 +1064,31 @@ final class OpenModelTests: XCTestCase {
         XCTAssertTrue(store.feed.contains { $0.id == "es" })
     }
 
+    func testAnUpdatedCardShowsOnlyWhatIsNew() throws {
+        let old = "INT. KITCHEN\n\nFour chairs stand there. One is wet. Nobody sits.\n\nThe end comes slowly, as it always does."
+        let new = "INT. KITCHEN\n\nFour chairs stand there. Nobody sits. Not yet.\n\nThe end comes slowly, as it always does. Then rain."
+        XCTAssertEqual(PieceChanges.sentences(new).joined(), new)
+        XCTAssertNil(PieceChanges(from: old, to: old))
+        let c = try XCTUnwrap(PieceChanges(from: old, to: new))
+        XCTAssertEqual(String(c.onlyNew.characters), "Not yet.\n⋯\nThen rain.")
+        XCTAssertEqual(String(c.whole.characters), new)
+        XCTAssertFalse(c.isRewrite)
+        XCTAssertEqual(c.removed, 0)
+        let shorter = try XCTUnwrap(PieceChanges(from: "One. Two. Three.", to: "One. Three."))
+        XCTAssertFalse(shorter.hasNew)
+        XCTAssertEqual(shorter.removed, 1)
+        XCTAssertTrue(try XCTUnwrap(PieceChanges(from: old, to: "All of this is another text.")).isRewrite)
+    }
+
+    func testAChangedPieceIsComparedWithWhatWasPublishedOrSeen() {
+        let t = Date(timeIntervalSince1970: 1_000_000), at = { (h: Double) in t.addingTimeInterval(h * 3600) }
+        let versions = [BlockVersion(at: at(0), body: "a"), BlockVersion(at: at(2), body: "b"), BlockVersion(at: at(4), body: "c"), BlockVersion(at: at(6), body: "d")]
+        XCTAssertEqual(PieceChanges.base(of: versions, publishedAt: at(3), looks: [at(5)])?.body, "b")
+        XCTAssertNil(PieceChanges.base(of: Array(versions.dropFirst()), publishedAt: at(1), looks: []))
+        XCTAssertEqual(PieceChanges.base(of: versions, publishedAt: nil, looks: [at(1), at(7)])?.body, "a", "the versions in between were never seen")
+        XCTAssertEqual(PieceChanges.base(of: versions, publishedAt: nil, looks: [])?.body, "c")
+    }
+
     /// The row under a card asks the store what is left to do, also for pieces that never had an approval.
     @MainActor func testAnOpenPieceIsPublishedAndThenImproved() throws {
         let store = WorksStore(), now = Date()

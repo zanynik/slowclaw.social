@@ -739,9 +739,67 @@ const safeHttps = s => typeof s === 'string' && /^https:\/\//i.test(s) ? s : nul
 const lastLook = () => localStorage.getItem(LOOKED_KEY) || '';
 const newSinceLook = () => { const l = lastLook(); return feedBlocks().filter(b => !l || Date.parse(shownAt(b)) > Date.parse(l)).length; };
 
+// What is new in a piece since it was published, or else since it was last seen here: the text in sentences, the new ones
+// marked. As PieceChanges in Changes.swift.
+const LOOKS_KEY = 'slowclaw.feed.looks';
+const looks = () => { try { return JSON.parse(localStorage.getItem(LOOKS_KEY) || '[]'); } catch { return []; } };
+function rememberLook() {
+  const all = looks(), now = Date.now();
+  if (now - (all[all.length - 1] || 0) > 60000) localStorage.setItem(LOOKS_KEY, JSON.stringify([...all.slice(-299), now]));
+}
+const sentencesOf = text => text.match(/[^.!?…\n]*[.!?…]+["”’')\]]*\s*|[^.!?…\n]+\s*|\s+/g) || [];
+function baseOf(b) {
+  const all = versionsOf(b), at = all.map(v => Date.parse(v.at));
+  if (all.length < 2 || isProposal(b) || isBookIdea(b)) return null;
+  if (isPublished(b)) {
+    if (publishState(b) !== 'improved') return null;
+    const tap = Math.max(...reactionsFor(b.id).filter(r => r.kind === 'approve').map(r => Date.parse(r.updated_at)));
+    return all.slice(0, -1).filter((v, i) => at[i] <= tap).pop() || null;
+  }
+  if (!isRenewed(b)) return null;
+  const seen = looks();
+  for (let i = all.length - 2; i >= 0; i--) if (seen.some(t => t >= at[i] && t < at[i + 1])) return all[i];
+  return all[all.length - 2];
+}
+function changesOf(b) {
+  const base = baseOf(b);
+  if (!base || base.body === (b.body || '')) return null;
+  const old = sentencesOf(base.body).map(s => s.trim()), parts = sentencesOf(b.body || ''), now = parts.map(s => s.trim());
+  // The longest common run of sentences stays plain.
+  const n = old.length, m = now.length, len = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) len[i][j] = old[i] === now[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+  const fresh = now.map(() => true);
+  for (let i = 0, j = 0; i < n && j < m;) { if (old[i] === now[j]) { fresh[j] = false; i++; j++; } else if (len[i + 1][j] >= len[i][j + 1]) i++; else j++; }
+  const added = fresh.filter(Boolean).length, removed = Math.max(0, n - len[0][0] - added);
+  if (!added && !removed) return null;
+  const size = parts.reduce((sum, s) => sum + s.length, 0), newSize = parts.reduce((sum, s, i) => sum + (fresh[i] ? s.length : 0), 0);
+  const said = reactionsFor(b.id).filter(r => r.kind === 'note' && r.created_at > base.at && Date.parse(r.created_at) <= Date.parse(b.revised_at)).pop();
+  const entry = (b.journal_ids || []).map(id => state.journals.find(j => j.id === id)).filter(j => j && Date.parse(j.created_at) > Date.parse(base.at)).sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
+  return { parts, fresh, removed, before: base.body, hasNew: added > 0, isRewrite: newSize > size * .7,
+    why: said ? 'After your comment: “' + (said.note.length > 120 ? said.note.slice(0, 120) + '…' : said.note) + '”'
+      : entry ? 'After your journal on ' + new Date(entry.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : null };
+}
+const marked = s => [h('mark', {}, s.trimEnd()), s.slice(s.trimEnd().length)];
+const allMarked = c => c.parts.flatMap((s, i) => c.fresh[i] && !c.isRewrite ? marked(s) : [s]);
+function onlyNew(c) {
+  const out = [];
+  let gap = false;
+  c.parts.forEach((s, i) => {
+    if (!c.fresh[i]) { gap = out.length > 0; return; }
+    if (gap) { out.push('\n⋯\n'); gap = false; }
+    out.push(...marked(c.fresh[i + 1] ? s : s.trimEnd()));
+  });
+  return out;
+}
+function changesHeader(b, c) {
+  return h('div', { class: 'changes small' },
+    h('strong', {}, (c.isRewrite ? 'Mostly rewritten' : c.hasNew ? 'What changed' : 'Shortened') + (isPublished(b) ? ' since you published it' : ' since you last saw it')),
+    c.why ? h('div', { class: 'muted' }, c.why) : null,
+    c.removed && !c.isRewrite ? h('div', { class: 'muted' }, c.removed === 1 ? 'One sentence was taken out.' : c.removed + ' sentences were taken out.') : null);
+}
 const versionsOf = b => [...(Array.isArray(b.history) ? b.history : []).filter(v => v && typeof v.body === 'string' && v.at), { at: b.revised_at || b.created_at, body: b.body || '' }];
-function blockText(b, cut = false) {
-  return h('div', { class: 'block-text' + (cut ? ' cut' : '') + (workByID(b.work_id)?.kind === 'script' && !isProposal(b) ? ' script' : '') }, b.body);
+function blockText(b, cut = false, text = [b.body]) {
+  return h('div', { class: 'block-text' + (cut ? ' cut' : '') + (workByID(b.work_id)?.kind === 'script' && !isProposal(b) ? ' script' : '') }, text);
 }
 async function react(b, kind, note = '') {
   if (MODE === 'local') { flash('React on your iPhone, or on slowclaw.social.'); return; }
@@ -942,10 +1000,10 @@ function publishStep(b) {
   const state = publishState(b), commons = commonsURL(b.commons_id), own = safeHttps(b.done_url);
   const name = '“' + (b.title || 'this') + '”';
   if (isPublished(b)) return [
-    state === 'improved' && !b.clip ? h('button', { onclick: () => { if (confirm('Publish ' + name + ' again, as it is now? It was improved since you published it. On the agent’s next run, this version takes the place of the public one.')) react(b, 'approve'); } }, 'Publish update') : null,
     state === 'updating' ? h('span', { class: 'muted small' }, 'Update goes out soon') : null,
     commons && MODE === 'cloud' ? h('button', { class: 'link small muted', onclick: () => withdraw(b) }, 'Take out') : null,
-    commons || own ? h('a', { class: 'small', href: commons || own, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓') : h('span', { class: 'muted small' }, 'Published ✓')];
+    commons || own ? h('a', { class: 'small', href: commons || own, target: '_blank', rel: 'noopener noreferrer' }, 'Published ✓') : h('span', { class: 'muted small' }, 'Published ✓'),
+    state === 'improved' && !b.clip ? h('button', { class: 'primary', onclick: () => { if (confirm('Update ' + name + '? On the agent’s next run, this version takes the place of the public one.')) react(b, 'approve'); } }, 'Update') : null];
   // The recording is only on the phone, so a voice clip goes out from there.
   if (b.clip && !safeClip(b.video)) return h('button', { class: 'primary', onclick: () => flash('Publish this one in the iPhone app: the recording is only there.') }, 'Publish');
   if (state === 'queued') return h('span', { class: 'muted small' }, 'Publishing soon');
@@ -1000,6 +1058,10 @@ function blockCard(b, inFeed) {
   const notes = reactionsFor(b.id).filter(r => r.kind === 'note');
   // Three lines are enough to decide whether to read on.
   const cut = inFeed && !opened.has(b.id) && isLong(b.body || '');
+  const changes = changesOf(b);
+  // In the Feed only what is new, until the whole piece is asked for.
+  const news = inFeed && !opened.has(b.id) && !isCard(b) && changes?.hasNew && !changes.isRewrite;
+  const whole = () => { opened.add(b.id); render(); };
   const like = e => {
     if (e.target.closest('button, a, video, summary')) return;
     getSelection()?.removeAllRanges();
@@ -1009,12 +1071,15 @@ function blockCard(b, inFeed) {
     inFeed && w ? h('div', { class: 'top-line' },
       h('button', { class: 'link small muted', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)); } }, topLine(b, w) + ' →'),
       isRenewed(b) ? h('span', { class: 'small renewed' }, 'Updated') : null) : null,
-    safeClip(b.video) ? clipView(b, picture) : picture,
+    safeClip(b.video) ? clipView(b, picture) : news && !b.clip ? null : picture,
     b.clip && !safeClip(b.video) ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play, share and publish it in the iPhone app: the recording is only there.') : null,
     b.title && !isCard(b) ? h('h2', {}, b.title) : null,
-    b.body && !isCard(b) ? blockText(b, cut) : null,
-    cut && !isCard(b) ? h('button', { class: 'link small muted', 'aria-label': 'Show the whole text', onclick: () => { opened.add(b.id); render(); } }, 'more') : null,
-    b.caption && !isCard(b) && (!cut || isProposal(b)) ? h('p', { class: 'muted small caption' }, b.caption) : null,
+    changes ? changesHeader(b, changes) : null,
+    changes && isCard(b) ? h('p', { class: 'muted' }, 'Before: “' + changes.before + '”') : null,
+    b.body && !isCard(b) ? (news ? blockText(b, false, onlyNew(changes)) : blockText(b, cut, changes ? allMarked(changes) : [b.body])) : null,
+    news ? h('button', { class: 'link small muted', onclick: whole }, 'See the whole piece')
+      : cut && !isCard(b) ? h('button', { class: 'link small muted', 'aria-label': 'Show the whole text', onclick: whole }, 'more') : null,
+    b.caption && !isCard(b) && (!cut || isProposal(b)) && !news ? h('p', { class: 'muted small caption' }, b.caption) : null,
     !inFeed && notes.length ? h('ul', { class: 'notes small muted' }, notes.map(n => h('li', {}, n.note + ' · ' + dayLabel(n.created_at)))) : null,
     !inFeed && (b.history || []).length ? h('details', { class: 'small' }, h('summary', { class: 'muted' }, `${b.history.length + 1} versions`),
       versionsOf(b).reverse().map(v => h('div', { class: 'version' }, h('div', { class: 'muted' }, dayLabel(v.at)), h('p', {}, v.body)))) : null,
@@ -1029,6 +1094,7 @@ function publishedLine(b) {
 }
 function feedView() {
   localStorage.setItem(LOOKED_KEY, new Date().toISOString());
+  rememberLook();
   const list = feedBlocks();
   return h('div', { class: 'feed' },
     h('h1', {}, 'Feed'),
