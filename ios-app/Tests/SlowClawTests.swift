@@ -1258,13 +1258,13 @@ final class PhoneOnlyTests: XCTestCase {
 
     func testDiscoverKeepsItsPace() {
         let now = Date(), day = 86_400.0
-        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: nil, tried: nil, changed: nil))
-        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: nil, tried: now.addingTimeInterval(-60), changed: now))
-        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-2 * day), tried: nil, changed: now.addingTimeInterval(-3 * day)))
-        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day / 2), tried: nil, changed: now))
-        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-2 * day), tried: nil, changed: now))
-        XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-2 * day)))
-        XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-3 * day)))
+        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: nil, tried: nil))
+        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: nil, tried: now.addingTimeInterval(-60)))
+        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day / 2), tried: nil))
+        // Also when nothing was said since, and when no agent linked what was said.
+        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day), tried: nil))
+        XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day / 2)))
+        XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day)))
     }
 
     /// The owner's Discover moves to the open model in steps.
