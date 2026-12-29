@@ -70,6 +70,8 @@ enum OpenPrompt {
     liked, and nothing like what they disliked.
     - Write in the language of the entry, in the first person where it is the person's own thought.
     - Plain and concrete. No truisms, no advice nobody asked for, no hashtags, no emoji, no sales talk.
+
+    \(OpenSafety.limits)
     """
 
     /// `new`: someone who has just started and would otherwise look at an empty Feed.
@@ -153,7 +155,11 @@ enum OpenPrompt {
     }
 
     /// `quotes`: the passages of a clip, or the words of each picture of a story, which also has a `plan`.
-    struct Draft: Equatable { var title: String; var body: String; var mood: ClipMood; var quotes: [String]; var plan: OpenStory.Plan? = nil }
+    struct Draft: Equatable { var title: String; var body: String; var mood: ClipMood; var quotes: [String]; var plan: OpenStory.Plan? = nil
+
+        /// Everything in it that is seen, or drawn from.
+        var checked: String { ([title, body] + (plan.map { [$0.world] + $0.scenes } ?? [])).joined(separator: "\n\n") }
+    }
 
     /// Nil when the answer is not usable, such as a clip whose words are not in the entry.
     static func draft(_ answer: String, kind: OpenKind, entry: String) -> Draft? {

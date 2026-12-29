@@ -29,6 +29,8 @@ final class OpenWriter: ObservableObject {
     }
     @Published private(set) var status: String?
     @Published private(set) var working = false
+    /// What the open model did not want to make, until the person takes the notice away.
+    @Published var refused: OpenSafety.Refused?
     /// A question the last entry left open, to talk about next.
     @Published private(set) var question: String?
     @Published private(set) var rewriting: Set<String> = []
@@ -265,13 +267,20 @@ final class OpenWriter: ObservableObject {
         status = "Deciding what to make…"
         let new = mapsIdeas && works.blocks.filter { $0.isOpen && !$0.deleted }.count < 3
         let first = try await OpenModel.ask(rules: OpenPrompt.decide(kinds, new: new), material: material, effort: "high")
+        if let reason = OpenSafety.declined(first) { refused = .init(reason: reason); return }
         guard let plans = OpenPrompt.plans(first, allowed: kinds) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
         var made: [(OpenKind, OpenPrompt.Draft)] = []
         for plan in plans {
             status = plan.kind.doing
             let request = material + "\n\nMake this: \(plan.kind.rawValue). The thought: \(plan.point)"
-            if let d = try await write(plan.kind, request: request, entry: j.body) { made.append((plan.kind, d)) }
+            do {
+                if let d = try await write(plan.kind, request: request, entry: j.body) { made.append((plan.kind, d)) }
+            } catch let no as OpenSafety.Refused { refused = no }
         }
+        status = "Checking it…"
+        let blocked = try await OpenSafety.check(made.map(\.1.checked))
+        if let reason = blocked.values.first { refused = .init(reason: reason) }
+        made = made.enumerated().filter { blocked[$0.offset] == nil }.map(\.element)
         // Saved together at the end, so that an interrupted entry leaves nothing half made.
         guard enabled, let now = Store.shared.journal(j.id), !now.deleted else { return }
         let idea = mapsIdeas ? AtlasStore.shared.snippet(forJournal: j.id)?.pageIDs.first : nil
@@ -297,6 +306,7 @@ final class OpenWriter: ObservableObject {
     private func write(_ kind: OpenKind, request: String, entry: String) async throws -> OpenPrompt.Draft? {
         for _ in 0..<2 {
             let answer = try await OpenModel.ask(rules: OpenPrompt.write(kind), material: request, effort: "high")
+            if let reason = OpenSafety.declined(answer) { throw OpenSafety.Refused(reason: reason) }
             if let d = OpenPrompt.draft(answer, kind: kind, entry: entry) { return d }
         }
         return nil
@@ -318,7 +328,7 @@ final class OpenWriter: ObservableObject {
             guard rewriting.insert(b.id).inserted else { return }
             Task {
                 await holdingTheApp {
-                    do { try await BookShelf.shared.rework(b, note: note); self.status = nil } catch { self.status = error.localizedDescription }
+                    do { try await BookShelf.shared.rework(b, note: note); self.status = nil } catch { self.failed(error) }
                 }
                 rewriting.remove(b.id)
             }
@@ -332,10 +342,12 @@ final class OpenWriter: ObservableObject {
                 // A picture story is changed once its new pictures are drawn.
                 defer { if !self.stories.contains(where: { $0.id == b.id }) { self.rewriting.remove(b.id) } }
                 do {
+                    try await OpenSafety.allow(note: note)
                     let request = await self.material(for: j) + "\n\nThis \(kind.rawValue) was made from the entry:\n<current>\n\(b.title)\n\n\(b.body)\n</current>\nThe person asks for this change, so make it, and keep the rest as it is:\n<note>\n\(note)\n</note>"
                     guard let d = try await self.write(kind, request: request, entry: j.body) else {
                         throw OpenModel.Problem(message: "The change did not work out. Try saying it another way.")
                     }
+                    if let reason = try await OpenSafety.check([d.checked])[0] { throw OpenSafety.Refused(reason: reason, note: true) }
                     if let plan = d.plan {
                         self.stories.append(OpenStory(id: b.id, workID: b.workID, idea: nil, journalID: journal, title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes))
                         self.status = nil
@@ -347,10 +359,17 @@ final class OpenWriter: ObservableObject {
                     if new.svg == nil, let svg = b.svg { new.svg = svg; new.stage = .image }
                     WorksStore.shared.saveOpen(new, kind: kind)
                     self.status = nil
-                } catch { self.status = error.localizedDescription }
+                } catch { self.failed(error) }
             }
             kick()
         }
+    }
+
+    /// A change that a comment asked for was not made.
+    private func failed(_ error: Error) {
+        guard let no = error as? OpenSafety.Refused else { status = error.localizedDescription; return }
+        status = nil
+        refused = .init(reason: no.reason, note: true)
     }
 
     private static func hasRecording(_ j: Journal) -> Bool {

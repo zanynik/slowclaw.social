@@ -177,6 +177,7 @@ the old database and recordings are left in place).
 | `tools/films/` | Draws the works agent's short clips in five styles, with an example of each. See `docs/clip-styles.md`. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
+| `tools/safety/` | `test.mjs` tries the rules for what the open model does not make (`OpenSafety.swift`) with the material in `cases.json`. Run it after a change to those rules or to the model. |
 | `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). `listing.mjs` sets version, description and build there, or says how things stand (workflow "App Store listing"), and `submit.mjs` sends it to review. `friends.mjs` sends the newest build to TestFlight testers outside the team (workflow "TestFlight for friends"). |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |

@@ -161,6 +161,25 @@ struct OpenStatus: View {
     @ObservedObject private var writer = OpenWriter.shared
 
     var body: some View {
+        if let no = writer.refused {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    Label("Not made", systemImage: "hand.raised").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { writer.refused = nil } label: { Image(systemName: "xmark") }.foregroundStyle(.secondary).accessibilityLabel("Dismiss")
+                }
+                Text(no.localizedDescription).font(.subheadline)
+                if no.offersHelp {
+                    Text("If you think about hurting yourself, please talk to someone now.").font(.subheadline)
+                    Link("Find a helpline", destination: URL(string: "https://findahelpline.com")!).font(.subheadline)
+                }
+                Link("The rules", destination: URL(string: "https://slowclaw.social/terms/")!).font(.footnote)
+            }
+            .buttonStyle(.borderless)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        }
         if cloud.phoneOnly {
             if writer.working || processor.activity != nil {
                 HStack(spacing: 10) {
