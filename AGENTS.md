@@ -71,8 +71,9 @@ Read `README.md` first.
     `OpenTitle.swift` names entries that have no title after the phone read them. `OpenTodos.swift` finds the to-dos where Apple Intelligence is missing.
     `OpenQuiet.swift` looks back at older ideas without a new entry: when, whose turn, the rules and the answer. Nobody asked for these, so failures and refusals are silent.
     `BackgroundLook` (`App/SlowClawApp.swift`) does the same work when iOS wakes the app, for about half a minute.
-    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve every account. `PublishSheet.swift` publishes right after the tap, also pieces of the
-    works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares.
+    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve every account. `PublishQueue.swift` publishes in the background after the tap, also pieces of the
+    works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares. It sends only what was on the screen at the tap, stops for
+    a private detail, and goes on after the app was closed. `PublishSheet.swift` has the question before it, the notices when it stops, and the rules for the model.
     `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).
     The prompts were tried on real entries first (rule 7); try a change there again before shipping it.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),

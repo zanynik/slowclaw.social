@@ -494,6 +494,7 @@ final class WorksStore: ObservableObject {
             update(r.id) { $0.deleted = true; $0.updatedAt = now }
         }
         if current != kind { add(kind, block: b, at: now) }
+        if kind == .down { PublishQueue.shared.takeBack(b.id) }
         justPutAway = kind == .down && current != .down ? b : nil
         changed()
     }
@@ -517,6 +518,8 @@ final class WorksStore: ObservableObject {
         let clean = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         guard !clean.isEmpty else { return }
         add(.note, block: b, note: clean)
+        // Whoever asks for a change does not want the old words out.
+        PublishQueue.shared.takeBack(b.id)
         changed()
         if b.isOpen { OpenWriter.shared.rewrite(b, note: clean) }
     }
@@ -671,11 +674,11 @@ final class WorksStore: ObservableObject {
     }
 
     /// The piece is in the commons now. Of the works agent's, only what goes nowhere else is done with that.
-    func published(_ id: String, as piece: String) {
+    func published(_ id: String, as piece: String, at time: Date) {
         guard let i = blocks.firstIndex(where: { $0.id == id }) else { return }
         blocks[i].commonsID = piece
         justPublished.insert(id)
-        if blocks[i].isOpen || ["card", "post"].contains(work(blocks[i].workID)?.kind) { blocks[i].doneAt = Date() }
+        if blocks[i].isOpen || ["card", "post"].contains(work(blocks[i].workID)?.kind) { blocks[i].doneAt = time }
         if let book = blocks[i].bookID { BookShelf.changed(book) }
         scheduleSave()
     }
