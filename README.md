@@ -20,7 +20,7 @@ audio stays on the phone                      owner-only RLS                  st
 
 - **No server-side AI.** Cleanup, titles and to-dos use Apple's on-device
   Foundation Models (iOS 26, Apple Intelligence). Without it the app falls back to simple
-  rules and still works. When the phone finds no title and the open model is on, the open model finds one.
+  rules and still works. With the open model on, that model finds the title and the to-dos instead (`OpenTitle`, `OpenTodos`).
 - **Recordings are never uploaded.** Only text syncs, and a voice clip you tap Publish on, which keeps the
   Supabase project comfortably on the free tier.
 - **Last edit wins.** Each row carries `updated_at`; the database ignores older writes.
@@ -53,6 +53,10 @@ Send happen from your phone, and Publish waits for your tap, then puts the piece
 
 A new entry can also change an older piece, when the thinking behind it has really moved (`OpenRenewal`). The new version comes back to the Feed, marked
 **Updated**, with the new sentences highlighted; the old text stays in its history, and a published piece stays public as it was until you tap **Update**.
+
+The Feed also moves without a new entry (`OpenQuiet`). At most every three hours the open model looks through a few older ideas, by turns, and brings one thing back
+if it is good: two ideas that meet, an old thought worth another look, an older piece that misses the point by now, or a question that is still open. At most three
+a day, and often nothing. It happens when you open the app, and in the background when iOS allows it.
 
 A scheduled Claude session, the **works agent** (`docs/works-agent.md`), made the owner's Feed until 30 December 2026. It still answers comments on those
 older blocks (`works` and `blocks` in the database, read-only in the apps) and publishes them after a tap, and it makes the shared cards for Discover.

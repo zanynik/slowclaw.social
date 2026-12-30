@@ -16,7 +16,7 @@ enum OpenRenewal {
     someone who read the old version would notice. The same thought again, another example, a mood or better wording is no reason.
     - At most one piece: the one that is now most out of date. One marked [liked] only when the entry changes its very point.
     - Write that piece as it should read now, whole. Keep its title, its opening and every sentence that still holds, word for word. \
-    Change only the passage that the entry bears on, and take out what the person no longer holds, in the same voice and form, at about the same length: a post stays under 120 \
+    Change only the passage that the entry bears on, and take out what the person no longer holds: no sentence may stand that goes against the new point, so when the point has turned round, title and opening turn with it. Write in the same voice and form, at about the same length: a post stays under 120 \
     words, a piece under 350.
     - The piece speaks to a stranger. Never mention the entry, the older version, or that something was changed, unless the change \
     of mind is itself the point.
@@ -45,8 +45,12 @@ enum OpenRenewal {
         let old = pieces[n - 1]
         if d.title.isEmpty { d.title = old.title }
         // Something must be new in it, and it must still be about as long.
-        guard PieceChanges(from: old.body, to: d.body)?.hasNew == true, d.body.count * 2 > old.body.count else { return nil }
+        guard isChange(d.body, of: old.body) else { return nil }
         return (old, d)
+    }
+
+    static func isChange(_ new: String, of old: String) -> Bool {
+        PieceChanges(from: old, to: new)?.hasNew == true && new.count * 2 > old.count
     }
 
     static func mayRenew(_ earlier: [Date], now: Date) -> Bool {

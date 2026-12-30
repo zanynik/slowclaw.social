@@ -3,8 +3,8 @@ import UIKit
 
 /// Fills the Feed, the same way on every account. After an entry is ready, this phone lets the open model update the
 /// ideas from it, asks whether an older piece has to change and whether anything new is worth making, has it written, and
-/// keeps the result here. Pieces are written with only the ideas the entry touches, and never synced. It works only while
-/// the app is open, or for a moment after.
+/// keeps the result here. Pieces are written with only the ideas the entry touches, and never synced. Every few
+/// hours it also looks back at older ideas (`OpenQuiet`). It works while the app is open, for a moment after, and when iOS wakes it (`BackgroundLook`).
 @MainActor
 final class OpenWriter: ObservableObject {
     static let shared = OpenWriter()
@@ -23,7 +23,10 @@ final class OpenWriter: ObservableObject {
                 titleTries = [:]
                 titlesAfter = .distantPast
                 kick()
-            } else { work?.cancel() }
+            } else {
+                work?.cancel()
+                settleTodos()
+            }
         }
     }
     @Published private(set) var status: String?
@@ -43,6 +46,8 @@ final class OpenWriter: ObservableObject {
     private var titleTries: [String: Int] = [:]
     /// After a failed request, titles wait a little.
     private var titlesAfter = Date.distantPast
+    private var todoTries: [String: Int] = [:]
+    private var todosAfter = Date.distantPast
     /// Picture stories whose pictures are being drawn. They are in the Feed once that is done.
     private var stories: [OpenStory] = OpenStory.load() { didSet { OpenStory.save(stories) } }
     private var work: Task<Void, Never>?
@@ -83,12 +88,15 @@ final class OpenWriter: ObservableObject {
     }
 
     /// Something short or new to do, which goes before drawing.
-    private var hasEntry: Bool { untitled() != nil || next() != nil }
+    private var hasEntry: Bool { untitled() != nil || nextTodos() != nil || next() != nil }
 
     /// Reads what is new, one entry at a time. Safe to call at any moment.
     func kick() {
         guard enabled, work == nil, CloudSync.shared.signedIn else { return }
-        guard hasEntry || nextPicture() != nil || !stories.isEmpty else { OpenDiscover.shared.kick(); return }
+        guard hasEntry || nextPicture() != nil || !stories.isEmpty || quietIsDue() else {
+            if !inBackground { OpenDiscover.shared.kick() }
+            return
+        }
         working = true
         work = Task {
             await holdingTheApp {
@@ -98,24 +106,41 @@ final class OpenWriter: ObservableObject {
                     await self.drawPictures()
                     await self.drawStories()
                 } while self.enabled && self.status == nil && self.hasEntry
-                if self.enabled, self.status == nil { await BookShelf.shared.look() }
+                if self.enabled, !Task.isCancelled, self.status == nil, !self.hasEntry, self.quietIsDue(), await self.lookBack() {
+                    await self.drawPictures()
+                    await self.drawStories()
+                }
+                if self.enabled, !Task.isCancelled, self.status == nil { await BookShelf.shared.look() }
             }
             work = nil
             working = false
             // It may have finished after the app was left.
             DailyNote.shared.plan()
-            OpenDiscover.shared.kick()
+            if !inBackground || UIApplication.shared.applicationState == .active { OpenDiscover.shared.kick() }
         }
+    }
+
+    /// Set while iOS lets the app work without being open. Discover waits then, as its searches of the web must not be cut off halfway.
+    private var inBackground = false
+
+    /// The same work as when the app is opened. Cancelled when iOS wants its time back; what is not finished goes on another time.
+    func workInBackground() async {
+        inBackground = true
+        defer { inBackground = false }
+        kick()
+        await withTaskCancellationHandler { _ = await work?.value } onCancel: { Task { @MainActor in self.work?.cancel() } }
     }
 
     private func drain() async {
         await nameEntries()
+        await findTodos()
         while enabled, !Task.isCancelled, let j = next() {
             tries[j.id, default: 0] += 1
             status = "Reading an entry…"
             do {
                 try await make(from: j)
                 read[j.id] = j.body.count
+                Self.setDate(Date(), "entry-at")
                 UserDefaults.standard.set(read, forKey: "slowclaw.open.read")
                 status = nil
             } catch {
@@ -146,6 +171,73 @@ final class OpenWriter: ObservableObject {
                 titlesAfter = Date().addingTimeInterval(600)
                 return
             }
+        }
+    }
+
+    // MARK: - To-dos
+
+    /// Without Apple Intelligence the open model finds the to-dos, and the phone's simple rules only step in when it cannot.
+    var findsTodos: Bool { enabled && CloudSync.shared.signedIn && !OnDeviceAI.isAvailable }
+
+    /// How long each entry was when it was read for to-dos.
+    private var todosRead: [String: Int] {
+        get { UserDefaults.standard.dictionary(forKey: "slowclaw.open.todos.read") as? [String: Int] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "slowclaw.open.todos.read") }
+    }
+
+    /// Entries from before this existed were read by the rules. The last two days are read again, not more, or the list would fill up at once.
+    private var todosSince: Date {
+        if let d = Self.date("todos.since") { return d }
+        let start = Date().addingTimeInterval(-2 * 86_400)
+        Self.setDate(start, "todos.since")
+        return start
+    }
+
+    private func nextTodos() -> Journal? {
+        guard findsTodos, Date() >= todosAfter else { return nil }
+        let since = todosSince, done = todosRead, now = Date()
+        return Store.shared.visibleJournals.last { OpenTodos.wanted($0, since: since, now: now, length: done[$0.id]) }
+    }
+
+    private func findTodos() async {
+        while enabled, !Task.isCancelled, let j = nextTodos() {
+            status = "Looking for to-dos…"
+            defer { status = nil }
+            do {
+                let reply = try await OpenModel.ask(rules: OpenTodos.rules, material: OpenTodos.day(j.createdAt) + Self.entry(j) + OpenTodos.known(Store.shared.items, journal: j.id), effort: "low")
+                guard enabled, let now = Store.shared.journal(j.id), !now.deleted else { continue }
+                if let found = OpenTodos.answer(reply) {
+                    for text in found { Store.shared.addTodo(text, journalID: j.id) }
+                } else {
+                    todoTries[j.id, default: 0] += 1
+                    guard todoTries[j.id, default: 0] >= 2 else { continue }
+                    simpleTodos(j)
+                }
+                todosRead[j.id] = j.body.count
+            } catch {
+                guard !Task.isCancelled else { return }
+                // Not today: the rules find the plain ones. Otherwise it is tried again soon, for example without a connection.
+                if (error as? OpenModel.Problem)?.waits == true {
+                    simpleTodos(j)
+                    todosRead[j.id] = j.body.count
+                }
+                todosAfter = Date().addingTimeInterval(600)
+                return
+            }
+        }
+    }
+
+    private func simpleTodos(_ j: Journal) {
+        for text in BasicCleanup.todoSentences(in: j.body) { Store.shared.addTodo(text, journalID: j.id) }
+    }
+
+    /// The open model is turned off: entries that still waited for it get the simple rules.
+    private func settleTodos() {
+        guard !OnDeviceAI.isAvailable, CloudSync.shared.signedIn else { return }
+        let since = todosSince, done = todosRead, now = Date()
+        for j in Store.shared.visibleJournals where OpenTodos.wanted(j, since: since, now: now, length: done[j.id]) {
+            simpleTodos(j)
+            todosRead[j.id] = j.body.count
         }
     }
 
@@ -256,6 +348,7 @@ final class OpenWriter: ObservableObject {
 
     func ask(_ text: String?) {
         question = text.flatMap { $0.isEmpty ? nil : $0 }
+        if let question { UserDefaults.standard.set(Array((asked + [question]).suffix(20)), forKey: "slowclaw.open.asked") }
         UserDefaults.standard.set(question, forKey: "slowclaw.open.question")
     }
 
@@ -323,6 +416,147 @@ final class OpenWriter: ObservableObject {
         if let svg = there.svg { new.svg = svg; new.stage = .image }
         works.saveOpen(new, kind: kind)
         renewals.append(Date())
+    }
+
+    // MARK: - Looking back
+
+    private static func date(_ key: String) -> Date? { (UserDefaults.standard.object(forKey: "slowclaw.open." + key) as? Double).map(Date.init(timeIntervalSince1970:)) }
+    private static func setDate(_ d: Date, _ key: String) { UserDefaults.standard.set(d.timeIntervalSince1970, forKey: "slowclaw.open." + key) }
+
+    /// Questions that were asked before, so that none comes twice.
+    private var asked: [String] { UserDefaults.standard.stringArray(forKey: "slowclaw.open.asked") ?? [] }
+
+    /// When looks without a new entry brought something.
+    private var extras: [Date] {
+        get { (UserDefaults.standard.array(forKey: "slowclaw.open.quiet.made") as? [Double] ?? []).map(Date.init(timeIntervalSince1970:)) }
+        set { UserDefaults.standard.set(newValue.suffix(OpenQuiet.perDay).map(\.timeIntervalSince1970), forKey: "slowclaw.open.quiet.made") }
+    }
+
+    /// When each idea had its last look.
+    private var lookedAt: [String: Date] {
+        get { (UserDefaults.standard.dictionary(forKey: "slowclaw.open.quiet.ideas") as? [String: Double] ?? [:]).mapValues(Date.init(timeIntervalSince1970:)) }
+        set { UserDefaults.standard.set(newValue.mapValues(\.timeIntervalSince1970), forKey: "slowclaw.open.quiet.ideas") }
+    }
+
+    /// The entries behind an idea, newest first. Entries of the last hours were read a moment ago and are left out.
+    private func entries(on page: String) -> [Journal] {
+        let before = Date().addingTimeInterval(-86_400)
+        var seen: Set<String> = []
+        return AtlasStore.shared.path(of: page).compactMap(\.journalID).filter { seen.insert($0).inserted }
+            .compactMap { Store.shared.journal($0) }.filter { !$0.deleted && $0.status == .ready && $0.createdAt < before }
+    }
+
+    private func turn() -> [String] {
+        let ideas = AtlasStore.shared.visiblePages.map { p in
+            let e = entries(on: p.id)
+            return OpenQuiet.Idea(id: p.id, entries: e.count, newest: e.first?.createdAt ?? .distantPast)
+        }
+        return OpenQuiet.turn(ideas, looked: lookedAt, now: Date())
+    }
+
+    private func quietIsDue() -> Bool {
+        mapsIdeas && since != nil && OpenQuiet.isDue(now: Date(), looked: Self.date("quiet.looked"), tried: Self.date("quiet.tried"), entry: Self.date("entry-at"), made: extras) && !turn().isEmpty
+    }
+
+    /// Looks through a few older ideas and brings at most one thing. True when a piece came of it. Nobody asked for it, so a failure is not shown.
+    private func lookBack() async -> Bool {
+        Self.setDate(Date(), "quiet.tried")
+        status = "Looking through older ideas…"
+        defer { status = nil }
+        do {
+            let ideas = turn().prefix(2)
+            guard let first = ideas.first, let lead = AtlasStore.shared.page(first) else { return false }
+            let brought = try await bring(from: lead, second: ideas.dropFirst().first)
+            // Turned off, or the account deleted, meanwhile.
+            guard enabled else { return false }
+            let now = Date()
+            Self.setDate(now, "quiet.looked")
+            for id in ideas { lookedAt[id] = now }
+            if brought != .nothing { extras.append(now) }
+            return brought == .piece
+        } catch { return false }
+    }
+
+    private enum Brought { case nothing, question, piece }
+
+    private func bring(from lead: AtlasPage, second: String?) async throws -> Brought {
+        let atlas = AtlasStore.shared, works = WorksStore.shared
+        // The idea whose turn it is, the ones nearest to it, where a connection is likely, and one from somewhere else.
+        var ids = [lead.id]
+        for c in await atlas.shortlist(for: "\(lead.title). \(lead.summary) \(lead.thinking ?? "")", limit: 4) where !ids.contains(c.page.id) && ids.count < 3 { ids.append(c.page.id) }
+        if let second, !ids.contains(second) { ids.append(second) }
+        let pages = ids.compactMap { atlas.page($0) }
+        var used: [Journal] = []
+        for p in pages {
+            for j in OpenQuiet.spread(entries(on: p.id), p.id == lead.id ? 4 : 2) where !used.contains(where: { $0.id == j.id }) { used.append(j) }
+        }
+        guard !used.isEmpty else { return .nothing }
+        let steps = Set(pages.flatMap { atlas.path(of: $0.id) }.compactMap(\.journalID))
+        let older = OpenRenewal.mayRenew(renewals, now: Date()) ? OpenQuiet.improvable(works.blocks, steps: steps, now: Date()) { works.thumb(on: $0) == .down || rewriting.contains($0.id) } : []
+        let kinds = OpenKind.allCases.filter { $0 != .clip && mayMake($0) }
+        let mayAsk = question == nil
+        guard !kinds.isEmpty || !older.isEmpty || mayAsk else { return .nothing }
+
+        var parts = [OpenQuiet.today] + pages.map(Self.idea)
+        parts += used.enumerated().map { n, j in Self.earlier(j, number: n + 1, limit: 3000) }
+        parts += alreadyMade(steps: steps)
+        if !asked.isEmpty { parts.append("<asked-before>\n" + asked.map { "- " + $0 }.joined(separator: "\n") + "\n</asked-before>") }
+        let material = parts.joined(separator: "\n\n")
+        let reply = try await OpenModel.ask(rules: OpenQuiet.rules(kinds, improve: !older.isEmpty, ask: mayAsk),
+                                            material: older.isEmpty ? material : material + "\n\n" + OpenRenewal.material(older, verdict: { works.verdict(on: $0) }), effort: "high")
+        guard OpenSafety.declined(reply) == nil else { return .nothing }
+        guard let choice = OpenQuiet.choice(reply, kinds: kinds, entries: used.count, pieces: older.count, ask: mayAsk) else {
+            throw OpenModel.Problem(message: "The open model's answer could not be read.")
+        }
+        switch choice {
+        case .nothing: return .nothing
+        case .ask(let q):
+            guard enabled, question == nil, try await OpenSafety.check([q]).isEmpty, enabled else { return .nothing }
+            ask(q)
+            return .question
+        case .improve(let n, let point, let from):
+            let old = older[n]
+            guard let kind = OpenKind(workID: old.workID), let d = try await writeQuietly(kind, request: material + OpenQuiet.change(old, point: point)),
+                  OpenRenewal.isChange(d.body, of: old.body) else { return .nothing }
+            // Changed, turned down or taken away meanwhile.
+            guard enabled, let there = works.blocks.first(where: { $0.id == old.id }), !there.deleted, there.revisedAt == old.revisedAt,
+                  works.thumb(on: there) != .down, !rewriting.contains(old.id) else { return .nothing }
+            var draft = d
+            if draft.title.isEmpty { draft.title = old.title }
+            let sources = from.map { used[$0].id }
+            var new = block(kind, draft, id: old.id, workID: old.workID, journal: sources.first ?? old.journalIDs.first ?? used[0].id)
+            if !sources.isEmpty { new.journalIDs = sources }
+            new.follow(there)
+            // Until the changed words have a picture of their own.
+            if let svg = there.svg { new.svg = svg; new.stage = .image }
+            works.saveOpen(new, kind: kind)
+            renewals.append(Date())
+            return .piece
+        case .make(let plan, let from):
+            let request = material + "\n\nMake this: \(plan.kind.rawValue). The thought: \(plan.point) It stands on the entries \(from.map { String($0 + 1) }.joined(separator: ", "))."
+            guard let d = try await writeQuietly(plan.kind, request: request) else { return .nothing }
+            // An entry it stands on was deleted meanwhile.
+            guard enabled, from.allSatisfy({ i in Store.shared.journal(used[i].id).map { !$0.deleted } ?? false }) else { return .nothing }
+            let sources = from.map { used[$0].id }
+            let idea = pages.first { p in atlas.path(of: p.id).contains { $0.journalID == sources[0] } }?.id ?? lead.id
+            let id = Block.openPrefix + UUID().uuidString.lowercased()
+            if let story = d.plan {
+                stories.append(OpenStory(id: id, workID: plan.kind.workID(idea: idea), idea: idea, journalID: sources[0], title: d.title, words: d.quotes, mood: d.mood, world: story.world, scenes: story.scenes))
+            } else {
+                var b = block(plan.kind, d, id: id, workID: plan.kind.workID(idea: idea), journal: sources[0])
+                b.journalIDs = sources
+                works.saveOpen(b, kind: plan.kind, idea: idea)
+            }
+            return .piece
+        }
+    }
+
+    /// Nil also when the model declined or the check blocked it: nobody asked for this piece, so there is no notice.
+    private func writeQuietly(_ kind: OpenKind, request: String) async throws -> OpenPrompt.Draft? {
+        do {
+            guard let d = try await write(kind, request: request, entry: ""), try await OpenSafety.check([d.checked]).isEmpty else { return nil }
+            return d
+        } catch is OpenSafety.Refused { return nil }
     }
 
     private func mayMake(_ kind: OpenKind) -> Bool {
@@ -425,7 +659,7 @@ final class OpenWriter: ObservableObject {
         let pages = ids.prefix(4).compactMap { atlas.page($0) }
         var parts = [Self.entry(j)]
         for p in pages {
-            parts.append("<idea title=\"\(p.title)\">\n\(p.summary)\n\(p.thinking.map { "Where the thinking stands: " + $0 } ?? "")\n</idea>")
+            parts.append(Self.idea(p))
         }
         var earlier: [Journal] = []
         for p in pages {
@@ -435,17 +669,29 @@ final class OpenWriter: ObservableObject {
                 earlier.append(e)
             }
         }
-        for e in earlier { parts.append("<earlier-entry date=\"\(e.createdAt.formatted(.iso8601.year().month().day()))\">\n\(e.title)\n\n\(e.body.prefix(4000))\n</earlier-entry>") }
+        for e in earlier { parts.append(Self.earlier(e, limit: 4000)) }
+        parts += alreadyMade()
+        return parts.joined(separator: "\n\n")
+    }
+
+    private static func idea(_ p: AtlasPage) -> String {
+        "<idea title=\"\(p.title)\">\n\(p.summary)\n\(p.thinking.map { "Where the thinking stands: " + $0 } ?? "")\n</idea>"
+    }
+
+    private static func earlier(_ e: Journal, number: Int? = nil, limit: Int) -> String {
+        "<earlier-entry \(number.map { "n=\"\($0)\" " } ?? "")date=\"\(e.createdAt.formatted(.iso8601.year().month().day()))\">\n\(e.title)\n\n\(e.body.prefix(limit))\n</earlier-entry>"
+    }
+
+    /// `steps`: also everything that was made from these entries, however old.
+    private func alreadyMade(steps: Set<String> = []) -> [String] {
         let works = WorksStore.shared
         let made = works.blocks.filter { !$0.deleted && !$0.isIdea }.sorted { $0.createdAt > $1.createdAt }
         // The newest, and older ones that were liked or disliked.
-        let told = made.prefix(12) + made.dropFirst(12).filter { works.thumb(on: $0) != nil }.prefix(12)
+        let rest = made.dropFirst(12), near = rest.filter { !steps.isDisjoint(with: $0.journalIDs) }.prefix(30)
+        let told = made.prefix(12) + near + rest.filter { b in works.thumb(on: b) != nil && !near.contains { $0.id == b.id } }.prefix(12)
         let waiting = stories.map { "- \($0.title): \($0.words.joined(separator: " ").prefix(200))" }
         let list = waiting + told.map { "- \($0.title)\(works.verdict(on: $0)): \($0.body.prefix(200))" }
-        if !list.isEmpty {
-            parts.append("<already-made>\n" + list.joined(separator: "\n") + "\n</already-made>")
-        }
-        return parts.joined(separator: "\n\n")
+        return list.isEmpty ? [] : ["<already-made>\n" + list.joined(separator: "\n") + "\n</already-made>"]
     }
 }
 

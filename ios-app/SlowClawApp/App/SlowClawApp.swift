@@ -1,5 +1,6 @@
 import SwiftUI
 import NaturalLanguage
+import BackgroundTasks
 
 @main
 struct SlowClawApp: App {
@@ -55,10 +56,37 @@ struct SlowClawApp: App {
                 DailyNote.shared.left()
                 // iOS suspends the app in the background; the browser reconnects on return.
                 local.stop()
+                BackgroundLook.plan()
             default:
                 break
             }
         }
+        .backgroundTask(.appRefresh(BackgroundLook.id)) { await BackgroundLook.run() }
+    }
+}
+
+/// Lets the Feed go on while the app is closed. iOS decides if and when, mostly for people who open the app often, and gives about half a minute.
+/// The next opening does whatever did not happen.
+@MainActor
+enum BackgroundLook {
+    /// Also in Info.plist.
+    nonisolated static let id = "com.slowclaw.app.look"
+
+    static func plan() {
+        guard OpenWriter.shared.mapsIdeas else { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id); return }
+        let request = BGAppRefreshTaskRequest(identifier: id)
+        request.earliestBeginDate = Date().addingTimeInterval(OpenQuiet.every)
+        // Refused in the simulator, and when the person turned background refresh off.
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    static func run() async {
+        plan()
+        await OpenWriter.shared.workInBackground()
+        Store.shared.saveNow()
+        AtlasStore.shared.saveNow()
+        WorksStore.shared.saveNow()
+        DailyNote.shared.plan()
     }
 }
 

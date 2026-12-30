@@ -95,7 +95,7 @@ struct SettingsView: View {
         } header: {
             Text("Your Feed")
         } footer: {
-            Text((cloud.syncs ? "Your Feed is made on this iPhone and stays on it. Journals and ideas sync. " : "Your journals, ideas and Feed stay on this iPhone. ") + "To make a piece, or a title when the iPhone finds none, it sends the entry and what belongs to it \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and \(cloud.syncs ? "your Feed is" : "they are") gone, unless this iPhone has an iCloud backup.")
+            Text((cloud.syncs ? "Your Feed is made on this iPhone and stays on it. Journals and ideas sync. " : "Your journals, ideas and Feed stay on this iPhone. ") + "To make a piece, or a title and to-dos when the iPhone cannot find them, it sends the entry and what belongs to it, and every few hours some older ideas and entries, \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and \(cloud.syncs ? "your Feed is" : "they are") gone, unless this iPhone has an iCloud backup.")
         }
     }
 

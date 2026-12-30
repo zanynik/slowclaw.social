@@ -902,6 +902,71 @@ final class OpenModelTests: XCTestCase {
         XCTAssertFalse(OpenTitle.wanted(j, since: start))
     }
 
+    func testLookingBackKeepsItsPace() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
+        XCTAssertTrue(OpenQuiet.isDue(now: now, looked: nil, tried: nil, entry: nil, made: []))
+        XCTAssertFalse(OpenQuiet.isDue(now: now, looked: ago(2), tried: ago(2), entry: nil, made: []))
+        XCTAssertTrue(OpenQuiet.isDue(now: now, looked: ago(4), tried: ago(4), entry: ago(5), made: [ago(4), ago(9)]))
+        XCTAssertFalse(OpenQuiet.isDue(now: now, looked: ago(4), tried: ago(4), entry: ago(1), made: []), "An entry has just moved the Feed")
+        XCTAssertFalse(OpenQuiet.isDue(now: now, looked: ago(9), tried: ago(0.2), entry: nil, made: []), "A failed look waits a little")
+        XCTAssertFalse(OpenQuiet.isDue(now: now, looked: ago(4), tried: ago(4), entry: nil, made: [ago(4), ago(9), ago(20)]))
+        XCTAssertTrue(OpenQuiet.isDue(now: now, looked: ago(4), tried: ago(4), entry: nil, made: [ago(4), ago(9), ago(25)]))
+
+        let ideas = [OpenQuiet.Idea(id: "small", entries: 1, newest: ago(900)), .init(id: "big", entries: 9, newest: ago(900)), .init(id: "empty", entries: 0, newest: .distantPast),
+                     .init(id: "quiet", entries: 3, newest: ago(900)), .init(id: "moved", entries: 3, newest: ago(30))]
+        XCTAssertEqual(OpenQuiet.turn(ideas, looked: ["quiet": ago(100), "moved": ago(100)], now: now), ["big", "small", "moved"])
+        XCTAssertEqual(OpenQuiet.turn(ideas, looked: ["quiet": ago(200), "moved": ago(100), "big": ago(1), "small": ago(1)], now: now), ["quiet", "moved"])
+        XCTAssertEqual(OpenQuiet.spread([1, 2, 3, 4, 5], 3), [1, 3, 5])
+        XCTAssertEqual(OpenQuiet.spread([1, 2], 3), [1, 2])
+        XCTAssertEqual(OpenQuiet.spread([Int](), 2), [])
+    }
+
+    func testLookingBackReadsTheAnswer() {
+        func choice(_ s: String, ask: Bool = true) -> OpenQuiet.Choice? { OpenQuiet.choice(s, kinds: [.card, .post], entries: 4, pieces: 1, ask: ask) }
+        XCTAssertEqual(choice(#"{"do": "nothing"}"#), .nothing)
+        XCTAssertNil(choice("Nothing today."))
+        XCTAssertEqual(choice(#"{"do": "make", "form": "card", "point": "Benches wait", "entries": [4, 1, 4, 9]}"#), .make(.init(kind: .card, point: "Benches wait"), entries: [3, 0]))
+        XCTAssertEqual(choice(#"{"do": "make", "form": "card", "point": "Benches wait", "entries": []}"#), .nothing, "It must stand on something the person said")
+        XCTAssertEqual(choice(#"{"do": "make", "form": "piece", "point": "Benches wait", "entries": [1]}"#), .nothing, "Not offered today")
+        XCTAssertEqual(choice(#"{"do": "improve", "piece": 1, "point": "Benches talk", "entries": [2]}"#), .improve(piece: 0, point: "Benches talk", entries: [1]))
+        XCTAssertEqual(choice(#"{"do": "improve", "piece": 2, "point": "Benches talk"}"#), .nothing)
+        XCTAssertEqual(choice(#"{"do": "ask", "question": "Who sits there in winter?"}"#), .ask("Who sits there in winter?"))
+        XCTAssertEqual(choice(#"{"do": "ask", "question": "Who sits there in winter?"}"#, ask: false), .nothing)
+        let rules = OpenQuiet.rules([.card], improve: false, ask: true)
+        XCTAssertTrue(rules.contains("card, one line") && rules.contains(#""do": "ask""#) && rules.contains(OpenSafety.limits))
+        XCTAssertFalse(rules.contains("improve") || rules.contains("piece, a passage"))
+    }
+
+    func testOpenTodos() {
+        XCTAssertEqual(OpenTodos.answer(#"{"todos": ["call the bank on Thursday.", "Call the bank on  Thursday", "", "Buy filters"]}"#), ["Call the bank on Thursday", "Buy filters"])
+        XCTAssertEqual(OpenTodos.answer(#"{"todos": []}"#), [])
+        XCTAssertNil(OpenTodos.answer("There are none."))
+
+        let now = Date(timeIntervalSince1970: 1_800_000_000), start = now.addingTimeInterval(-86_400)
+        var j = Journal(id: "a", title: "", body: "Call the bank tomorrow", transcript: nil, audioPath: nil, createdAt: start,
+                        updatedAt: start, status: .ready, organized: true, deleted: false, dirty: false)
+        XCTAssertTrue(OpenTodos.wanted(j, since: start, now: now, length: nil))
+        XCTAssertFalse(OpenTodos.wanted(j, since: now, now: now, length: nil))
+        XCTAssertFalse(OpenTodos.wanted(j, since: start, now: now.addingTimeInterval(14 * 86_400), length: nil), "Out of date")
+        XCTAssertFalse(OpenTodos.wanted(j, since: start, now: now, length: j.body.count))
+        j.body += String(repeating: " and more", count: 6)
+        XCTAssertTrue(OpenTodos.wanted(j, since: start, now: now, length: 22), "It grew")
+        j.organized = false
+        XCTAssertFalse(OpenTodos.wanted(j, since: start, now: now, length: nil))
+
+        func todo(_ text: String, _ journal: String?, done: Bool = false, deleted: Bool = false) -> SpaceItem {
+            SpaceItem(id: text, spaceID: "", journalID: journal, kind: .todo, text: text, done: done, createdAt: now, updatedAt: now, deleted: deleted, dirty: false)
+        }
+        let known = OpenTodos.known([todo("Here, removed", "a", deleted: true), todo("Elsewhere, open", "b"), todo("Elsewhere, done", "b", done: true)], journal: "a")
+        XCTAssertTrue(known.contains("- Here, removed") && known.contains("- Elsewhere, open"))
+        XCTAssertFalse(known.contains("Elsewhere, done"))
+        XCTAssertEqual(OpenTodos.known([], journal: "a"), "")
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertTrue(OpenTodos.day(Date(timeIntervalSince1970: 0), calendar: utc).hasPrefix("The entry is from Thursday, 1 January 1970. The day after is Friday, 2 January 1970."))
+    }
+
     func testPictureStory() throws {
         func answer(_ n: Int, _ words: String = "A bench waits <for> nobody") -> String {
             let slides = (0..<n).map { _ in ["words": words, "picture": "A bench"] }
