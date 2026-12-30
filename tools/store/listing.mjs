@@ -2,7 +2,7 @@
 // build with that number. Then says how things stand. It never submits anything.
 // Run by `.github/workflows/store-listing.yml`; with the argument "look" it only says how things stand.
 import {readFileSync} from 'node:fs';
-import {app,call,one} from './apple.mjs';
+import {app,call,isOpen,one} from './apple.mjs';
 
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8'),LOCALE='en-US',look=process.argv[2]==='look';
 const number=read('../../ios-app/project.yml').match(/MARKETING_VERSION: "([\d.]+)"/)[1];
@@ -23,7 +23,7 @@ for(const group of await call('GET',`betaGroups?filter[app]=${app.id}&limit=50`)
 
 const versions=await call('GET',`apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=5`);
 for(const v of versions)console.log(`App Store ${v.attributes.versionString}: ${v.attributes.appStoreState}`);
-const version=versions.find(v=>v.attributes.appStoreState==='PREPARE_FOR_SUBMISSION');
+const version=versions.find(isOpen);
 if(!look){
  const v=one(version?[version]:[],'a version that is being prepared');
  const text=one((await call('GET',`appStoreVersions/${v.id}/appStoreVersionLocalizations`)).filter(x=>x.attributes.locale===LOCALE),LOCALE);
