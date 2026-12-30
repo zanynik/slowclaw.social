@@ -65,7 +65,7 @@ final class BookShelf: ObservableObject {
                 if !j.missing.isEmpty { works.update(book: book.id) { $0.gaps = j.missing } }
             }
             let joined = Set(answer.joins.map(\.piece))
-            if may, let b = answer.book, joined.isDisjoint(with: b.pieces) { save(b, of: pieces, as: nil) }
+            if may, let b = answer.book, joined.isDisjoint(with: b.pieces), (try? await OpenSafety.check([b.words]))?.isEmpty == true { save(b, of: pieces, as: nil) }
         }
         await drawCovers()
     }
@@ -87,6 +87,7 @@ final class BookShelf: ObservableObject {
     func rework(_ idea: Block, note: String) async throws {
         let works = WorksStore.shared
         guard let w = works.work(idea.workID), let had = idea.gathers else { return }
+        try await OpenSafety.allow(note: note)
         let pieces = Array(loose().suffix(40))
         let now = had.compactMap { id in pieces.firstIndex { $0.id == id }.map { String($0 + 1) } }.joined(separator: ", ")
         let material = Self.material(pieces, [], no: [], may: true) + "\n\nThis book was proposed: \"\(w.title)\", with the pieces \(now). \(idea.body)\nThe person asks for this change, so make it, and answer with the whole book:\n<note>\n\(note)\n</note>"
@@ -94,6 +95,7 @@ final class BookShelf: ObservableObject {
         guard let b = BookPrompt.answer(reply, pieces: pieces.count, books: 0)?.book else {
             throw OpenModel.Problem(message: "The change did not work out. Try saying it another way.")
         }
+        if let reason = try await OpenSafety.check([b.words])[0] { throw OpenSafety.Refused(reason: reason, note: true) }
         guard works.blocks.contains(where: { $0.id == idea.id && !$0.deleted }) else { return }
         save(b, of: pieces, as: idea)
     }
@@ -223,7 +225,9 @@ enum BookPrompt {
     """
 
     struct Join: Equatable { var piece: Int; var book: Int; var missing: String }
-    struct Book: Equatable { var title: String; var pieces: [Int]; var pitch: String; var summary: String; var missing: String }
+    struct Book: Equatable { var title: String; var pieces: [Int]; var pitch: String; var summary: String; var missing: String
+        var words: String { [title, pitch, summary, missing].joined(separator: "\n\n") }
+    }
     struct Answer: Equatable { var joins: [Join]; var book: Book? }
 
     /// Numbers in the answer start at 1, here at 0. Nil when it cannot be read; a book that does not hold up is left out.

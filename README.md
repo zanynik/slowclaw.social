@@ -99,7 +99,7 @@ phone's own key, and **that account never syncs**: journals, ideas, the Feed and
 
 1. A new entry first updates the ideas (`IdeaPrompt`): links, sometimes a new idea, where the thinking stands, and one
    question to carry on from. Then pieces are written from the entry and only the ideas it touches (`OpenWriter`).
-2. Discover (`OpenDiscover`) reads the whole public list of the commons and the finds and matches it here. A find comes with its picture and slides; only why it matters and the question are written for this reader. Up to three times a week it also searches
+2. Discover (`OpenDiscover`) reads the whole public list of the commons and the finds and matches it here. A find comes with its picture and slides; only why it matters and the question are written for this reader. Once a day it also searches
    the web. The request that searches holds only general subjects, never an entry or an idea, and every search is shown.
 3. Publish shows what becomes public, warns about private details, and sends only that piece. `commons-check` first reads the exact words and leaves a pass in
    `commons_checks`; triggers on `commons_pieces` and `commons_authors` refuse words from a phone without a fresh pass.
@@ -177,6 +177,7 @@ the old database and recordings are left in place).
 | `tools/films/` | Draws the works agent's short clips in five styles, with an example of each. See `docs/clip-styles.md`. |
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
+| `tools/safety/` | `test.mjs` tries the rules for what the open model does not make (`OpenSafety.swift`) with the material in `cases.json`. Run it after a change to those rules or to the model. |
 | `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). `listing.mjs` sets version, description and build there, or says how things stand (workflow "App Store listing"), and `submit.mjs` sends it to review. `friends.mjs` sends the newest build to TestFlight testers outside the team (workflow "TestFlight for friends"). |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |

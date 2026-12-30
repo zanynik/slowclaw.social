@@ -205,6 +205,8 @@ final class DiscoverStore: ObservableObject {
     var onLocalChange: (@MainActor () -> Void)?
     /// The find that a thumbs-down has just hidden, while Undo is offered.
     @Published var justPutAway: Find?
+    /// Said once after a report or a block. The card itself is gone by then.
+    @Published var confirmed: String?
     /// Finds that were on the screen, on this phone. What is not in here is new.
     private(set) var seen = Set(UserDefaults.standard.stringArray(forKey: DiscoverStore.seenKey) ?? [])
     private static let seenKey = "slowclaw.discover.seen"
@@ -382,6 +384,8 @@ final class DiscoverStore: ObservableObject {
         guard let piece = f.commonsID else { return }
         try await CloudSync.shared.call("commons_report", ["p_piece": piece, "p_reason": reason.rawValue])
         if !has(.down, f.id) { toggle(.down, f) }
+        justPutAway = nil
+        confirmed = "Thank you for the report. We look at it within 24 hours. The piece is hidden for you."
     }
 
     /// Nothing more from the author of this piece. The server removes their other finds too.
@@ -395,6 +399,7 @@ final class DiscoverStore: ObservableObject {
             for i in finds.indices where finds[i].commonsID != nil && finds[i].author == f.author { finds[i].deleted = true }
         }
         scheduleSave()
+        confirmed = "\(f.author.isEmpty ? "The author" : f.author) is blocked. You will not see their pieces in Discover again."
         await CloudSync.shared.sync()
     }
 

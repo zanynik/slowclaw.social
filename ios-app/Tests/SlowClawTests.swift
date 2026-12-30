@@ -820,6 +820,27 @@ final class VoiceClipTests: XCTestCase {
 // MARK: - Open model
 
 final class OpenModelTests: XCTestCase {
+    func testWhatTheOpenModelDoesNotMake() {
+        // The rules reach every request that writes or draws.
+        for k in OpenKind.allCases { XCTAssertTrue(OpenPrompt.write(k).contains(OpenSafety.limits)) }
+        XCTAssertTrue(OpenPrompt.decide(OpenKind.allCases).contains(OpenSafety.limits))
+        for rules in [OpenDraw.scene, OpenDraw.card, OpenStory.drawing] { XCTAssertTrue(rules.contains(OpenSafety.drawing)) }
+        XCTAssertEqual(OpenSafety.declined("```json\n{\"make\": [], \"blocked\": \"sexual\"}\n```"), "sexual")
+        XCTAssertEqual(OpenSafety.declined("{\"blocked\": \"no idea\"}"), "other")
+        XCTAssertNil(OpenSafety.declined("{\"make\": []}"))
+        XCTAssertNil(OpenSafety.declined("{\"title\": \"A bench\", \"body\": \"blocked\"}"))
+        XCTAssertEqual(OpenSafety.verdict("{\"blocked\": []}", count: 2), [:])
+        XCTAssertEqual(OpenSafety.verdict("{\"blocked\": [{\"n\": 2, \"reason\": \"hate\"}]}", count: 2), [1: "hate"])
+        // Unclear answers never let anything through.
+        XCTAssertNil(OpenSafety.verdict("Looks fine to me.", count: 1))
+        XCTAssertNil(OpenSafety.verdict("{\"blocked\": \"none\"}", count: 1))
+        XCTAssertEqual(OpenSafety.verdict("{\"blocked\": [{\"n\": 9, \"reason\": \"hate\"}]}", count: 2), [0: "other", 1: "other"])
+        XCTAssertTrue(OpenSafety.Refused(reason: "self-harm").offersHelp)
+        // What a picture is drawn from is read, too.
+        let story = OpenPrompt.Draft(title: "T", body: "B", mood: .calm, quotes: [], plan: .init(world: "W", scenes: ["S"]))
+        XCTAssertEqual(story.checked, "T\n\nB\n\nW\n\nS")
+    }
+
     func testDecisionIsReadStrictly() {
         XCTAssertEqual(OpenPrompt.plans("```json\n{\"make\": []}\n```", allowed: OpenKind.allCases), [])
         XCTAssertNil(OpenPrompt.plans("Nothing here.", allowed: OpenKind.allCases))
@@ -1237,13 +1258,13 @@ final class PhoneOnlyTests: XCTestCase {
 
     func testDiscoverKeepsItsPace() {
         let now = Date(), day = 86_400.0
-        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: nil, tried: nil, changed: nil))
-        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: nil, tried: now.addingTimeInterval(-60), changed: now))
-        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-2 * day), tried: nil, changed: now.addingTimeInterval(-3 * day)))
-        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day / 2), tried: nil, changed: now))
-        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-2 * day), tried: nil, changed: now))
-        XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-2 * day)))
-        XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-3 * day)))
+        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: nil, tried: nil))
+        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: nil, tried: now.addingTimeInterval(-60)))
+        XCTAssertFalse(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day / 2), tried: nil))
+        // Also when nothing was said since, and when no agent linked what was said.
+        XCTAssertTrue(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day), tried: nil))
+        XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day / 2)))
+        XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day)))
     }
 
     /// The owner's Discover moves to the open model in steps.

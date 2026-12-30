@@ -92,6 +92,7 @@ struct OpenStory: Codable, Equatable, Identifiable {
     - Things stand on the ground and touch what they rest on. Work out the ground line first and end every wall, trunk, leg and foot exactly on it. Every part of a thing touches the rest of it.
     - Start with one rectangle that fills the whole picture, and let every layer reach at least 30 units under the one in front of it, so no gap shows between them.
     - No words, letters or numbers in the picture.
+    \(OpenSafety.drawing)
     - Only svg, g, defs, linearGradient, radialGradient, stop, path, rect, circle, ellipse, line, polyline and polygon. No style, class, image, use, script, filter, links or addresses, except xmlns="http://www.w3.org/2000/svg".
     - Under 9000 characters. Round every number.
     Answer with the SVG only, from <svg to </svg>.

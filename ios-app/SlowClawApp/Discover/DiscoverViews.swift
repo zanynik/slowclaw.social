@@ -84,6 +84,9 @@ struct DiscoverView: View {
                 }
             }
             .refreshable { await cloud.sync(); writer.kick(); begin() }
+            .alert("Done", isPresented: Binding(get: { discover.confirmed != nil }, set: { if !$0 { discover.confirmed = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(discover.confirmed ?? "") }
             .safeAreaInset(edge: .bottom) { if let f = discover.justPutAway { HiddenNote(find: f).id(f.id) } }
             .sheet(item: $reading, onDismiss: finishReading) { f in
                 if let url = f.link { SafariView(url: url).ignoresSafeArea() }
