@@ -33,6 +33,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 feedSection
+                if writer.mapsIdeas { DailyNoteSection() }
                 if !cloud.phoneOnly { syncSection }
                 // The website and the local view are for journals that sync.
                 if cloud.syncs { browserSection }

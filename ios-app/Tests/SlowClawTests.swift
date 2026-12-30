@@ -1443,3 +1443,61 @@ final class BookTests: XCTestCase {
         XCTAssertTrue(BookShelf.shouldLook(newest: now, last: now.addingTimeInterval(-day), pieces: 1, books: 1, mayPropose: false))
     }
 }
+
+final class DailyNoteTests: XCTestCase {
+    private var calendar: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Berlin")!; return c }()
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    private func planned(_ r: inout DailyNote.Record, _ now: Date, _ minutes: Int = 19 * 60, newest: Date? = nil, question: String? = nil) -> DailyNote.Record.Planned? {
+        r.plan(now: now, minutes: minutes, newest: newest, question: question, calendar: calendar)
+        return r.planned
+    }
+
+    func testNothingWaitingMeansNoNotification() {
+        var r = DailyNote.Record()
+        XCTAssertNil(planned(&r, at(10, 12)))
+    }
+
+    func testNextTimeTodayOrTomorrow() {
+        var r = DailyNote.Record()
+        XCTAssertEqual(planned(&r, at(10, 12), newest: at(10, 11))?.at, at(10, 19))
+        XCTAssertEqual(planned(&r, at(10, 19, 30), 19 * 60 + 15, newest: at(10, 11))?.at, at(11, 19, 15))
+        // Midnight is a time like any other.
+        XCTAssertEqual(planned(&r, at(10, 12), 0, newest: at(10, 11))?.at, at(11, 0))
+    }
+
+    func testCardGoesFirstAndEachIsToldOnce() {
+        var r = DailyNote.Record()
+        XCTAssertEqual(planned(&r, at(10, 12), newest: at(10, 11), question: "Why?")?.kind, .card)
+        // It was shown at 19:00 and the card is still not looked at: now the question, on the next day.
+        XCTAssertEqual(planned(&r, at(10, 20), newest: at(10, 11), question: "Why?"),
+                       DailyNote.Record.Planned(at: at(11, 19), made: at(10, 20), kind: .question, question: "Why?"))
+        XCTAssertNil(planned(&r, at(11, 20), newest: at(10, 11), question: "Why?"))
+        XCTAssertEqual(planned(&r, at(11, 21), newest: at(11, 20), question: "Why?")?.kind, .card)
+        XCTAssertEqual(planned(&r, at(11, 21), newest: at(10, 11), question: "What else?")?.kind, .question)
+    }
+
+    func testNeverTwiceOnOneDay() {
+        var r = DailyNote.Record()
+        _ = planned(&r, at(10, 7), 8 * 60, newest: at(10, 6))
+        // Shown at 8:00, then the time is moved to the evening.
+        XCTAssertEqual(planned(&r, at(10, 9), 19 * 60, newest: at(10, 8, 30))?.at, at(11, 19))
+    }
+
+    /// One that was taken back before its time, because the app was opened, was not shown.
+    func testTakenBackIsNotTold() {
+        var r = DailyNote.Record()
+        _ = planned(&r, at(10, 12), question: "Why?")
+        r.settle(now: at(10, 13))
+        r.planned = nil
+        XCTAssertEqual(planned(&r, at(10, 14), question: "Why?")?.at, at(10, 19))
+    }
+
+    func testRecordIsKept() throws {
+        var r = DailyNote.Record()
+        XCTAssertEqual(try JSONDecoder().decode(DailyNote.Record.self, from: JSONEncoder().encode(r)), r)
+        _ = planned(&r, at(10, 12), question: "Why?")
+        XCTAssertEqual(try JSONDecoder().decode(DailyNote.Record.self, from: JSONEncoder().encode(r)), r)
+    }
+}
