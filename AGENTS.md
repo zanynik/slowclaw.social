@@ -82,6 +82,8 @@ Read `README.md` first.
   - `Sync/` — `CloudSync.swift` (Supabase auth + PostgREST pull/push, dirty flags, server cursor),
     `LocalServer.swift` (Wi-Fi web server + JSON API for the local view), `QRScanner.swift`
     (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98).
+- `ios-app/SlowClawShare/` — the share extension ("Share → SlowClaw" for any number of recordings). It only copies
+  files into the App Group folder (`Capture/SharedInbox.swift`); `AudioImport.importShared` makes the entries.
 - `ios-app/Tests/` — unit tests; the PR check runs them on the simulator.
 - `web/` — static site, plain JS. Set text with `textContent` only (the `h()` helper does this).
   `slides.js` turns slideshows, here and in the commons. The front page is plain HTML in `index.html`, shown when nobody is

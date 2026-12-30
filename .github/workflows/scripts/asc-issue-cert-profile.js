@@ -15,6 +15,10 @@
 //   PROFILE_ID_OUT_PATH   — output: profile UUID
 //   PROFILE_NAME_OUT_PATH — output: profile name
 //   PROFILE_NAME       — desired profile name
+//   SHARE_BUNDLE_ID, SHARE_PROFILE_NAME, SHARE_PROFILE_OUT_PATH, SHARE_PROFILE_ID_OUT_PATH
+//                      — the same for the share extension, signed with the same certificate
+//   APP_GROUP          — App Group both profiles must carry. Apple's API cannot assign it; that is
+//                        done once by hand under Identifiers at developer.apple.com
 
 const crypto = require("crypto");
 const fs = require("fs");
@@ -85,6 +89,7 @@ async function request(token, method, path, body) {
     if (!statePath || !fs.existsSync(statePath)) return;
     const owned = JSON.parse(fs.readFileSync(statePath, "utf8"));
     if (owned.certificate) await request(token, "DELETE", `/v1/certificates/${owned.certificate}`);
+    if (owned.shareProfile) await request(token, "DELETE", `/v1/profiles/${owned.shareProfile}`);
     if (owned.profile) await request(token, "DELETE", `/v1/profiles/${owned.profile}`);
     fs.unlinkSync(statePath);
     console.log("Released this run's temporary signing certificate and profile.");
@@ -103,6 +108,11 @@ async function request(token, method, path, body) {
     console.log("App Store Connect membership and bundle access verified. No signing assets changed.");
     return;
   }
+
+  const shareId = process.env.SHARE_BUNDLE_ID;
+  const shareRecord = (await request(token, "GET", `/v1/bundleIds?filter[identifier]=${encodeURIComponent(shareId)}`))
+    .data?.find((item) => item.attributes?.identifier === shareId);
+  if (!shareRecord) throw new Error(`Bundle ID ${shareId} was not found in App Store Connect.`);
 
   // Recover prior SlowClaw CI assets. Keep the newest previous certificate
   // alive while Apple processes the current upload. Revoking the certificate
@@ -143,6 +153,18 @@ async function request(token, method, path, body) {
     console.log("Released an expired SlowClaw CI signing certificate and profile.");
   }
 
+  // The share extension's profiles use the certificates above, so only the profiles go here. The
+  // newest stays for the same reason.
+  const oldShares = [];
+  for (const profile of old.data || []) {
+    if (!/^SlowClaw CI Share \d+-\d+$/.test(profile.attributes?.name || "")) continue;
+    const owner = await request(token, "GET", `/v1/profiles/${profile.id}/bundleId`);
+    if (owner.data?.id === shareRecord.id) oldShares.push(profile);
+  }
+  oldShares.sort((left, right) =>
+    Date.parse(right.attributes?.createdDate || 0) - Date.parse(left.attributes?.createdDate || 0));
+  for (const profile of oldShares.slice(1)) await request(token, "DELETE", `/v1/profiles/${profile.id}`);
+
   const csrContent = fs.readFileSync(process.env.CERT_CSR_PATH, "utf8");
   let cert;
   try {
@@ -175,37 +197,46 @@ async function request(token, method, path, body) {
   if (statePath) fs.writeFileSync(statePath, JSON.stringify({certificate: certRecord.id}), {mode: 0o600});
   fs.writeFileSync(process.env.CERT_OUT_PATH, Buffer.from(certRecord.attributes.certificateContent, "base64"));
 
-  let profile;
-  for (let attempt = 0; attempt < 3; attempt++) {
-  try {
-    profile = await request(token, "POST", "/v1/profiles", {
-    data: {
-      type: "profiles",
-      attributes: {
-        name: process.env.PROFILE_NAME,
-        profileType: "IOS_APP_STORE"
-      },
-      relationships: {
-        bundleId: { data: { type: "bundleIds", id: bundleRecord.id } },
-        certificates: { data: [{ type: "certificates", id: certRecord.id }] }
+  const createProfile = async (name, bundleRecordId) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return (await request(token, "POST", "/v1/profiles", {
+          data: {
+            type: "profiles",
+            attributes: { name, profileType: "IOS_APP_STORE" },
+            relationships: {
+              bundleId: { data: { type: "bundleIds", id: bundleRecordId } },
+              certificates: { data: [{ type: "certificates", id: certRecord.id }] }
+            }
+          }
+        })).data;
+      } catch (error) {
+        // This recovery trial is intentionally non-destructive. Report the
+        // profile error without revoking any team signing asset.
+        if (!error.message.includes("HTTP 500") || attempt === 2) throw error;
+        console.error("Apple profile service returned HTTP 500; checking whether creation completed before retrying.");
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        const existing = await request(token, "GET", "/v1/profiles?filter[profileType]=IOS_APP_STORE&limit=200");
+        const found = (existing.data || []).find(item => item.attributes?.name === name);
+        if (found) return found;
       }
     }
-  });
-    break;
-  } catch (error) {
-    // This recovery trial is intentionally non-destructive. Report the
-    // profile error without revoking any team signing asset.
-    if (!error.message.includes("HTTP 500") || attempt === 2) throw error;
-    console.error("Apple profile service returned HTTP 500; checking whether creation completed before retrying.");
-    await new Promise(resolve => setTimeout(resolve, 5000));
-    const existing = await request(token, "GET", "/v1/profiles?filter[profileType]=IOS_APP_STORE&limit=200");
-    const found = (existing.data || []).find(item => item.attributes?.name === process.env.PROFILE_NAME);
-    if (found) { profile = { data: found }; break; }
-  }
-  }
-  const profileRecord = profile.data;
+  };
+  const writeProfile = (record, path, bundle) => {
+    const content = Buffer.from(record.attributes.profileContent, "base64");
+    if (!content.includes(process.env.APP_GROUP)) {
+      throw new Error(`The App Group ${process.env.APP_GROUP} is not assigned to ${bundle}. Assign it under Identifiers at developer.apple.com.`);
+    }
+    fs.writeFileSync(path, content);
+  };
+
+  const profileRecord = await createProfile(process.env.PROFILE_NAME, bundleRecord.id);
   if (statePath) fs.writeFileSync(statePath, JSON.stringify({certificate: certRecord.id, profile: profileRecord.id}), {mode: 0o600});
-  fs.writeFileSync(process.env.PROFILE_OUT_PATH, Buffer.from(profileRecord.attributes.profileContent, "base64"));
+  const shareProfile = await createProfile(process.env.SHARE_PROFILE_NAME, shareRecord.id);
+  if (statePath) fs.writeFileSync(statePath, JSON.stringify({certificate: certRecord.id, profile: profileRecord.id, shareProfile: shareProfile.id}), {mode: 0o600});
+  writeProfile(profileRecord, process.env.PROFILE_OUT_PATH, bundleId);
+  writeProfile(shareProfile, process.env.SHARE_PROFILE_OUT_PATH, shareId);
+  fs.writeFileSync(process.env.SHARE_PROFILE_ID_OUT_PATH, shareProfile.attributes.uuid);
   fs.writeFileSync(process.env.PROFILE_NAME_OUT_PATH, profileRecord.attributes.name);
   fs.writeFileSync(process.env.PROFILE_ID_OUT_PATH, profileRecord.attributes.uuid);
   fs.appendFileSync(process.env.GITHUB_ENV, `APPLE_PROVISIONING_PROFILE_NAME=${profileRecord.attributes.name}\n`);

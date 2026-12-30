@@ -168,6 +168,7 @@ jobs:
                   # pub-testflight-ios.yml; kept in lockstep on purpose.
                   ASC_KEY_PATH="${ASC_KEY_DIR}/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
                   PROFILE_NAME="SlowClaw CI App Store ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+                  SHARE_PROFILE_NAME="SlowClaw CI Share ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
                   SIGNING_STATE_PATH="${RUNNER_TEMP}/slowclaw-issued-signing.json"
                   printf 'SIGNING_STATE_PATH=%s\n' "${SIGNING_STATE_PATH}" >>"${GITHUB_ENV}"
                   export SIGNING_STATE_PATH
@@ -181,6 +182,11 @@ jobs:
                   PROFILE_ID_OUT_PATH="${SIGNING_DIR}/profile.id" \
                   PROFILE_NAME_OUT_PATH="${SIGNING_DIR}/profile.name" \
                   PROFILE_NAME="${PROFILE_NAME}" \
+                  SHARE_BUNDLE_ID=com.slowclaw.app.share \
+                  SHARE_PROFILE_NAME="${SHARE_PROFILE_NAME}" \
+                  SHARE_PROFILE_OUT_PATH="${SIGNING_DIR}/share.mobileprovision" \
+                  SHARE_PROFILE_ID_OUT_PATH="${SIGNING_DIR}/share.id" \
+                  APP_GROUP=group.com.slowclaw.app \
                   node .github/workflows/scripts/asc-issue-cert-profile.js
 
                   # Import the cert + private key into a dedicated keychain.
@@ -202,6 +208,9 @@ jobs:
                   APPLE_PROVISIONING_PROFILE_NAME="$(cat "${SIGNING_DIR}/profile.name")"
                   cp "${SIGNING_DIR}/profile.mobileprovision" \
                      "${HOME}/Library/MobileDevice/Provisioning Profiles/${APPLE_PROVISIONING_PROFILE_ID}.mobileprovision"
+                  cp "${SIGNING_DIR}/share.mobileprovision" \
+                     "${HOME}/Library/MobileDevice/Provisioning Profiles/$(cat "${SIGNING_DIR}/share.id").mobileprovision"
+                  printf 'SHARE_PROFILE_NAME=%s\n' "${SHARE_PROFILE_NAME}" >>"${GITHUB_ENV}"
                   printf 'APP_PROFILE_UUID=%s\n' "${APPLE_PROVISIONING_PROFILE_ID}" >>"${GITHUB_ENV}"
                   printf 'APP_PROFILE_NAME=%s\n' "${APPLE_PROVISIONING_PROFILE_NAME}" >>"${GITHUB_ENV}"
 
@@ -253,6 +262,8 @@ jobs:
                       <dict>
                           <key>com.slowclaw.app</key>
                           <string>${APP_PROFILE_NAME}</string>
+                          <key>com.slowclaw.app.share</key>
+                          <string>${SHARE_PROFILE_NAME}</string>
                       </dict>
                       <key>signingStyle</key>
                       <string>manual</string>
