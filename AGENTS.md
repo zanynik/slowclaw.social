@@ -47,8 +47,8 @@ Read `README.md` first.
   - `Journal/` — `JournalViews.swift`, `TodosView.swift` (one list; rows live in `space_items`, whose
     `space_id` and other kinds are leftovers of the journal spaces removed in 0.11).
   - `Atlas/` — `MiniLM.swift` (sentence embeddings on the phone), `Atlas.swift` (ideas, areas and linked entries; MiniLM shortlist, Apple
-    Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`. The phone's links are a first guess: the
-    works agent corrects them and writes `thinking`, only through the `atlas_*` functions, and never changes links made by hand.
+    Intelligence choice with a rule fallback; sync rows), `AtlasViews.swift`. With the Feed on, the open model links
+    the entries instead and writes `thinking` (`AtlasStore.apply`); links made by hand stay. The `atlas_*` functions in the database are no longer used.
   - `Works/` — `Works.swift` (works, blocks, reactions; sync rows), `Changes.swift` (what is new in an updated piece; the same in `web/app.js`),
     `ProjectsView.swift` (Projects tab), `BookViews.swift` (covers, the idea for a book, the sheet that makes or changes one), `WorksViews.swift` (Feed tab, work reader; `ReactionBar` is the one row of buttons under every card, so keep it the same for all kinds; it needs a `BlockScroll` around it, which opens the comments), `SVGRaster.swift`
     (draws the agent's checked SVG pictures, no scripts or network), `Clips.swift` (plays the agent's
