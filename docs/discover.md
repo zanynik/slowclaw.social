@@ -2,28 +2,25 @@
 
 Discover brings in what the reader's own thinking cannot produce. Every item is a **find** with one
 job: **Fill a gap** in an idea, take it **further**, or give a good reason to **think again**. The
-scheduled works agent chooses articles, news and videos from the idea atlas and ranks them again as it
-goes, the most important on top (`docs/discovery-agent.md`); the app and the website
-show them with what they say, why they matter to a named idea, and a question to journal about.
+open model on the iPhone chooses them for the reader's ideas (`OpenDiscover`), from three places: what people published in the commons, a shared
+pool of cards about pages on the web that the scheduled works agent makes for everybody (`docs/discovery-agent.md`), and a web search of its own once a day.
+The app shows them with what they say, why they matter to a named idea, and a question to journal about.
 
 A find is a card like those in the Feed: the idea it is for, a picture, a hook, three lines and "more", and the same row of buttons.
 
-- **Picture:** drawn by the agent. A long read has its main points as slides. A YouTube video shows its still and plays inside the
+- **Picture:** drawn by the agent on cards from the pool. A long read has its main points as slides. A YouTube video shows its still and plays inside the
   card, from the second where the useful part begins (`starts_at`). A find without a picture shows its hook as one.
 - **Reply** records a journal entry. It is an entry like any other and moves the ideas. The card it answers is kept beside the words, in
   `journals.about`: title, link, source, summary and question. Whoever reads the entry for the ideas or the Feed is told that these are
   not the owner's words.
-- **Today's surprise:** once a day, something from outside the usual subjects.
 - **The end:** first the finds that were not on the screen yet, then "You're caught up" and a button to journal. Earlier cards are
   one tap away. What was seen is remembered on each device only.
-- Accounts that stay on the phone get the same cards. Those from `commons_finds`, and pieces from the commons, come with their pictures and slides. For the rest the open model draws one picture from the card's public words. There are no surprises yet.
+- Accounts that stay on the phone get the same cards. Those from `commons_finds`, and pieces from the commons, come with their pictures and slides. For the rest the open model draws one picture from the card's public words.
 - **Disliked** cards are listed under History on the iPhone and at the end of Discover on the website, with the reason, and can be brought back.
 
 **Finds for everyone.** A card is made once. Its public half (what the page says, the picture, the slides, the source) goes into
 `commons_finds` and is shown on [slowclaw.social/commons/finds](https://slowclaw.social/commons/finds/), under nobody's name. Why it
 matters and the question are made for one reader and stay in that reader's Discover.
-
-The agent looks in two places: the commons, where other people publish from SlowClaw, and the web.
 
 ```
 journal ──► atlas ──► what is known, assumed, asked, missing ──► search ──► read ──► finds ──► Discover

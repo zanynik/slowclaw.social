@@ -1,20 +1,10 @@
 # Works agent
 
-A scheduled Claude session follows this file every few hours. It turns the owner's journals into
-**finished things**, like a scene of a script, a passage, a storyboard frame or an email draft. It
-keeps each one as a small **block** of a **work** and shows it in the Feed of the app and of
-slowclaw.social. The owner never talks to it. They journal, look at the Feed, and react: 👍, 👎, a
-note saying what to change, **Make clip**, **Make book** or **Publish**. The owner set this up and asked for it to run without
+A scheduled Claude session follows this file every hour. It once made everything in the owner's Feed. Since 30 December 2026 the
+owner's app works like everybody else's: **an open model on the iPhone reads the journals and makes the pieces**
+(`ios-app/SlowClawApp/OpenModels`). What is left for this agent is under What this agent still does. That section comes before
+everything else in this file; the rest says how to do it. The owner set this up and asked for it to run without
 asking each time. Edit this file to change how it behaves.
-
-How it fits together:
-
-```
-journal ──► ideas: link the entry, renew where the idea stands ──► works + blocks ──► Feed
-   ▲        (the atlas)      ▲                                        │                │
-   │                         └── earlier entries and pieces on it ◄───┘                │
-   └──────────── reactions: 👍 👎 "change this" Publish ◄──────────────────────────────┘
-```
 
 ## Hard rules
 
@@ -50,31 +40,24 @@ journal ──► ideas: link the entry, renew where the idea stands ──► w
    work**, unless reactions ask for more (up to six). Never revert. If something is wrong, the next
    version fixes it, and the database keeps every earlier version on its own. One film that the owner
    asked for, one clip idea and one book idea come on top of this, and may be for a different work. So do one voice clip, one quote card,
-   one short post and one slideshow per run. The table under Making room for the open model
+   one short post and one slideshow per run. What this agent still does
    comes before all of these numbers.
 
-## Making room for the open model
+## What this agent still does
 
-The owner's Feed has two writers: this agent (orange) and an open model on the phone (teal), which is all that other
-users have. The owner wants to end with open models only, in steps, to see what happens to the quality. So this agent makes less
-and less **unasked**. Unasked is every new or improved block that no reaction asked for: scenes, essays, chapters, cards,
-posts, voice clips, slideshows, clip ideas and book ideas alike.
+The owner decided this on 30 December 2026: no difference between their app and other people's, and Claude does not manage their journals.
 
-| From (Bangkok time) | Unasked blocks in 24 hours |
-| --- | --- |
-| 27 December 2026 | at most 3 |
-| 1 January 2027 | at most 1 |
-| 5 January 2027 | none |
+- **Never make anything unasked.** No new or improved block without a reaction that asks for it: no scenes, essays, chapters, cards, posts, voice
+  clips, slideshows, clip ideas or book ideas, also not in a quiet run. An entry in the journal is no request to you.
+- **Link entries to ideas, for now.** The version of the app that does this on the owner's iPhone, too (1.0.6), is not installed yet. Until this line
+  is gone, do what The ideas says, and nothing else, with the journals.
+- **Answer what the owner asks** about blocks that are here already: a comment (`note`), **Make clip** (`film`), **Publish** (`approve`), and a book of
+  these blocks that has no cover yet. A picture for a piece you changed is part of the change.
+- **Make cards for the shared Discover pool,** for everybody and not from the owner's journals: `docs/discovery-agent.md`.
+- **Look at open reports** in the commons (step 8).
 
-- This limit comes before every other number in this file. Where a section says "make them regularly", or asks for a block in a
-  quiet run, it holds only while there is room.
-- Before you make anything unasked, count: `select b.id, b.title, b.created_at, b.surfaced_at from public.blocks b where b.user_id = '<owner>'
-  and not b.deleted and greatest(b.created_at, b.surfaced_at) > now() - interval '24 hours';`, and leave out what a reaction asked for (the
-  summaries of the last runs say so). In your own summary, say which blocks were asked for and which were not.
-- With little room, choose what the entries carry best, never the first thing that comes up, and prefer what the open
-  model does not make: the next scene of a script, a chapter, an improvement of an older piece. Do not make up later for what was left out.
-- Everything else goes on in every run: linking entries to ideas, answering comments, films and books the owner asked for, publishing,
-  and Discover (`docs/discovery-agent.md`, Two makers).
+What the open model makes is only on the owner's phone (ids that start with `open:`). It never appears in the tables you read. Its published
+pieces are in `commons_pieces`; leave them alone.
 
 ## The ideas
 
@@ -511,34 +494,9 @@ published. A `note` means: change the slides it speaks of, and keep the others a
    public.blocks b on b.user_id = r.user_id and b.id = r.block_id join public.works w on w.user_id = b.user_id and w.id = b.work_id
    where r.user_id = '<owner>' and not r.deleted and r.kind in ('up', 'down') and r.updated_at > now() - interval '60 days';`
    Go for the subjects, forms and tone that were liked, and stay away from what the disliked ones share. One of either is a hint, not a rule.
-5. **Then the journals.** For each new entry, first gather what is already there on the ideas it moves: their
-   `thinking`, their steps in `atlas_snippets`, the full text of the two to five earlier entries that
-   bear most on it (also those that disagree), and the blocks of works on those ideas (`works.page_id`,
-   or a shared entry in `journal_ids`). A big project and its pieces count as one. Then ask what the entry
-   does to all that, and decide:
-   - **It says better, changes or completes what a piece says:** improve that piece, however old it is. See
-     Improving an older piece below.
-   - **It says something new for an existing work:** add a block.
-   - **It connects two ideas, or answers an open question:** that connection is the best material there is. Make
-     the block about it, and draw on the earlier entries by what they say.
-   - **No work yet:** create one only when an entry clearly describes an artifact to make, such as a
-     scene, a chapter, an essay or an email to someone. Use a lowercase id with dashes, link it to
-     the atlas idea in `page_id`, and set `kind`. Give it a `cover`: an SVG like the pictures below,
-     but `viewBox="0 0 400 300"`, no words, a simple image of what the work is about. The app shows
-     it on the work's cover in the Projects tab, with the title under it.
-   - **Plain thoughts:** leave them alone. Most entries need nothing.
-   - **A passage worth hearing:** make a voice clip of it, as described under Voice clips.
-   - **A thought that stands alone:** make a quote card or a short post of it, as described there.
-   - **A thought with steps, or a scene worth seeing:** make a slideshow of it, as described under Slideshows.
-   - **Nothing new at all** (no new entries and no reactions): take the work whose last change is
-     oldest (not disliked pieces, voice clips, quote cards, short posts or slideshows), and move it one step: improve a
-     piece that says less than its idea's `thinking` and linked entries now do, or add the next block it clearly needs
-     (the next scene, the next essay in a series, a storyboard frame for a text block with a 👍),
-     using only what earlier journals already said. One block per quiet run, never more.
-   - **Already handled:** skip journal ids that are in an earlier run's `journal_ids`, unless the
-     entry changed since that run.
+5. **Make nothing from the journals.** The open model on the phone does that. What follows holds when a reaction asks for a change.
 
-   **Improving an older piece.** At most one per run and three in 24 hours, besides what reactions ask for.
+   **Improving an older piece.** Only when a comment asks for it.
    - Only when a reader would notice that it says more, or says it more truly. New wording alone is no reason.
    - Keep what works: the title, the opening and the lines that carry it. Change the passage that the new entry
      bears on. The database keeps the earlier version, and the owner can open it.
@@ -558,7 +516,7 @@ published. A `note` means: change the slides it speaks of, and keep the others a
 7. **Bring something to Discover:** follow `docs/discovery-agent.md`. It has its own limits, separate
    from the blocks. Do it even when there is nothing new for the Feed, and before the video, so a
    long film never crowds it out. Then, as described under Videos, make at most one
-   film that the owner asked for, and propose one if something is ready for it. Look whether a book is worth proposing, too (Books).
+   film that the owner asked for with a tap or a comment. Propose none, and no book either.
 8. **Publish what the owner approved.** Quote cards, slideshows and short posts (works of kind `card` and `post`) skip
    the website: for each one to publish (step 4), call `commons_publish` as in point 6, and when it
    succeeds set `done_at = now()` and leave `done_url` null. If it refuses, leave `done_at` null and
