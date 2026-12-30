@@ -15,3 +15,6 @@ export async function call(method,path,data){
 export const one=(list,what)=>{if(!list?.length)throw new Error('Not found: '+what);return list[0];};
 
 export const app=one(await call('GET','apps?filter[bundleId]='+APP_BUNDLE_ID),'the app');
+
+/** A version that can still be changed: new, or sent back by Apple. */
+export const isOpen=v=>['PREPARE_FOR_SUBMISSION','REJECTED','METADATA_REJECTED','DEVELOPER_REJECTED'].includes(v.attributes.appStoreState);
