@@ -1,21 +1,21 @@
 import SwiftUI
 
-/// Publishes one piece right after the tap, whoever made it. It shows exactly what becomes public before the tap: the piece, a line about it,
-/// its subjects and the name on it. Nothing of the journal goes along.
+/// The question before a piece becomes public. After "Don't show again" a tap on Publish is enough, and this only comes
+/// back for a letter to someone, or while there is no public name yet. `PublishQueue` does the rest.
 struct PublishSheet: View {
     let block: Block
     @EnvironmentObject private var works: WorksStore
     @Environment(\.dismiss) private var dismiss
-    @State private var about: PublishPrompt.About?
-    @State private var name = UserDefaults.standard.string(forKey: PublishSheet.nameKey) ?? ""
-    @State private var sending = false
-    @State private var problem: String?
+    @AppStorage(PublishSheet.quietKey) private var quiet = false
+    @State private var dontShow = false
+    @State private var name = PublicName.saved
 
-    private static let nameKey = "slowclaw.commons.name"
-    /// Someone who already has a page keeps its name unless they type another one.
-    private var hasPage: Bool { works.authorID != nil }
-    /// The collection whose page shows it.
-    private var book: Work? { block.isOpen ? works.work(block.bookID) : works.placement(of: block)?.work }
+    static let quietKey = "slowclaw.publish.quiet"
+
+    /// Whether Publish asks first.
+    static func asks(_ b: Block) -> Bool { !UserDefaults.standard.bool(forKey: quietKey) || WorksStore.shared.authorID == nil || isLetter(b) }
+    private static func isLetter(_ b: Block) -> Bool { WorksStore.shared.work(b.workID)?.kind == "email" }
+
     /// A piece of the works agent goes out from here when the open model is on, because that reads it before it does. Without
     /// it, the agent publishes on its next run. The check takes no more than 100,000 letters, drawings included.
     static func fits(_ b: Block) -> Bool {
@@ -24,144 +24,158 @@ struct PublishSheet: View {
         return OpenWriter.shared.enabled && CloudSync.shared.syncs && letters < 90_000
     }
 
-    /// What is read before it becomes public, in the order in which `commons_publish_now` compares it.
-    static func words(_ b: Block, title: String, about: PublishPrompt.About) -> [String] {
-        [title, b.body, b.svg ?? "", (b.slides ?? []).joined(), b.caption, about.summary] + about.subjects
-    }
-
-    private var cleanName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var needsName: Bool { works.authorID == nil }
+    private var book: Work? { block.isOpen ? works.work(block.bookID) : works.placement(of: block)?.work }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("This becomes public") {
-                    if block.isSlideshow { SlidesView(block: block) }
-                    let picture = block.isSlideshow ? nil : works.image(for: block)
-                    if let picture {
-                        Image(uiImage: picture).resizable().scaledToFit().frame(maxHeight: 320)
-                            .accessibilityLabel(works.isCard(block) ? block.body : "Its picture")
-                    }
-                    if !works.isCard(block) || (picture == nil && !block.isSlideshow) {
-                        if !block.title.isEmpty { Text(block.title).font(.headline) }
-                        // What is new since the last time is marked.
-                        Text(works.changes(of: block)?.whole ?? AttributedString(block.body))
-                    }
-                    if !block.caption.isEmpty { Text(block.caption).font(.footnote).foregroundStyle(.secondary) }
-                    if block.video != nil, block.clip == nil { Label("Its film goes along.", systemImage: "film").font(.footnote).foregroundStyle(.secondary) }
-                    if block.clip != nil {
-                        Label("The clip with these words, in your own voice. The rest of the recording stays on this iPhone.", systemImage: "waveform")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+                Section {
+                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, with your public name and a short description. \(CloudSync.shared.phoneOnly ? "Your journal stays on this iPhone." : "Your journal stays private.") You can take it out again.")
+                    if Self.isLetter(block) { Label("This was written as a letter to someone.", systemImage: "envelope").foregroundStyle(.orange) }
+                    if block.clip != nil { Label("The clip is in your own voice. The rest of the recording stays on this iPhone.", systemImage: "waveform") }
+                    if let book { Label("The page of \"\(book.title)\" shows it, with the title, description and cover.", systemImage: "book") }
+                } footer: {
+                    Text("It is checked against the [rules](https://slowclaw.social/terms/) in the background, and you agree to them by publishing. You only hear about it if something in it is private or not allowed.")
                 }
-                if works.work(block.workID)?.kind == "email" {
-                    Section { Label("This was written as a letter to someone.", systemImage: "envelope") }
-                }
-                if let book {
-                    Section(block.isOpen ? "With its book" : "As part of") {
-                        Text(book.title).font(.headline)
-                        if !book.summary.isEmpty { Text(book.summary) }
-                        Text(block.isOpen ? "The book's page shows its title, its cover, these words and the chapters you have published."
-                             : "Its page shows this title, its cover, these words and the pieces of it you have published.").font(.footnote).foregroundStyle(.secondary)
+                if needsName {
+                    Section("Your public name") {
+                        TextField("The name people see", text: $name).textContentType(.nickname).autocorrectionDisabled()
                     }
-                }
-                if let about {
-                    if !about.care.isEmpty {
-                        Section { Label(about.care, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) } header: { Text("Look at this first") }
-                    }
-                    Section("Shown beside it") {
-                        Text(about.summary)
-                        Text(about.subjects.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
-                    }
-                } else if problem == nil {
-                    HStack(spacing: 10) { ProgressView(); Text("Reading it once more…").foregroundStyle(.secondary) }
                 }
                 Section {
-                    TextField(hasPage ? "Keep my name as it is" : "Your public name", text: $name).textContentType(.nickname).autocorrectionDisabled()
-                } footer: {
-                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, usually within an hour. Before that, an AI model checks the words against the [rules](https://slowclaw.social/terms/), and by publishing you agree to them. \(CloudSync.shared.phoneOnly ? "Your journal stays on this iPhone." : "Your journal stays private.") You can take the piece out again.")
-                }
-                if let problem {
-                    Section {
-                        Text(problem).foregroundStyle(.orange)
-                        if about == nil {
-                            Button("Try again") { Task { await read() } }
-                            // The agent reads it itself before it publishes.
-                            if !block.isOpen, block.clip == nil { Button("Leave it to the works agent's next run") { works.approve(block); dismiss() } }
-                        }
-                    }
+                    Toggle("Don't show again", isOn: $dontShow)
+                    Button {
+                        if dontShow { quiet = true }
+                        PublishQueue.shared.publish(block, name: needsName ? PublicName.clean(name) : nil)
+                        dismiss()
+                    } label: { Text(block.isPublished ? "Update" : "Publish").bold().frame(maxWidth: .infinity) }
+                        .disabled(needsName && PublicName.clean(name).count < 2)
                 }
             }
-            .navigationTitle(block.isPublished ? "Update" : "Publish")
+            .navigationTitle(block.isPublished ? "Update the public version?" : "Make this public?")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(sending) }
-                ToolbarItem(placement: .confirmationAction) {
-                    if sending { ProgressView() } else {
-                        Button(block.isPublished ? "Update" : "Publish") { publish() }.disabled(about == nil || (!hasPage && cleanName.count < 2))
-                    }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear {
+            dontShow = quiet
+            if name.isEmpty { name = PublishQueue.shared.job(for: block)?.name ?? "" }
+        }
+    }
+}
+
+/// On the card of a piece that was stopped on its way out: why, and what can be done.
+struct PublishNotice: View {
+    @ObservedObject private var queue = PublishQueue.shared
+    let block: Block
+    @State private var asking = false
+
+    var body: some View {
+        if let job = queue.job(for: block), let stop = job.stop {
+            VStack(alignment: .leading, spacing: 8) {
+                switch stop {
+                case .care(let text):
+                    Label("Not public yet. \(text)", systemImage: "exclamationmark.triangle")
+                    buttons("Publish anyway", "Keep it private", job)
+                case .refused(let text):
+                    Label(text, systemImage: "hand.raised")
+                    Button("OK") { queue.takeBack(block.id) }
+                case .failed(let text):
+                    Label("Not published. \(text)", systemImage: "exclamationmark.triangle")
+                    buttons("Try again", "Cancel", job)
                 }
             }
-            .interactiveDismissDisabled(sending)
+            .font(.footnote).foregroundStyle(.orange)
+            .buttonStyle(.bordered)
+            .sheet(isPresented: $asking) { PublishSheet(block: block) }
         }
-        .task { await read() }
     }
 
-    /// What is written in the pictures of a scene is not in its text.
-    private var pictured: String {
-        let words = block.isSlideshow && !works.isCard(block) ? block.pictures.map(SVGCheck.words).filter { !$0.isEmpty } : []
-        return words.isEmpty ? "" : "\n\nWords in its pictures:\n" + words.joined(separator: "\n")
+    private func buttons(_ yes: String, _ no: String, _ job: PublishJob) -> some View {
+        HStack {
+            // Without a public page a name is needed, maybe another one than before.
+            Button(yes) { if case .failed = job.stop, WorksStore.shared.authorID == nil { asking = true } else { queue.goOn(job) } }
+            Button(no) { queue.takeBack(block.id) }
+        }
+    }
+}
+
+/// Tells about a stopped piece wherever the person is in the app. The card keeps saying it until it is settled.
+struct PublishAlert: ViewModifier {
+    @ObservedObject private var queue = PublishQueue.shared
+    /// Something covers the screen, such as a recording: it can wait.
+    let busy: Bool
+    /// An alert has to be gone before the next one can come.
+    @State private var resting = false
+
+    func body(content: Content) -> some View {
+        content.alert(title(queue.untold), isPresented: Binding(get: { queue.untold != nil && !busy && !resting }, set: { if !$0 { rest() } }), presenting: queue.untold) { job in
+            if case .care = job.stop {
+                Button("Publish anyway") { queue.goOn(job) }
+                Button("Keep it private", role: .cancel) { queue.takeBack(job.block.id) }
+            } else {
+                Button("OK", role: .cancel) { queue.told(job) }
+            }
+        } message: { job in
+            switch job.stop {
+            case .care(let text), .refused(let text), .failed(let text): Text(text)
+            case nil: EmptyView()
+            }
+        }
     }
 
-    private func read() async {
-        problem = nil
-        do {
-            let reply = try await OpenModel.ask(rules: PublishPrompt.rules, material: "<piece>\n\(block.title)\n\n\(block.body)\(pictured)\n</piece>", effort: "low")
-            about = PublishPrompt.about(reply)
-            if about == nil { problem = "The open model's answer could not be read." }
-        } catch { problem = error.localizedDescription }
+    private func title(_ job: PublishJob?) -> String {
+        let name = job.map { $0.block.title.isEmpty ? "This piece" : "\"\($0.block.title)\"" } ?? ""
+        if case .care = job?.stop { return "\(name) is not public yet" }
+        return "\(name) was not published"
     }
 
-    private func publish() {
-        guard let about else { return }
-        let kind = OpenKind(workID: block.workID)
-        guard !block.isOpen || kind != nil else { return }
-        sending = true
-        problem = nil
+    private func rest() {
+        resting = true
+        Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            resting = false
+        }
+    }
+}
+
+/// In Settings: the public name, and the question before publishing.
+struct PublishSettings: View {
+    @EnvironmentObject private var works: WorksStore
+    @AppStorage(PublishSheet.quietKey) private var quiet = false
+    @State private var name = PublicName.saved
+    @State private var saving = false
+    @State private var message: String?
+
+    var body: some View {
+        Section("Publishing") {
+            Toggle("Ask before publishing", isOn: Binding(get: { !quiet }, set: { quiet = !$0 }))
+            if works.authorID != nil {
+                HStack {
+                    TextField("New public name", text: $name).textContentType(.nickname).autocorrectionDisabled()
+                    if saving { ProgressView() } else {
+                        Button("Save") { save() }.buttonStyle(.borderless)
+                            .disabled(PublicName.clean(name).count < 2 || PublicName.clean(name) == PublicName.saved)
+                    }
+                }
+                if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private func save() {
+        saving = true
+        message = nil
         Task {
             do {
-                let cloud = CloudSync.shared
-                let own = block.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                let title = block.isOpen ? (block.title.isEmpty ? "Untitled" : block.title) : own.isEmpty ? works.work(block.workID)?.title ?? "" : block.title
-                let named = !cleanName.isEmpty && !(hasPage && cleanName == UserDefaults.standard.string(forKey: PublishSheet.nameKey))
-                // The same words as below: the server compares them.
-                try await cloud.check((named ? [[cleanName.split(whereSeparator: \.isWhitespace).joined(separator: " ")]] : [])
-                    + (block.isOpen ? [[title, block.body, block.svg ?? ""] + (block.isSlideshow ? [(block.slides ?? []).joined()] : []) + [about.summary] + about.subjects]
-                        : [Self.words(block, title: title, about: about)] + (book.map { [[$0.title, $0.summary, $0.cover ?? ""]] } ?? [])))
-                if named {
-                    _ = try await cloud.value("commons_set_name", ["p_name": cleanName])
-                    UserDefaults.standard.set(cleanName, forKey: PublishSheet.nameKey)
-                }
-                if block.clip != nil {
-                    // Waits for the video when it is still being made.
-                    let files = try await VoiceClipStore.shared.finished(block)
-                    _ = try await cloud.uploadClip(block: block.id, file: files.video)
-                }
-                var mine: [String: Any] = [
-                    "p_block": block.id, "p_kind": kind?.workKind ?? "", "p_title": title, "p_body": block.body,
-                    "p_svg": block.svg.map { $0 as Any } ?? NSNull(), "p_summary": about.summary, "p_ideas": about.subjects,
-                ]
-                if block.isSlideshow { mine["p_slides"] = block.slides }
-                let answer = block.isOpen ? try await cloud.value("commons_publish_mine", mine) : try await cloud.value("commons_publish_now", ["p_block": block.id, "p_summary": about.summary, "p_ideas": about.subjects])
-                guard let piece = answer as? String else { throw CloudSync.CloudError(message: "It was not published. Try again later.") }
-                works.published(block.id, as: piece)
-                await cloud.sync()
-                dismiss()
-            } catch {
-                problem = PublishPrompt.explain(error.localizedDescription)
-                // The works agent changed it since this iPhone last looked: show the new words before the next tap.
-                if !block.isOpen, error.localizedDescription == "NOT_CHECKED" { await CloudSync.shared.sync() }
-            }
-            sending = false
+                try await PublicName.set(name)
+                name = PublicName.saved
+                message = "Your public name is changed."
+            } catch let halt as PublishJob.Halt {
+                if case .failed(let text) = halt.stop { message = text }
+            } catch { message = PublishPrompt.explain(error.localizedDescription) }
+            saving = false
         }
     }
 }
@@ -176,7 +190,7 @@ enum PublishPrompt {
     {"summary": "...", "subjects": ["..."], "care": "..."}
     """
 
-    struct About: Equatable { var summary: String; var subjects: [String]; var care: String }
+    struct About: Codable, Equatable { var summary: String; var subjects: [String]; var care: String }
 
     static func about(_ answer: String) -> About? {
         guard let v = OpenPrompt.json(answer) else { return nil }
