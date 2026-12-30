@@ -1428,8 +1428,45 @@ final class PhoneOnlyTests: XCTestCase {
         let b = Block(id: "b", workID: "w", parentID: nil, position: 1, title: "", stage: .image, body: "Body", revisedAt: now, history: [], image: nil,
                       caption: "Cap", action: .none, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [], createdAt: now, updatedAt: now, deleted: false,
                       svg: "<svg>1</svg>", slides: ["<svg>2</svg>", "<svg>3</svg>"])
-        XCTAssertEqual(PublishSheet.words(b, title: "Work", about: .init(summary: "S", subjects: ["x", "y"], care: "never sent")),
+        XCTAssertEqual(PublishJob.words(b, title: "Work", about: .init(summary: "S", subjects: ["x", "y"], care: "never sent")),
                        ["Work", "Body", "<svg>1</svg>", "<svg>2</svg><svg>3</svg>", "Cap", "S", "x", "y"])
+        XCTAssertEqual(PublishJob.ownWords(b, title: "Work", about: .init(summary: "S", subjects: ["x"], care: "never sent")),
+                       ["Work", "Body", "<svg>1</svg>", "<svg>2</svg><svg>3</svg>", "S", "x"])
+    }
+
+    /// A tap on Publish is about the words that were on the screen.
+    func testATapCountsForWhatWasSeen() throws {
+        let now = Date()
+        var seen = Block(id: "open:b", workID: "w", parentID: nil, position: 1, title: "T", stage: .text, body: "Body", revisedAt: now, history: [], image: nil,
+                         caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [], createdAt: now, updatedAt: now, deleted: false)
+        var later = seen
+        later.svg = "<svg>1</svg>"
+        XCTAssertTrue(PublishJob.same(seen, later))
+        seen.svg = "<svg>0</svg>"
+        XCTAssertFalse(PublishJob.same(seen, later))
+        later = seen
+        later.body = "Other"
+        XCTAssertFalse(PublishJob.same(seen, later))
+        // It waits in a file while the app is closed.
+        var job = PublishJob(block: seen, name: "Name")
+        job.stop = .care("It names someone.")
+        let back = try JSONDecoder().decode(PublishJob.self, from: JSONEncoder().encode(job))
+        XCTAssertEqual(back.stop, job.stop)
+        XCTAssertTrue(PublishJob.same(back.block, seen))
+    }
+
+    func testWhatStopsPublishing() {
+        typealias E = CloudSync.CloudError
+        // A bad connection is tried again, but not forever.
+        XCTAssertNil(PublishJob.stop(for: URLError(.timedOut), tries: 1))
+        XCTAssertNil(PublishJob.stop(for: E(message: "x", code: "CHECK_FAILED"), tries: 4))
+        guard case .failed(let text)? = PublishJob.stop(for: E(message: "x", code: "CHECK_FAILED"), tries: 5) else { return XCTFail() }
+        XCTAssertFalse(text.contains("_"))
+        XCTAssertEqual(PublishJob.stop(for: E(message: "No.", code: E.refused), tries: 1), .refused("No."))
+        // The database's own words arrive as the message.
+        XCTAssertEqual(PublishJob.stop(for: E(message: "TOO_MANY"), tries: 1), .failed(PublishPrompt.explain("TOO_MANY")))
+        XCTAssertEqual(PublishJob.stop(for: OpenModel.Problem(message: "Limit", waits: true), tries: 1), .failed("Limit"))
+        XCTAssertNil(PublishJob.stop(for: OpenModel.Problem(message: "Busy"), tries: 1))
     }
 
     /// Only words that changed are checked again.

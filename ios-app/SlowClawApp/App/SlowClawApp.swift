@@ -36,6 +36,7 @@ struct SlowClawApp: App {
                     AudioImport.importInbox()
                     processor.start()
                     if local.enabled { local.start() }
+                    PublishQueue.shared.resume()
                     await cloud.sync()
                     OpenWriter.shared.kick()
                 }
@@ -47,6 +48,7 @@ struct SlowClawApp: App {
                 AudioImport.importInbox()
                 processor.kick()
                 if local.enabled { local.start() }
+                PublishQueue.shared.resume()
                 Task { await cloud.sync(); OpenWriter.shared.kick() }
             case .background:
                 store.saveNow()
@@ -82,6 +84,8 @@ enum BackgroundLook {
 
     static func run() async {
         plan()
+        // A tap on Publish that is still waiting goes first.
+        await PublishQueue.shared.workInBackground()
         await OpenWriter.shared.workInBackground()
         Store.shared.saveNow()
         AtlasStore.shared.saveNow()
@@ -164,6 +168,7 @@ struct RootView: View {
             note.openFeed = false
             tab = .feed
         }
+        .modifier(PublishAlert(busy: showRecorder || showWelcome))
         .alert("Storage problem", isPresented: Binding(
             get: { store.loadError != nil },
             set: { if !$0 { store.loadError = nil } })) {
