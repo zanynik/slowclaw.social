@@ -67,17 +67,22 @@ final class OpenWriter: ObservableObject {
         rewriting = Set(stories.map(\.id))
     }
 
-    nonisolated static func shouldRead(_ j: Journal, since: Date, length: Int?, words: Int = 25) -> Bool {
-        guard j.status == .ready, j.organized, !j.deleted, j.createdAt >= since,
+    /// An imported recording is read however old it is, unless it was `linked` to ideas before the Feed began.
+    nonisolated static func shouldRead(_ j: Journal, since: Date, length: Int?, words: Int = 25, linked: Bool = false) -> Bool {
+        guard j.status == .ready, j.organized, !j.deleted, j.createdAt >= since || (j.isImported && !linked),
               j.body.split(whereSeparator: \.isWhitespace).count >= words else { return false }
         return length.map { j.body.count > $0 + 400 } ?? true
     }
 
     private func next() -> Journal? {
         guard let since else { return nil }
-        return Store.shared.visibleJournals.last {
-            Self.shouldRead($0, since: since, length: read[$0.id], words: mapsIdeas ? 12 : 25) && !AtlasStore.shared.needsMapping($0) && tries[$0.id, default: 0] < 3
+        let atlas = AtlasStore.shared
+        let waiting = Store.shared.visibleJournals.filter {
+            Self.shouldRead($0, since: since, length: read[$0.id], words: mapsIdeas ? 12 : 25, linked: atlas.snippet(forJournal: $0.id) != nil && !atlas.isMapped($0))
+                && !atlas.needsMapping($0) && tries[$0.id, default: 0] < 3
         }
+        // What was just said goes before old recordings, which can come many at once.
+        return waiting.last { !$0.isOld() } ?? waiting.last
     }
 
     private func untitled() -> Journal? {
@@ -335,13 +340,14 @@ final class OpenWriter: ObservableObject {
         let atlas = AtlasStore.shared
         guard mapsIdeas, !atlas.isMapped(j) else { return }
         status = "Connecting it to your ideas…"
-        let material = Self.entry(j) + "\n\n" + (await atlas.outline(near: j.body))
+        let material = Self.entry(j) + Self.age(j) + "\n\n" + (await atlas.outline(near: j.body))
         let reply = try await OpenModel.ask(rules: IdeaPrompt.rules, material: material, effort: "high")
         guard let answer = IdeaPrompt.answer(reply) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
         // The entry may have been edited or deleted meanwhile.
         guard enabled, let now = Store.shared.journal(j.id), !now.deleted, now.updatedAt == j.updatedAt else { return }
         atlas.apply(answer, to: j)
-        ask(answer.question)
+        // An old recording takes no newer question away.
+        if !j.isOld() || question == nil { ask(answer.question) }
     }
 
     func ask(_ text: String?) {
@@ -647,6 +653,14 @@ final class OpenWriter: ObservableObject {
             + (j.about.map { "\n\n" + $0.forModel } ?? "")
     }
 
+    /// For a recording that was made long ago and added now.
+    private static func age(_ j: Journal) -> String {
+        guard j.isOld() else { return "" }
+        let today = Date().formatted(.iso8601.year().month().day())
+        return "\n\n<note>This entry is an older recording that the person added today, \(today). Go by its date: steps and entries with a later date say what they think now. "
+            + "Never let it take back something newer. It can show where a thought began, or bring in one that is missing.</note>"
+    }
+
     /// The entry, the ideas it touches with where the thinking stands, a few earlier entries on them, and what the
     /// was already made.
     private func material(for j: Journal) async -> String {
@@ -655,7 +669,7 @@ final class OpenWriter: ObservableObject {
         // The open model has already said which ideas the entry moves; otherwise the nearest ones come along.
         if !mapsIdeas || ids.isEmpty { for c in await atlas.shortlist(for: j.body, limit: 3) where !ids.contains(c.page.id) { ids.append(c.page.id) } }
         let pages = ids.prefix(4).compactMap { atlas.page($0) }
-        var parts = [Self.entry(j)]
+        var parts = [Self.entry(j) + Self.age(j)]
         for p in pages {
             parts.append(Self.idea(p))
         }
@@ -663,7 +677,7 @@ final class OpenWriter: ObservableObject {
         for p in pages {
             for s in atlas.path(of: p.id) {
                 guard earlier.count < 5, let id = s.journalID, id != j.id, !earlier.contains(where: { $0.id == id }),
-                      let e = store.journal(id), !e.deleted, e.createdAt < j.createdAt else { continue }
+                      let e = store.journal(id), !e.deleted, e.createdAt < j.createdAt || j.isOld() else { continue }
                 earlier.append(e)
             }
         }

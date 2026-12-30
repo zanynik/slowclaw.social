@@ -14,7 +14,7 @@ final class Processor: ObservableObject {
     private var catchUp: [String] = []
 
     /// Journals created after this date are read for a title and to-dos automatically. Older ones,
-    /// such as those restored from the cloud on a new phone, are left as they are.
+    /// such as those restored from the cloud on a new phone, are left as they are. Imported recordings are always read.
     private var autoOrganizeSince: Date {
         let key = "slowclaw.auto-organize-since"
         if let v = UserDefaults.standard.object(forKey: key) as? Double { return Date(timeIntervalSince1970: v) }
@@ -120,7 +120,7 @@ final class Processor: ObservableObject {
                 await transcribe(j)
             } else if let j = store.visibleJournals.last(where: { $0.status == .cleaning }) {
                 await clean(j)
-            } else if let j = store.visibleJournals.last(where: { $0.status == .ready && !$0.organized && $0.createdAt >= autoOrganizeSince }) {
+            } else if let j = store.visibleJournals.last(where: { $0.status == .ready && !$0.organized && ($0.createdAt >= autoOrganizeSince || $0.isImported) }) {
                 await organize(j.id)
             } else if let id = catchUp.first {
                 await organize(id)

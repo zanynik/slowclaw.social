@@ -30,7 +30,7 @@ enum OpenTodos {
 
     /// Read once, and again when it grew. Older entries give no to-dos: they would be out of date.
     static func wanted(_ j: Journal, since: Date, now: Date, length: Int?) -> Bool {
-        guard j.status == .ready, j.organized, !j.deleted, j.createdAt >= since, now.timeIntervalSince(j.createdAt) < 14 * 86_400 else { return false }
+        guard j.status == .ready, j.organized, !j.deleted, j.createdAt >= since || j.isImported, now.timeIntervalSince(j.createdAt) < 14 * 86_400 else { return false }
         if j.audioPath != nil, (j.transcript ?? "").isEmpty { return false }
         return j.body.split(whereSeparator: \.isWhitespace).count >= 3 && length.map { j.body.count > $0 + 40 } ?? true
     }

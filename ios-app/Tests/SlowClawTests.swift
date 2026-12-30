@@ -910,6 +910,22 @@ final class OpenModelTests: XCTestCase {
         XCTAssertFalse(OpenTitle.wanted(j, since: start))
     }
 
+    func testImportedRecordingsAreReadHoweverOldTheyAre() {
+        let start = Date(), old = start.addingTimeInterval(-200 * 86_400)
+        var j = Journal(id: "a", title: "", body: String(repeating: "word ", count: 30), transcript: "word", audioPath: "Recordings/import_1.m4a", createdAt: old,
+                        updatedAt: old, status: .ready, organized: true, deleted: false, dirty: false)
+        XCTAssertTrue(j.isImported && j.isOld())
+        XCTAssertTrue(OpenWriter.shouldRead(j, since: start, length: nil))
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: start, length: nil, linked: true), "Used before the Feed began")
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: start, length: j.body.count), "Read once")
+        XCTAssertTrue(OpenTitle.wanted(j, since: start))
+        XCTAssertFalse(OpenTodos.wanted(j, since: start, now: start, length: nil), "Its to-dos are out of date")
+        j.audioPath = "Recordings/recording_1.m4a"
+        XCTAssertFalse(j.isImported)
+        XCTAssertFalse(OpenWriter.shouldRead(j, since: start, length: nil))
+        XCTAssertFalse(OpenTitle.wanted(j, since: start))
+    }
+
     func testLookingBackKeepsItsPace() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
