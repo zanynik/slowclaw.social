@@ -102,7 +102,7 @@ phone's own key, and **that account never syncs**: journals, ideas, the Feed and
 
 1. A new entry first updates the ideas (`IdeaPrompt`): links, sometimes a new idea, where the thinking stands, and one
    question to carry on from. Then it looks whether an older piece on these ideas has to change, and new pieces are written from the entry and only the ideas it touches (`OpenWriter`).
-2. Discover (`OpenDiscover`) reads the whole public list of the commons and the finds and matches it here. A find comes with its picture and slides; only why it matters and the question are written for this reader. Once a day it also searches
+2. Discover (`OpenDiscover`) reads the whole public list of the commons and the finds and matches it here. A find comes with its picture and slides; only why it matters and the question are written for this reader. Once a day, and soon after a new entry that moves an idea (at most twice a day), it also searches
    the web. The request that searches holds only general subjects, never an entry or an idea, and every search is shown.
 3. Publish asks once, with "Don't show again", and then one tap is enough (`PublishQueue`). In the background the open model writes the public line and looks for
    private details, and the person is asked only when it finds some. Then `commons-check` reads the exact words and leaves a pass in

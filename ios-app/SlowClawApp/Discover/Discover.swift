@@ -264,6 +264,17 @@ final class DiscoverStore: ObservableObject {
     var newCount: Int { let old = seenOrOpened; return visible.filter { !old.contains($0.id) }.count }
     /// The last look that filled what is shown here.
     var lastRun: DiscoverRun? { Self.lastRun(runs, open: OpenWriter.shared.fillsDiscover) }
+    /// Every search of the last day, or of the last look if that is longer ago.
+    var searches: [String] {
+        let open = OpenWriter.shared.fillsDiscover
+        return Self.searches(runs, open: open)
+    }
+    nonisolated static func searches(_ runs: [DiscoverRun], open: Bool) -> [String] {
+        guard let last = lastRun(runs, open: open) else { return [] }
+        var seen: Set<String> = []
+        return runs.filter { ($0.isOpen || !open) && last.startedAt.timeIntervalSince($0.startedAt) < 86_400 }
+            .sorted { $0.startedAt > $1.startedAt }.flatMap(\.searches).filter { seen.insert($0).inserted }
+    }
     nonisolated static func lastRun(_ runs: [DiscoverRun], open: Bool) -> DiscoverRun? {
         runs.filter { $0.isOpen || !open }.max { $0.startedAt < $1.startedAt }
     }
@@ -387,7 +398,7 @@ final class DiscoverStore: ObservableObject {
     /// What this phone found by itself (`OpenDiscover`).
     func addOpen(_ found: [Find], run: DiscoverRun) {
         finds.append(contentsOf: found)
-        runs = Array(([run] + runs).prefix(5))
+        runs = Array(([run] + runs).prefix(12))
         scheduleSave()
     }
 

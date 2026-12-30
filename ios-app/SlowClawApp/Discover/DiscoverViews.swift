@@ -423,11 +423,11 @@ struct DiscoverStatus: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Last looked \(run.startedAt.formatted(.relative(presentation: .named)))").font(.footnote.weight(.semibold))
                 if !run.summary.isEmpty { Text(run.summary).font(.footnote).foregroundStyle(.secondary) }
-                if !run.searches.isEmpty {
+                if !discover.searches.isEmpty {
                     // Every query, word for word, as it left.
-                    DisclosureGroup("Searches sent to the web (\(run.searches.count))") {
+                    DisclosureGroup("Searches sent to the web (\(discover.searches.count))") {
                         VStack(alignment: .leading, spacing: 4) {
-                            ForEach(run.searches, id: \.self) { Text("“\($0)”") }
+                            ForEach(discover.searches, id: \.self) { Text("“\($0)”") }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)

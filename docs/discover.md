@@ -3,7 +3,8 @@
 Discover brings in what the reader's own thinking cannot produce. Every item is a **find** with one
 job: **Fill a gap** in an idea, take it **further**, or give a good reason to **think again**. The
 open model on the iPhone chooses them for the reader's ideas (`OpenDiscover`), from three places: what people published in the commons, a shared
-pool of cards about pages on the web that the scheduled works agent makes for everybody (`docs/discovery-agent.md`), and a web search of its own once a day.
+pool of cards about pages on the web that the scheduled works agent makes for everybody (`docs/discovery-agent.md`), and web searches of its own: once a day for all ideas, and soon after
+a new entry for exactly what was said (at most twice a day, one subject).
 The app shows them with what they say, why they matter to a named idea, and a question to journal about.
 
 A find is a card like those in the Feed: the idea it is for, a picture, a hook, three lines and "more", and the same row of buttons.

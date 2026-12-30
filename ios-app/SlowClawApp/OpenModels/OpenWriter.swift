@@ -146,6 +146,7 @@ final class OpenWriter: ObservableObject {
                 try await make(from: j)
                 read[j.id] = j.body.count
                 Self.setDate(Date(), "entry-at")
+                OpenDiscover.shared.heard(j)
                 UserDefaults.standard.set(read, forKey: "slowclaw.open.read")
                 status = nil
             } catch {

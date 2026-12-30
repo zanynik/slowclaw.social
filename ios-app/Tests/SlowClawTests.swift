@@ -1346,6 +1346,16 @@ final class PhoneOnlyTests: XCTestCase {
         // Also when nothing was said since, and when no agent linked what was said.
         XCTAssertTrue(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day), tried: nil))
         XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day / 2)))
+        // Every search of the day is listed, not only those of the last look.
+        func run(_ hours: Double, _ searches: [String], open: Bool = true) -> DiscoverRun {
+            DiscoverRun(id: (open ? Block.openPrefix : "") + "\(hours)", startedAt: now.addingTimeInterval(-hours * 3600), summary: "", searches: searches)
+        }
+        XCTAssertEqual(DiscoverStore.searches([run(1, ["a"]), run(5, ["b", "a"]), run(40, ["old"]), run(2, ["agent"], open: false)], open: true), ["a", "b"])
+        // After an entry: twice a day, and not twice in an hour.
+        XCTAssertTrue(OpenDiscover.mayAnswer(now: now, answered: [], tried: nil))
+        XCTAssertFalse(OpenDiscover.mayAnswer(now: now, answered: [], tried: now.addingTimeInterval(-600)))
+        XCTAssertTrue(OpenDiscover.mayAnswer(now: now, answered: [now.addingTimeInterval(-7200), now.addingTimeInterval(-day - 60)], tried: now.addingTimeInterval(-7200)))
+        XCTAssertFalse(OpenDiscover.mayAnswer(now: now, answered: [now.addingTimeInterval(-7200), now.addingTimeInterval(-9000)], tried: now.addingTimeInterval(-7200)))
         XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day)))
     }
 
