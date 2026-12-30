@@ -223,7 +223,6 @@ struct FindCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 topLine
-                if let source { Text(source.label).font(.caption2.weight(.semibold)).foregroundStyle(source.colour) }
             }
             VStack(alignment: .leading, spacing: 8) {
                 picture
@@ -251,7 +250,7 @@ struct FindCard: View {
             actions
         }
         .padding(14)
-        .background(source.map { AnyShapeStyle($0.colour.opacity(0.14)) } ?? AnyShapeStyle(.background.secondary), in: RoundedRectangle(cornerRadius: 14))
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
         .confirmationDialog("What is wrong with this piece?", isPresented: $reporting, titleVisibility: .visible) {
             ForEach(ReportReason.allCases) { reason in
                 Button(reason.label) { run { try await discover.report(find, reason) } }
@@ -264,9 +263,6 @@ struct FindCard: View {
             Button("OK", role: .cancel) {}
         } message: { Text(message ?? "") }
     }
-
-    /// Who chose it, while there are two makers, in the colours of the Feed.
-    private var source: PieceSource? { discover.hasTwoMakers ? find.isOpen ? .open : .claude : nil }
 
     private func run(_ work: @escaping () async throws -> Void) {
         Task { do { try await work() } catch { message = error.localizedDescription } }
@@ -423,9 +419,9 @@ struct DiscoverStatus: View {
     @EnvironmentObject private var discover: DiscoverStore
 
     var body: some View {
-        ForEach(discover.lastRuns) { run in
+        if let run = discover.lastRun {
             VStack(alignment: .leading, spacing: 6) {
-                Text("\(discover.hasTwoMakers ? (run.isOpen ? "Open model: last" : "Claude: last") : "Last") looked \(run.startedAt.formatted(.relative(presentation: .named)))").font(.footnote.weight(.semibold))
+                Text("Last looked \(run.startedAt.formatted(.relative(presentation: .named)))").font(.footnote.weight(.semibold))
                 if !run.summary.isEmpty { Text(run.summary).font(.footnote).foregroundStyle(.secondary) }
                 if !run.searches.isEmpty {
                     // Every query, word for word, as it left.

@@ -31,7 +31,7 @@ audio stays on the phone                      owner-only RLS                  st
 | --- | --- |
 | Journal | All entries by day, your to-dos (checklist button: every open to-do in one list; check things off or add one), search (text and titles), big record button, write button, and an **import** button for audio files (for example from Voice Memos: select one or more, Share → SlowClaw, or Save to Files and import). Imported audio stays on the phone and is transcribed there. Tap an entry to edit it, replay its audio or see the original transcript. Long-press an entry to share or delete it. |
 | Feed | What your journaling has produced: finished blocks such as a scene of a script, a passage, a storyboard frame, a short film of a scene, a **voice clip**, a **quote card**, a **picture story** or a **short post**, newest first, with one line on when it was last updated. A piece comes back to the top only when it was really rewritten, marked **Updated**, or when its film is ready. An updated card shows only the new sentences, marked, with the comment or journal that led to them; the whole piece is one tap away. The comparison is with the version you published, or else the one you last saw. Open a work to read it whole, with every earlier version. Every card has the same buttons, whatever it is: a heart (or a double tap), which means more like this, 👎, which takes it out of the Feed and into **Disliked** in Projects and offers one tap to say why, a comment that says what to change, typed or spoken, in a low panel that leaves the card in view (the audio of a comment is deleted once it is written out); **Share** uses the share sheet (or your own mail app for an email), and **Publish** asks first, then puts the piece in the commons at once (without the open model, or from the website, on the works agent's next run). The card then shrinks to a line that leads to Projects, and is gone the next time the Feed is opened. Now and then a **clip idea** appears: tap **Make clip** and the film is made on the next run; without a tap none is made. In the same way a **book idea** appears when several pieces belong together: **Make book** puts them in order under a cover. See `docs/works-agent.md`. |
-| Discover | Articles, news and videos from the outside world, the most important on top, each chosen for one of your ideas: **Fill a gap**, **Go further** or **Think again**. Each says what it is, why it matters to that idea, and leaves you a question to record a journal about. The cards work like those in the Feed: a picture, a hook, like, dislike, comment and share. Long reads have their main points as slides, YouTube plays inside the card, one card a day is a surprise from outside your subjects, and after the new ones you are caught up. **Reply** answers a card with a journal entry that keeps the card as its context. The agent reads all this before it looks again. Every search it sent is listed. See `docs/discover.md`. |
+| Discover | Articles, news and videos from the outside world, the most important on top, each chosen for one of your ideas: **Fill a gap**, **Go further** or **Think again**. Each says what it is, why it matters to that idea, and leaves you a question to record a journal about. The cards work like those in the Feed: a picture, a hook, like, dislike, comment and share. Long reads have their main points as slides, YouTube plays inside the card, and after the new ones you are caught up. **Reply** answers a card with a journal entry that keeps the card as its context. The open model reads all this before it looks again. Every search it sent is listed. See `docs/discover.md`. |
 | Projects | What your journals have grown into. First your **collections** as covers (a book, a script, a series of essays), then the **single pieces** by kind. **+** makes a book of pieces you have; **Edit** in a collection changes its title, order and pieces. **All / Drafts / Published** shows only what is still yours or what is out, and **My public page** opens your page in the commons. Then the **Idea atlas**. |
 | Settings (gear on Journal) | Sync (with this iPhone's key or email), sign a browser in by QR, the local view, a backup of your key, export. |
 
@@ -47,13 +47,15 @@ Continue any entry with **Continue recording**: the new words are added to the s
 
 ### The feed and the works agent
 
-You journal; things get made. A scheduled Claude session, the **works agent** (`docs/works-agent.md`),
-reads new entries, the atlas and your reactions every few hours. It writes **works** (a movie script,
-an essay, an email) as small **blocks**, one meaningful piece each, that grow through stages: text, then a
-picture, later 3D and video. Blocks appear in the Feed. The agent never sends or posts anything. Share and
-Send happen from your phone; Publish waits for your tap, then puts the block in the commons (and, for the owner, on zanynik.com/works).
-A published piece that the agent improved stays public as it was until you tap **Update**.
-Works and blocks are read-only in the apps; your reactions are the only thing they write.
+You journal; things get made. While the app is open, an **open model** (see below) reads each new entry on the phone's behalf and makes **pieces**: a
+passage, a short post, a quote card, a picture story, a voice clip. It is the same for everyone. Nothing is ever sent or posted by itself: Share and
+Send happen from your phone, and Publish waits for your tap, then puts the piece in the commons.
+
+A new entry can also change an older piece, when the thinking behind it has really moved (`OpenRenewal`). The new version comes back to the Feed, marked
+**Updated**, with the new sentences highlighted; the old text stays in its history, and a published piece stays public as it was until you tap **Update**.
+
+A scheduled Claude session, the **works agent** (`docs/works-agent.md`), made the owner's Feed until 30 December 2026. It still answers comments on those
+older blocks (`works` and `blocks` in the database, read-only in the apps) and publishes them after a tap, and it makes the shared cards for Discover.
 
 **Voice clips** are short podcast-style pieces of your recordings, in your own voice. When an entry holds a
 passage worth hearing by itself, or you say "make a clip of this", the agent names the passage and a
@@ -75,12 +77,10 @@ single pieces by kind. The top of the Feed shows when the agent last ran.
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
 
-### Claude or open model (a trial)
+### The open model
 
-Turn on **Settings → Make pieces with an open model, too** and the Feed shows two makers side by side, on their own
-backgrounds: orange for Claude (the works agent, every hour) and teal for an open model, DeepSeek V4.1 Flash. The open one starts from
-your iPhone after you journal or open the app, reads the same entries, and makes passages, posts, quote cards and voice clips. It then draws a picture for each.
-Discover has the same two makers and colours: the open one also chooses finds, and the app shows fewer of Claude's in dated steps (`DiscoverMix`).
+**Settings → Make my Feed** turns it on: DeepSeek V4.1 Flash, on every account. It starts from your iPhone after you journal or open the app, updates the
+ideas, looks at older pieces, and then makes new ones and draws a picture for each.
 
 - The iPhone sends the entry, its ideas and a few earlier entries to `supabase/functions/open-model`, which adds the API key and
   the limits and asks the model through [OpenRouter](https://openrouter.ai). Our server, OpenRouter and the host can read the text
@@ -90,20 +90,19 @@ Discover has the same two makers and colours: the open one also chooses finds, a
   before it locks the text to its key (`SealedAI`, `supabase/functions/sealed-ai`). It costs several times more. The **Private AI** switch in
   Settings, off by default, picks it, and what the app says follows the switch. The limits per person count both routes.
 - What it makes, and your thumbs and notes on it, stay on the iPhone. Publish sends out that one piece, from the phone.
-- Settings counts pieces and thumbs for both.
 
-### For everyone else: a Feed without the cloud
+### Without the cloud
 
 Someone new gets three short screens instead of a sign-up form. The app makes an account from the
 phone's own key, and **that account never syncs**: journals, ideas, the Feed and Discover stay on the iPhone.
 
 1. A new entry first updates the ideas (`IdeaPrompt`): links, sometimes a new idea, where the thinking stands, and one
-   question to carry on from. Then pieces are written from the entry and only the ideas it touches (`OpenWriter`).
+   question to carry on from. Then it looks whether an older piece on these ideas has to change, and new pieces are written from the entry and only the ideas it touches (`OpenWriter`).
 2. Discover (`OpenDiscover`) reads the whole public list of the commons and the finds and matches it here. A find comes with its picture and slides; only why it matters and the question are written for this reader. Once a day it also searches
    the web. The request that searches holds only general subjects, never an entry or an idea, and every search is shown.
 3. Publish shows what becomes public, warns about private details, and sends only that piece. `commons-check` first reads the exact words and leaves a pass in
    `commons_checks`; triggers on `commons_pieces` and `commons_authors` refuse words from a phone without a fresh pass.
-4. The works agent does not work for these accounts. Films, the website and the local view are not part of them.
+4. The website and the local view are not part of these accounts. An account that syncs (the owner's) works the same way, but its journals and ideas are also on the server.
 
 The Feed is open to everyone, with the limits in the one row of `open_ai_settings`: a sum per person and per month for all together
 (at most a tenth of it a day), and new accounts per day and per address. When the sum is used up the Feed pauses and says so.
@@ -146,8 +145,8 @@ links and a path: the journal entries that moved it forward, taught something, o
 New entries are linked on the phone: MiniLM (a small sentence-embedding model bundled in the app) shortlists the closest ideas and Apple Intelligence
 picks the ones the entry is really about and whether it is progress, a learning, a dead end or a
 note (without Apple Intelligence only a clear match is linked). Change the links by hand under
-"Ideas" on any entry. That is a first guess: the works agent then reads every entry, corrects the links
-(never those made by hand), adds an idea when one is really new, and keeps **Where my thinking stands** for each
+"Ideas" on any entry. With your Feed on, the open model does this instead (`IdeaPrompt`): it links every new entry
+(never changing links made by hand), adds an idea when one is really new, and keeps **Where my thinking stands** for each
 idea: what you hold now, what changed and what is still open. Pieces are made from that and from all earlier
 entries on the idea, so a new entry can also improve an old essay. The tables follow the
 Unity Ontology layout (areas = domains, ideas = pages, linked entries = snippets), so the same

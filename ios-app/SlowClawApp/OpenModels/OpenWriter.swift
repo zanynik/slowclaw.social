@@ -1,11 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// The open-model half of the Feed, on trial beside the works agent: after an entry is ready, this phone gathers
-/// what belongs to it, asks the open model whether anything is worth making, has it written, and keeps the result
-/// here. Nothing it makes is synced. It works only while the app is open, or for a moment after.
-/// On a phone-only account it is the only writer, and it also keeps the ideas: each entry first updates the map, and
-/// pieces are then written with only the ideas the entry touches.
+/// Fills the Feed, the same way on every account. After an entry is ready, this phone lets the open model update the
+/// ideas from it, asks whether an older piece has to change and whether anything new is worth making, has it written, and
+/// keeps the result here. Pieces are written with only the ideas the entry touches, and never synced. It works only while
+/// the app is open, or for a moment after.
 @MainActor
 final class OpenWriter: ObservableObject {
     static let shared = OpenWriter()
@@ -16,7 +15,7 @@ final class OpenWriter: ObservableObject {
             UserDefaults.standard.set(enabled, forKey: "slowclaw.open.enabled")
             if enabled {
                 if since == nil {
-                    // Start with the last two days, so there is something to compare at once.
+                    // Start with the last two days, so there is something to see at once.
                     since = Date().addingTimeInterval(-2 * 86_400)
                     UserDefaults.standard.set(since!.timeIntervalSince1970, forKey: "slowclaw.open.since")
                 }
@@ -34,7 +33,7 @@ final class OpenWriter: ObservableObject {
     /// A question the last entry left open, to talk about next.
     @Published private(set) var question: String?
     @Published private(set) var rewriting: Set<String> = []
-    /// Entries written after this are read. The comparison counts from here, too.
+    /// Entries written after this are read.
     @Published private(set) var since: Date?
     /// How long each entry was when it was read, so that one that grows a lot is read again.
     @Published private(set) var read: [String: Int]
@@ -49,8 +48,8 @@ final class OpenWriter: ObservableObject {
     private var work: Task<Void, Never>?
 
     /// The open model keeps the idea map, not Apple Intelligence.
-    var mapsIdeas: Bool { enabled && CloudSync.shared.phoneOnly }
-    /// It finds things for Discover, also beside the works agent.
+    var mapsIdeas: Bool { enabled && CloudSync.shared.signedIn }
+    /// It finds things for Discover.
     var fillsDiscover: Bool { enabled && CloudSync.shared.signedIn }
 
     private init() {
@@ -239,7 +238,7 @@ final class OpenWriter: ObservableObject {
 
     // MARK: - Making
 
-    /// The first step on a phone-only account: what the entry does to the ideas.
+    /// The first step: what the entry does to the ideas.
     private func updateIdeas(from j: Journal) async throws {
         let atlas = AtlasStore.shared
         guard mapsIdeas, !atlas.isMapped(j) else { return }
@@ -260,12 +259,13 @@ final class OpenWriter: ObservableObject {
 
     private func make(from j: Journal) async throws {
         try await updateIdeas(from: j)
+        try await renew(from: j)
         let works = WorksStore.shared
         let kinds = OpenKind.allCases.filter { mayMake($0) && ($0 != .clip || Self.hasRecording(j)) }
         guard !kinds.isEmpty else { return }
         let material = await material(for: j)
         status = "Deciding what to make…"
-        let new = mapsIdeas && works.blocks.filter { $0.isOpen && !$0.deleted }.count < 3
+        let new = works.blocks.filter { !$0.deleted && !$0.isIdea }.count < 3
         let first = try await OpenModel.ask(rules: OpenPrompt.decide(kinds, new: new), material: material, effort: "high")
         if let reason = OpenSafety.declined(first) { refused = .init(reason: reason); return }
         guard let plans = OpenPrompt.plans(first, allowed: kinds) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
@@ -291,6 +291,36 @@ final class OpenWriter: ObservableObject {
             } else { works.saveOpen(block(kind, d, id: id, workID: kind.workID(idea: idea), journal: j.id), kind: kind, idea: idea) }
         }
         VoiceClipStore.shared.prepareNewest()
+    }
+
+    private var renewals: [Date] {
+        get { (UserDefaults.standard.array(forKey: "slowclaw.open.renewals") as? [Double] ?? []).map(Date.init(timeIntervalSince1970:)) }
+        set { UserDefaults.standard.set(newValue.suffix(OpenRenewal.perDay).map(\.timeIntervalSince1970), forKey: "slowclaw.open.renewals") }
+    }
+
+    /// The second step: an older piece that this entry really changes. It then names the entry, so it is not asked about twice.
+    private func renew(from j: Journal) async throws {
+        let atlas = AtlasStore.shared, works = WorksStore.shared
+        guard OpenRenewal.mayRenew(renewals, now: Date()), let ideas = atlas.snippet(forJournal: j.id)?.pageIDs else { return }
+        let steps = Set(ideas.flatMap { atlas.path(of: $0) }.compactMap(\.journalID)).subtracting([j.id])
+        let pieces = OpenRenewal.candidates(works.blocks, entry: j, steps: steps) { works.thumb(on: $0) == .down || rewriting.contains($0.id) }
+        guard !pieces.isEmpty else { return }
+        status = "Looking at older pieces…"
+        let request = await material(for: j) + "\n\n" + OpenRenewal.material(pieces, verdict: { works.verdict(on: $0) })
+        let reply = try await OpenModel.ask(rules: OpenRenewal.rules, material: request, effort: "high")
+        // Declined or blocked: the piece stays as it was.
+        guard OpenSafety.declined(reply) == nil, let (old, draft) = OpenRenewal.answer(reply, pieces: pieces), let kind = OpenKind(workID: old.workID),
+              try await OpenSafety.check([draft.checked]).isEmpty else { return }
+        // Changed, turned down or taken away meanwhile, or the entry deleted.
+        guard enabled, let now = Store.shared.journal(j.id), !now.deleted,
+              let there = works.blocks.first(where: { $0.id == old.id }), !there.deleted, there.revisedAt == old.revisedAt,
+              works.thumb(on: there) != .down, !rewriting.contains(old.id) else { return }
+        var new = block(kind, draft, id: old.id, workID: old.workID, journal: j.id)
+        new.follow(there)
+        // Until the changed words have a picture of their own.
+        if let svg = there.svg { new.svg = svg; new.stage = .image }
+        works.saveOpen(new, kind: kind)
+        renewals.append(Date())
     }
 
     private func mayMake(_ kind: OpenKind) -> Bool {
@@ -384,7 +414,7 @@ final class OpenWriter: ObservableObject {
     }
 
     /// The entry, the ideas it touches with where the thinking stands, a few earlier entries on them, and what the
-    /// open model already made. Claude's pieces are left out, so that neither side copies the other.
+    /// was already made.
     private func material(for j: Journal) async -> String {
         let atlas = AtlasStore.shared, store = Store.shared
         var ids = atlas.snippet(forJournal: j.id)?.pageIDs ?? []
@@ -405,7 +435,7 @@ final class OpenWriter: ObservableObject {
         }
         for e in earlier { parts.append("<earlier-entry date=\"\(e.createdAt.formatted(.iso8601.year().month().day()))\">\n\(e.title)\n\n\(e.body.prefix(4000))\n</earlier-entry>") }
         let works = WorksStore.shared
-        let made = works.blocks.filter { $0.isOpen && !$0.deleted }.sorted { $0.createdAt > $1.createdAt }
+        let made = works.blocks.filter { !$0.deleted && !$0.isIdea }.sorted { $0.createdAt > $1.createdAt }
         // The newest, and older ones that were liked or disliked.
         let told = made.prefix(12) + made.dropFirst(12).filter { works.thumb(on: $0) != nil }.prefix(12)
         let waiting = stories.map { "- \($0.title): \($0.words.joined(separator: " ").prefix(200))" }
@@ -414,17 +444,6 @@ final class OpenWriter: ObservableObject {
             parts.append("<already-made>\n" + list.joined(separator: "\n") + "\n</already-made>")
         }
         return parts.joined(separator: "\n\n")
-    }
-
-    // MARK: - Comparison
-
-    struct Tally: Equatable { var pieces = 0, up = 0, down = 0 }
-
-    func tally(open: Bool, in works: WorksStore) -> Tally {
-        guard let since else { return Tally() }
-        let list = works.blocks.filter { $0.isOpen == open && !$0.deleted && !$0.isIdea && $0.createdAt >= since }
-        return Tally(pieces: list.count, up: list.filter { works.thumb(for: $0.id) == .up }.count,
-                     down: list.filter { works.thumb(for: $0.id) == .down }.count)
     }
 }
 
@@ -437,44 +456,7 @@ private extension Block {
         // The public copy stays as it was until the next tap on Publish.
         commonsID = old.commonsID
         doneAt = old.doneAt
+        // It still draws on what it was first made from.
+        journalIDs = old.journalIDs + journalIDs.filter { !old.journalIDs.contains($0) }
     }
-}
-
-/// In Settings: the switch, what leaves the phone, and the score so far.
-struct OpenModelSection: View {
-    @ObservedObject private var writer = OpenWriter.shared
-    @AppStorage(OpenModel.privateKey) private var privateAI = false
-    @EnvironmentObject private var works: WorksStore
-    @EnvironmentObject private var cloud: CloudSync
-
-    var body: some View {
-        Section {
-            Toggle("Make pieces with an open model, too", isOn: $writer.enabled).disabled(!cloud.signedIn && !writer.enabled)
-            Toggle("Private AI", isOn: $privateAI)
-            if writer.since != nil {
-                row("Claude", writer.tally(open: false, in: works), PieceSource.claude)
-                row(OpenModel.name, writer.tally(open: true, in: works), PieceSource.open)
-            }
-            if let s = writer.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
-        } header: {
-            Text("Claude or open model")
-        } footer: {
-            Text("A trial beside your works agent, on the same entries. After you journal, this iPhone sends the entry, its ideas and a few earlier entries, also to find a title when the iPhone has none, \(OpenModel.handling(privateAI ? .sealed : .hosted)) The pieces stay on this iPhone. It works while SlowClaw is open, not every hour. For Discover it chooses with your ideas and with what you said about earlier cards; a web search holds only general subjects.")
-        }
-    }
-
-    private func row(_ name: String, _ t: OpenWriter.Tally, _ source: PieceSource) -> some View {
-        LabeledContent {
-            Text("\(t.pieces) made · \(t.up) liked · \(t.down) disliked").font(.footnote)
-        } label: {
-            Label { Text(name) } icon: { Image(systemName: "circle.fill").foregroundStyle(source.colour) }
-        }
-    }
-}
-
-/// Who made a piece in the Feed, shown by the background and a word while the trial runs.
-enum PieceSource {
-    case claude, open
-    var colour: Color { self == .claude ? .orange : .teal }
-    var label: String { self == .claude ? "Claude" : "Open model" }
 }

@@ -337,7 +337,7 @@ final class AtlasTests: XCTestCase {
         var page = AtlasPage(id: "x", domainID: nil, parentID: nil, title: "x", kind: "", status: .spark, summary: "", links: [],
                              createdAt: t, updatedAt: t, deleted: false, dirty: false)
         page.thinking = "I hold this now."
-        XCTAssertNil(AtlasStore.row(from: page, user: "user_a")["thinking"])
+        XCTAssertEqual(AtlasStore.row(from: page, user: "user_a")["thinking"] as? String, "I hold this now.")
         XCTAssertEqual(try XCTUnwrap(AtlasStore.page(from: AtlasStore.row(from: page, user: nil))).thinking, "I hold this now.")
     }
 
@@ -1267,29 +1267,53 @@ final class PhoneOnlyTests: XCTestCase {
         XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day)))
     }
 
-    /// The owner's Discover moves to the open model in steps.
-    @MainActor func testTwoMakersInDiscover() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
-        func find(_ id: String, _ at: String) throws -> Find {
-            let day = try XCTUnwrap(CloudDates.parse(at))
-            return Find(id: id, role: .gap, pageIDs: [], title: id, url: "https://example.com/" + id, source: "s", author: "", format: .article, minutes: nil,
-                        publishedOn: nil, gist: "", why: "", question: "", createdAt: day, updatedAt: day, deleted: false)
+    /// The works agent's cards for the commons stay out of sight, unless they were looked at before.
+    @MainActor func testDiscoverComesFromTheOpenModel() {
+        func find(_ id: String) -> Find {
+            Find(id: id, role: .gap, pageIDs: [], title: id, url: "https://example.com/" + id, source: "s", author: "", format: .article, minutes: nil,
+                 publishedOn: nil, gist: "", why: "", question: "", createdAt: Date(), updatedAt: Date(), deleted: false)
         }
-        let before = try (0..<6).map { try find("a\($0)", "2026-12-27T0\($0):00:00Z") }
-        let first = try (0..<6).map { try find("b\($0)", "2026-12-28T0\($0):00:00Z") }
-        let second = try (0..<3).map { try find("c\($0)", "2027-01-01T0\($0):00:00Z") }
-        let last = try [find("d", "2027-01-09T01:00:00Z"), find("open:d", "2027-01-09T01:00:00Z")]
-        XCTAssertEqual(DiscoverMix.heldBack(before + first + second + last, touched: ["b5"], calendar: calendar), ["b4", "c2", "d"])
-        XCTAssertEqual(DiscoverMix.inTurn(Array(before.prefix(1)), Array(first.prefix(3))).map(\.id), ["a0", "b0", "b1", "b2"])
+        XCTAssertEqual(DiscoverStore.heldBack([find("a"), find("b"), find("open:c")], touched: ["b"]), ["a"])
 
-        let store = DiscoverStore(), open = try find("open:" + UUID().uuidString, "2026-12-28T00:00:00Z")
-        let run = DiscoverRun(id: "open:r", startedAt: Date(), summary: "", searches: ["benches"])
+        let store = DiscoverStore(), open = find("open:" + UUID().uuidString)
+        let run = DiscoverRun(id: "open:r", startedAt: Date().addingTimeInterval(-60), summary: "", searches: ["benches"])
         store.addOpen([open], run: run)
         store.addNote("More", open)
         XCTAssertFalse(store.dirtyReactions.contains { $0.findID == open.id })
         store.applyRemote(runs: [DiscoverRun(id: "drun_1", startedAt: Date(), summary: "", searches: [])])
-        XCTAssertEqual(Set(store.lastRuns.map(\.id)), ["open:r", "drun_1"])
+        XCTAssertEqual(DiscoverStore.lastRun(store.runs, open: true)?.id, "open:r")
+        XCTAssertEqual(DiscoverStore.lastRun(store.runs, open: false)?.id, "drun_1")
+    }
+
+    private func piece(_ id: String, _ body: String, kind: OpenKind = .piece, from journals: [String], at: Date) -> Block {
+        Block(id: id, workID: kind.workID(idea: "idea_1"), parentID: nil, position: 0, title: "A title", stage: .text, body: body, revisedAt: at, history: [],
+              image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: journals, createdAt: at, updatedAt: at, deleted: false)
+    }
+
+    func testWhichOlderPiecesAnEntryMayChange() {
+        let now = Date(), before = now.addingTimeInterval(-86_400)
+        let entry = Journal(id: "new", createdAt: now, updatedAt: now, title: "", body: "")
+        let there = [
+            piece("open:a", "Old.", from: ["one"], at: before), piece("open:down", "Old.", from: ["one"], at: before),
+            piece("open:card", "Old.", kind: .card, from: ["one"], at: before), piece("open:other", "Old.", from: ["elsewhere"], at: before),
+            piece("open:done", "Old.", from: ["one", "new"], at: before), piece("open:later", "Old.", from: ["one"], at: now.addingTimeInterval(60)),
+            piece("claude", "Old.", from: ["one"], at: before),
+        ]
+        XCTAssertEqual(OpenRenewal.candidates(there, entry: entry, steps: ["one"], isDown: { $0.id == "open:down" }).map(\.id), ["open:a"])
+        XCTAssertTrue(OpenRenewal.mayRenew([now.addingTimeInterval(-100), now.addingTimeInterval(-90_000)], now: now))
+        XCTAssertFalse(OpenRenewal.mayRenew([now.addingTimeInterval(-100), now.addingTimeInterval(-200)], now: now))
+    }
+
+    func testAnOlderPieceOnlyChangesWhenSomethingIsNew() {
+        let old = piece("open:a", "Benches belong to everyone. A city needs them.", from: ["one"], at: Date())
+        XCTAssertNil(OpenRenewal.answer(#"{"piece": null}"#, pieces: [old]))
+        XCTAssertNil(OpenRenewal.answer(#"{"piece": 2, "title": "t", "body": "Benches belong to everyone. Nobody needs them now."}"#, pieces: [old]))
+        XCTAssertNil(OpenRenewal.answer(#"{"piece": 1, "title": "t", "body": "Benches belong to everyone. A city needs them."}"#, pieces: [old]))
+        XCTAssertNil(OpenRenewal.answer(#"{"piece": 1, "title": "t", "body": "No."}"#, pieces: [old]))
+        let new = OpenRenewal.answer(#"{"piece": 1, "title": "", "body": "Benches belong to everyone. A city needs people who look after them."}"#, pieces: [old])
+        XCTAssertEqual(new?.piece.id, "open:a")
+        XCTAssertEqual(new?.draft.title, "A title")
+        XCTAssertTrue(OpenRenewal.rules.contains(OpenSafety.limits))
     }
 
     func testWorksPerIdea() {

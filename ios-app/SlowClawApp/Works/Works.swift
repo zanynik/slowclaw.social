@@ -46,7 +46,7 @@ struct Work: Codable, Identifiable, Hashable {
     /// A script, a book, a series of essays: pieces that belong together, under one cover. The other works only hold single
     /// pieces of one kind. Same rule as `is_collection` in supabase/migrations/20261226090000_books.sql.
     var isCollection: Bool { id.hasPrefix(Self.openBook) || !(id.hasPrefix(Block.openPrefix) || ["card", "post", "video"].contains(kind)) }
-    /// A book that exists only on this phone, on a phone-only account.
+    /// A book that exists only on this phone, with pieces of the open model.
     static let openBook = Block.openPrefix + "book:"
 }
 
@@ -306,8 +306,7 @@ final class WorksStore: ObservableObject {
 
     // MARK: - Queries
 
-    /// The works agent's works. Those of the open model are only in the Feed, unless it is the only one at work.
-    var visibleWorks: [Work] { works.filter { !$0.deleted && (CloudSync.shared.phoneOnly || !$0.id.hasPrefix(Block.openPrefix)) }.sorted { $0.updatedAt > $1.updatedAt } }
+    var visibleWorks: [Work] { works.filter { !$0.deleted }.sorted { $0.updatedAt > $1.updatedAt } }
 
     func work(_ id: String?) -> Work? {
         guard let id else { return nil }
@@ -438,10 +437,8 @@ final class WorksStore: ObservableObject {
     func singles(_ filter: PieceFilter = .all) -> [(kind: String, pieces: [Block])] {
         var kinds: [String: String] = [:]
         for w in works where !w.deleted && !w.isCollection { kinds[w.id] = w.kind }
-        let phoneOnly = CloudSync.shared.phoneOnly
         var groups: [String: [Block]] = [:]
-        // Beside the works agent, a piece of the open model gets here once it is published, because it leaves the Feed then.
-        for b in blocks where !b.deleted && !b.isIdea && filter.shows(b) && (phoneOnly || !b.isOpen || b.isPublished) {
+        for b in blocks where !b.deleted && !b.isIdea && filter.shows(b) {
             if let kind = kinds[b.homeID] { groups[kind, default: []].append(b) }
         }
         return groups.keys.sorted().map { kind in (kind: kind, pieces: groups[kind, default: []].sorted { $0.createdAt > $1.createdAt }) }
@@ -458,10 +455,10 @@ final class WorksStore: ObservableObject {
     }
 
     /// The pieces that can go into a collection: finished, not turned down, and not gathered into another one.
-    /// What the open model made stays on this phone, so it only fits into books that do, too.
+    /// What the open model made stays on this phone, so it only fits into books that do, too. A new book can become either.
     func canGather(into book: String?) -> [Block] {
         cards.filter { b in
-            !b.isIdea && b.isOpen == CloudSync.shared.phoneOnly && b.workID != book && b.bookID == nil && thumb(on: b) != .down
+            !b.isIdea && (book == nil || b.isOpen == book!.hasPrefix(Block.openPrefix)) && b.workID != book && b.bookID == nil && thumb(on: b) != .down
         }
     }
 
@@ -568,7 +565,7 @@ final class WorksStore: ObservableObject {
     func saveBook(_ id: String?, title: String, pieces: [String]) async throws -> String? {
         let clean = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !clean.isEmpty else { return nil }
-        if CloudSync.shared.phoneOnly {
+        if id.map({ $0.hasPrefix(Block.openPrefix) }) ?? blocks.contains(where: { $0.isOpen && pieces.contains($0.id) }) {
             let book = id ?? Work.openBook + UUID().uuidString.lowercased()
             gather(pieces, into: book, title: clean, at: Date())
             BookShelf.changed(book)

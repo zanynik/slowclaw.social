@@ -1,9 +1,9 @@
 import CryptoKit
 import Foundation
 
-/// Books on a phone-only account. When several pieces circle the same idea, the open model proposes a book of them; later
+/// Books of the open model's pieces. When several pieces circle the same idea, the open model proposes a book of them; later
 /// it puts new pieces that belong to a book the person has into it. It also draws the covers. And it keeps the public side of
-/// a book in step, once a chapter of it is published. For everyone else the works agent and the database do all this.
+/// a book in step, once a chapter of it is published. Books that the works agent once made are kept by the database.
 @MainActor
 final class BookShelf: ObservableObject {
     static let shared = BookShelf()
@@ -176,7 +176,7 @@ final class BookShelf: ObservableObject {
 
     /// Tells the commons how a book looks and which published pieces are in it. Nothing is sent about a book without one.
     func push() async {
-        guard CloudSync.shared.phoneOnly, CloudSync.shared.signedIn, !pushing else { return }
+        guard CloudSync.shared.signedIn, !pushing else { return }
         pushing = true
         defer { pushing = false }
         while let id = waiting.first {

@@ -436,6 +436,7 @@ final class CloudSync: ObservableObject {
                 for r in rows { if let x = WorksStore.run(from: r) { works.applyRemote(run: x) } }
             }
             await readMyPage()
+            await BookShelf.shared.push()
             // Discover never holds up the journals: an account without its tables still syncs.
             let discover = DiscoverStore.shared
             try? await pull("finds") { rows in for r in rows { if let f = DiscoverStore.find(from: r) { discover.applyRemote(find: f) } } }
