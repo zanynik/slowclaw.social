@@ -170,7 +170,7 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Up to 1.0.12 a deleted entry left its continued recordings and the files with its words behind.
+    /// Up to 1.0.13 a deleted entry left its continued recordings and the files with its words behind.
     func removeLeftoverAudio() {
         for j in journals where j.deleted && !j.audioPaths.isEmpty { removeAudio(of: j) }
     }
