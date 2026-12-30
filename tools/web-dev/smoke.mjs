@@ -331,6 +331,8 @@ try {
   const [sent] = await Promise.all([cloud.waitForRequest(r => r.method() === 'POST' && /\/journals/.test(r.url())), cloud.fill('.editor textarea', 'The people, not the book.')]);
   const entry = sent.postDataJSON()[0];
   check('website: a reply is a journal entry, with the card apart from the words', entry.body === 'The people, not the book.' && entry.about.find_id === 'find_1' && entry.about.url === 'https://example.com/groups');
+  // The answer to the save brings the reply into the page, so do not leave before it is there.
+  await cloud.waitForSelector('#status:has-text("Saved")');
   await cloud.goto(`http://localhost:${port}/#/discover`);
   await cloud.waitForSelector('.caught-up');
   await cloud.click('.earlier');
