@@ -13,7 +13,7 @@ Read `README.md` first.
 3. **On-device AI, or the open model the user switched on.** Reading an entry (transcript, title, to-dos, ideas) uses
    Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based fallback. Making pieces may also use an open
    model, only through `OpenModels/OpenModel.swift`, off until the user turns it on. No other
-   model calls from the app, and no API keys in it. With the Feed on, the open model also links entries to ideas. It titles an entry that the phone could not (`OpenTitle.swift`).
+   model calls from the app, and no API keys in it. With the Feed on, the open model also links entries to ideas. It titles an entry that the phone could not (`OpenTitle.swift`), and finds the to-dos on phones without Apple Intelligence (`OpenTodos.swift`).
 4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too. Voice clips are cut and
    rendered on the phone, and one leaves it only when the owner shares it or taps Publish on it.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
@@ -67,7 +67,9 @@ Read `README.md` first.
     rules, the answers and the card drawing; `OpenModel.swift` asks the model and says what the app promises; `SealedAI.swift` is the sealed route. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
     `OpenDraw.swift` has the picture rules and checks each drawing. `OpenStory.swift` makes picture stories, one drawing after the other; unfinished ones wait in a file of their own.
-    `OpenTitle.swift` names entries that have no title after the phone read them.
+    `OpenTitle.swift` names entries that have no title after the phone read them. `OpenTodos.swift` finds the to-dos where Apple Intelligence is missing.
+    `OpenQuiet.swift` looks back at older ideas without a new entry: when, whose turn, the rules and the answer. Nobody asked for these, so failures and refusals are silent.
+    `BackgroundLook` (`App/SlowClawApp.swift`) does the same work when iOS wakes the app, for about half a minute.
     `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve every account. `PublishSheet.swift` publishes right after the tap, also pieces of the
     works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares.
     `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).

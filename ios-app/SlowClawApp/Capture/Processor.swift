@@ -182,6 +182,8 @@ final class Processor: ObservableObject {
             }
         }
         guard Self.isRecent(j) else { return }
+        // Without Apple Intelligence these come from simple rules, so the open model reads the entry for them when it is on.
+        if OpenWriter.shared.findsTodos { return }
         for text in result.todos { store.addTodo(text, journalID: id) }
     }
 
