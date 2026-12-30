@@ -52,6 +52,12 @@
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>
+        <string>fetch</string>
+    </array>
+    <!-- The look back at older ideas for the Feed (BackgroundLook). -->
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>com.slowclaw.app.look</string>
     </array>
     <!-- Audio files: lets SlowClaw appear when sharing a recording from Voice Memos or Files.
          The file is copied in (not opened in place) and becomes a journal entry. -->
