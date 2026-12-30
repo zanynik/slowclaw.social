@@ -457,6 +457,15 @@ struct ReactionBar: View {
         .buttonStyle(.borderless)
         .font(.body)
         .sheet(isPresented: $publishingOpen) { PublishSheet(block: block) }
+        .task {
+            guard works.feed.first?.id == block.id else { return }
+            try? await Task.sleep(for: .seconds(3))
+            switch UserDefaults.standard.string(forKey: "sample") {
+            case "publish": publishingOpen = true
+            case "notice": queue.sample(block)
+            default: break
+            }
+        }
         .sheet(item: $clipToShare) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
         .confirmationDialog("Publish \"\(block.title.isEmpty ? "this" : block.title)\"\(block.isPublished ? " again, as it is now" : "")?", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button(block.isPublished ? "Update" : "Publish") {

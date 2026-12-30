@@ -141,6 +141,13 @@ final class PublishQueue: ObservableObject {
         kick()
     }
 
+    func sample(_ b: Block) {
+        var job = PublishJob(block: b)
+        job.stop = .care("It says where your neighbour lives.")
+        jobs = [job]
+        Task { try? await Task.sleep(for: .seconds(14)); told(job) }
+    }
+
     func told(_ job: PublishJob) { change(job.id) { $0.told = true } }
 
     /// Signed out: nobody is there to publish.

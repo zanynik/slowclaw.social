@@ -46,13 +46,15 @@ jobs:
                   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
                   APP="$(find "${RUNNER_TEMP}/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)"
                   mkdir -p shots
-                  for shot in light-journal light-piece light-discover dark-slides; do
+                  for shot in light-publish light-notice; do
                     xcrun simctl ui "$UDID" appearance "${shot%-*}"
                     xcrun simctl uninstall "$UDID" com.slowclaw.app || true
                     xcrun simctl install "$UDID" "$APP"
                     xcrun simctl launch "$UDID" com.slowclaw.app -sample "${shot#*-}"
                     sleep 12
                     xcrun simctl io "$UDID" screenshot "shots/$shot.png"
+                    sleep 14
+                    xcrun simctl io "$UDID" screenshot "shots/$shot-later.png"
                   done
                   # What a new person sees first.
                   xcrun simctl uninstall "$UDID" com.slowclaw.app
