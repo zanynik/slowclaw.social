@@ -178,14 +178,17 @@ final class OpenDiscover: ObservableObject {
                 mended.text = try await OpenModel.ask(rules: "Mend this broken JSON. Change nothing else. Answer with the JSON only.", material: answer.text, effort: "low")
                 pages = DiscoverPrompt.pages(mended, now: start)
             }
-            let fresh = (pages ?? []).filter { !known.contains($0.url) }
-            if !fresh.isEmpty {
+            let unseen = (pages ?? []).filter { !known.contains($0.url) }
+            if !unseen.isEmpty {
                 status = "Choosing what is worth your time…"
-                let shown = fresh.enumerated().map { "\($0 + 1) | \($1.title) | \($1.source) | \($1.gist)" }.joined(separator: "\n")
-                let fit = try await OpenModel.ask(rules: DiscoverPrompt.fit, material: ideas + (fresh.map { "\n\n<just-said>\n\($0)\n</just-said>" } ?? "") + "\n\n<pages>\n" + shown + "\n</pages>", effort: "high")
-                found += DiscoverPrompt.kept(fit, of: fresh.count).compactMap { n, pick in
+                let shown = unseen.enumerated().map { "\($0 + 1) | \($1.title) | \($1.source) | \($1.gist)" }.joined(separator: "\n")
+                var material = ideas
+                if let fresh { material += "\n\n<just-said>\n\(fresh)\n</just-said>" }
+                material += "\n\n<pages>\n\(shown)\n</pages>"
+                let fit = try await OpenModel.ask(rules: DiscoverPrompt.fit, material: material, effort: "high")
+                found += DiscoverPrompt.kept(fit, of: unseen.count).compactMap { n, pick in
                     guard atlas.page(pick.idea) != nil else { return nil }
-                    let p = fresh[n]
+                    let p = unseen[n]
                     return find(pick, url: p.url, title: p.title, source: p.source, author: p.author, format: p.format,
                                 minutes: p.minutes, published: p.published, gist: p.gist, commonsID: nil)
                 }
