@@ -39,6 +39,7 @@ Read `README.md` first.
   - `App/` — `SlowClawApp.swift` (entry, tabs), `Models.swift`, `Store.swift` (the JSON store in
     Application Support), `SettingsView.swift`, `WelcomeView.swift` (first screens, invite code, Feed status), `Shortcuts.swift` ("Record a journal" App Intent),
     `DailyNote.swift` (the one local notification a day, off until turned on; fixed words only, never text of the person; call `plan()` after background work),
+    `Backup.swift` (one file with everything, joined to what is there at the next start; a new data file or `UserDefaults` key that matters goes into its lists),
     `AppLock.swift` (the lock, a window above everything; recording must keep working while it is locked),
     `LegacyImport.swift` (one-time read-only import from the old `slowclaw.sqlite`).
   - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → title and to-dos),
