@@ -119,6 +119,8 @@ final class OpenWriter: ObservableObject {
             }
             work = nil
             working = false
+            // It may have finished after the app was left.
+            DailyNote.shared.plan()
             if !inBackground || UIApplication.shared.applicationState == .active { OpenDiscover.shared.kick() }
         }
     }

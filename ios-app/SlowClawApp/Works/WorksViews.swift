@@ -46,9 +46,9 @@ struct FeedView: View {
             .refreshable { await cloud.sync(); writer.kick() }
             .safeAreaInset(edge: .bottom) { if let b = works.justPutAway { PutAwayNote(block: b).id(b.id) } }
         }
-        .onAppear { works.clearPublished() }
+        .onAppear { works.clearPublished(); DailyNote.shared.feedIsOpen = true }
         .onChange(of: scenePhase) { _, phase in if phase == .background { works.clearPublished() } }
-        .onDisappear { works.markLooked() }
+        .onDisappear { works.markLooked(); DailyNote.shared.feedIsOpen = false }
         // The new book, right after the tap that made it.
         .sheet(item: $works.justMade) { w in
             NavigationStack {

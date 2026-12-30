@@ -38,6 +38,7 @@ Read `README.md` first.
 - `ios-app/SlowClawApp/` (folders are groups only; XcodeGen picks up every file)
   - `App/` — `SlowClawApp.swift` (entry, tabs), `Models.swift`, `Store.swift` (the JSON store in
     Application Support), `SettingsView.swift`, `WelcomeView.swift` (first screens, invite code, Feed status), `Shortcuts.swift` ("Record a journal" App Intent),
+    `DailyNote.swift` (the one local notification a day, off until turned on; fixed words only, never text of the person; call `plan()` after background work),
     `LegacyImport.swift` (one-time read-only import from the old `slowclaw.sqlite`).
   - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → title and to-dos),
     `OnDeviceAI.swift` (Foundation Models prompts and fallbacks), and the proven capture code:

@@ -14,6 +14,8 @@ struct SlowClawApp: App {
     @StateObject private var local = LocalServer.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    init() { DailyNote.shared.start() }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -41,6 +43,7 @@ struct SlowClawApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                DailyNote.shared.opened()
                 AudioImport.importInbox()
                 processor.kick()
                 if local.enabled { local.start() }
@@ -50,6 +53,7 @@ struct SlowClawApp: App {
                 atlas.saveNow()
                 works.saveNow()
                 discover.saveNow()
+                DailyNote.shared.left()
                 // iOS suspends the app in the background; the browser reconnects on return.
                 local.stop()
                 BackgroundLook.plan()
@@ -82,6 +86,7 @@ enum BackgroundLook {
         Store.shared.saveNow()
         AtlasStore.shared.saveNow()
         WorksStore.shared.saveNow()
+        DailyNote.shared.plan()
     }
 }
 
@@ -98,6 +103,7 @@ struct RootView: View {
     @State private var showWelcome = false
     @State private var recordAfterWelcome = false
     @ObservedObject private var recordRequest = RecordRequest.shared
+    @ObservedObject private var note = DailyNote.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -136,6 +142,7 @@ struct RootView: View {
             SampleData.loadIfAsked()
             if let sample = SampleData.tab { tab = sample; return }
             #endif
+            if note.openFeed { note.openFeed = false; tab = .feed }
             if recordRequest.pending && !didAutoOpen {
                 didAutoOpen = true
                 recordRequest.pending = false
@@ -150,6 +157,12 @@ struct RootView: View {
             recordRequest.pending = false
             tab = .journal
             showRecorder = true
+        }
+        .onChange(of: note.openFeed) { _, open in
+            // A tap on the daily notification.
+            guard open else { return }
+            note.openFeed = false
+            tab = .feed
         }
         .alert("Storage problem", isPresented: Binding(
             get: { store.loadError != nil },
