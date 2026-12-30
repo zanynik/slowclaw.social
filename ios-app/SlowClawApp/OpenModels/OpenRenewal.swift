@@ -16,7 +16,7 @@ enum OpenRenewal {
     someone who read the old version would notice. The same thought again, another example, a mood or better wording is no reason.
     - At most one piece: the one that is now most out of date. One marked [liked] only when the entry changes its very point.
     - Write that piece as it should read now, whole. Keep its title, its opening and every sentence that still holds, word for word. \
-    Change only the passage that the entry bears on, in the same voice and form, at about the same length: a post stays under 120 \
+    Change only the passage that the entry bears on, and take out what the person no longer holds, in the same voice and form, at about the same length: a post stays under 120 \
     words, a piece under 350.
     - The piece speaks to a stranger. Never mention the entry, the older version, or that something was changed, unless the change \
     of mind is itself the point.
