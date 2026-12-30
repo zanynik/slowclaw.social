@@ -1014,7 +1014,8 @@ final class OpenModelTests: XCTestCase {
                       createdAt: now, updatedAt: now, deleted: false)
         store.saveOpen(b, kind: .post)
         XCTAssertTrue(store.feed.contains { $0.id == id })
-        XCTAssertFalse(store.visibleWorks.contains { $0.id == OpenKind.post.workID })
+        // In Projects like everything else, on every account.
+        XCTAssertTrue(store.singles().contains { $0.kind == "post" && $0.pieces.contains { $0.id == id } })
         store.toggleThumb(.up, block: b)
         store.toggleThumb(.down, block: b)
         store.markAllDirty()
