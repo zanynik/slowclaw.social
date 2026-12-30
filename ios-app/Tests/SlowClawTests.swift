@@ -1462,8 +1462,10 @@ final class DailyNoteTests: XCTestCase {
     func testNextTimeTodayOrTomorrow() {
         var r = DailyNote.Record()
         XCTAssertEqual(planned(&r, at(10, 12), newest: at(10, 11))?.at, at(10, 19))
+        r = DailyNote.Record()
         XCTAssertEqual(planned(&r, at(10, 19, 30), 19 * 60 + 15, newest: at(10, 11))?.at, at(11, 19, 15))
         // Midnight is a time like any other.
+        r = DailyNote.Record()
         XCTAssertEqual(planned(&r, at(10, 12), 0, newest: at(10, 11))?.at, at(11, 0))
     }
 
