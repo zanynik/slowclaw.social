@@ -1292,7 +1292,7 @@ final class PhoneOnlyTests: XCTestCase {
 
     func testWhichOlderPiecesAnEntryMayChange() {
         let now = Date(), before = now.addingTimeInterval(-86_400)
-        let entry = Journal(id: "new", createdAt: now, updatedAt: now, title: "", body: "")
+        let entry = Journal(id: "new", title: "", body: "", createdAt: now, updatedAt: now, status: .ready, organized: true, deleted: false, dirty: false)
         let there = [
             piece("open:a", "Old.", from: ["one"], at: before), piece("open:down", "Old.", from: ["one"], at: before),
             piece("open:card", "Old.", kind: .card, from: ["one"], at: before), piece("open:other", "Old.", from: ["elsewhere"], at: before),
