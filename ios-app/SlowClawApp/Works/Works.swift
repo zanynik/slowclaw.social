@@ -373,6 +373,9 @@ final class WorksStore: ObservableObject {
         return feed.filter { $0.shownAt > lastLooked }.count
     }
 
+    /// When the newest card came that was not looked at yet.
+    var newestUnseen: Date? { feed.first.map(\.shownAt).flatMap { $0 > lastLooked ?? .distantPast ? $0 : nil } }
+
     /// The block's picture: a stored image, or the agent's SVG once it has been drawn.
     func image(for b: Block) -> UIImage? {
         let key = b.id + "@" + CloudDates.format(b.updatedAt)
