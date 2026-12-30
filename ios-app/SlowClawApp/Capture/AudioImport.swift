@@ -50,7 +50,7 @@ enum AudioImport {
         let dir = AudioRecorder.recordingsDirectory()
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let ext = url.pathExtension.isEmpty ? "m4a" : url.pathExtension.lowercased()
-        let dest = dir.appendingPathComponent("import_\(UUID().uuidString).\(ext)")
+        let dest = dir.appendingPathComponent("\(Journal.importPrefix)\(UUID().uuidString).\(ext)")
         do {
             try fm.copyItem(at: url, to: dest)
         } catch {
