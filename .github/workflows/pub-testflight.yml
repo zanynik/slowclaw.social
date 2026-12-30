@@ -210,9 +210,8 @@ jobs:
                      "${HOME}/Library/MobileDevice/Provisioning Profiles/${APPLE_PROVISIONING_PROFILE_ID}.mobileprovision"
                   cp "${SIGNING_DIR}/share.mobileprovision" \
                      "${HOME}/Library/MobileDevice/Provisioning Profiles/$(cat "${SIGNING_DIR}/share.id").mobileprovision"
-                  printf 'SHARE_PROFILE_NAME=%s\n' "${SHARE_PROFILE_NAME}" >>"${GITHUB_ENV}"
-                  printf 'APP_PROFILE_UUID=%s\n' "${APPLE_PROVISIONING_PROFILE_ID}" >>"${GITHUB_ENV}"
-                  printf 'APP_PROFILE_NAME=%s\n' "${APPLE_PROVISIONING_PROFILE_NAME}" >>"${GITHUB_ENV}"
+                  printf 'APP_PROFILE_UUID=%s\nAPP_PROFILE_NAME=%s\nSHARE_PROFILE_NAME=%s\n' \
+                    "${APPLE_PROVISIONING_PROFILE_ID}" "${APPLE_PROVISIONING_PROFILE_NAME}" "${SHARE_PROFILE_NAME}" >>"${GITHUB_ENV}"
 
             - name: Resolve build number
               id: build_number
