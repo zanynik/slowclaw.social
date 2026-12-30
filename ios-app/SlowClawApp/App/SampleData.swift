@@ -8,7 +8,7 @@ enum SampleData {
     static var tab: AppTab? {
         switch UserDefaults.standard.string(forKey: "sample") {
         case "journal": return .journal
-        case "feed", "piece", "slides", "publish", "notice": return .feed
+        case "feed", "piece", "slides": return .feed
         case "projects": return .projects
         case "discover": return .discover
         default: return nil

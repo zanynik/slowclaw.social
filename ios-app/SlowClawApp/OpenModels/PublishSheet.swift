@@ -45,17 +45,22 @@ struct PublishSheet: View {
                 }
                 Section {
                     Toggle("Don't show again", isOn: $dontShow)
-                    Button {
+                }
+            }
+            .navigationTitle(block.isPublished ? "Update it?" : "Make it public?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                // Up here it is in sight whatever the sheet has to say.
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(block.isPublished ? "Update" : "Publish") {
                         if dontShow { quiet = true }
                         PublishQueue.shared.publish(block, name: needsName ? PublicName.clean(name) : nil)
                         dismiss()
-                    } label: { Text(block.isPublished ? "Update" : "Publish").bold().frame(maxWidth: .infinity) }
-                        .disabled(needsName && PublicName.clean(name).count < 2)
+                    }
+                    .disabled(needsName && PublicName.clean(name).count < 2)
                 }
             }
-            .navigationTitle(block.isPublished ? "Update the public version?" : "Make this public?")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
         .onAppear {
