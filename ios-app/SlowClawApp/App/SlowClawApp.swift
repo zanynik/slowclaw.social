@@ -30,6 +30,7 @@ struct SlowClawApp: App {
                 .task {
                     LegacyImport.runIfNeeded(store: store)
                     Store.removeOldBook()
+                    store.removeLeftoverAudio()
                     atlas.onLocalChange = { CloudSync.shared.schedulePush() }
                     works.onLocalChange = { CloudSync.shared.schedulePush() }
                     discover.onLocalChange = { CloudSync.shared.schedulePush() }
@@ -122,8 +123,8 @@ struct RootView: View {
                 .badge(tab == .discover ? 0 : discover.newCount)
                 .tag(AppTab.discover)
         }
-        .fullScreenCover(isPresented: $showRecorder) {
-            RecordView()
+        .fullScreenCover(isPresented: $showRecorder, onDismiss: { recordRequest.question = nil }) {
+            RecordView(question: recordRequest.question)
         }
         .background {
             // A cover of its own: a view can only hold one at a time.

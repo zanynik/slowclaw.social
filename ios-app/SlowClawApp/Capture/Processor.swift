@@ -1,4 +1,5 @@
 import Foundation
+import Speech
 
 /// Runs the capture pipeline: transcribe → clean up → title and to-dos.
 /// Everything happens on the phone; journals are saved first so nothing is lost.
@@ -70,6 +71,10 @@ final class Processor: ObservableObject {
     /// Adds a new recording to an existing entry, so one topic stays in one place.
     /// The audio is kept with the entry; the words are transcribed, cleaned and appended.
     func appendRecording(to id: String, transcript: String, audioURL: URL?) {
+        // Deleted meanwhile, for example on the website: the words still get an entry.
+        guard let entry = store.journal(id), !entry.deleted else {
+            return saveRecording(title: "", transcript: transcript, audioURL: audioURL)
+        }
         let path = audioURL.flatMap { AudioRecorder.documentsRelativePath(for: $0) }
         if let path { store.updateJournal(id) { $0.moreAudio = ($0.moreAudio ?? []) + [path] } }
         let live = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -105,8 +110,21 @@ final class Processor: ObservableObject {
 
     // MARK: - Pipeline
 
+    // Both are shorter than what the open model reads, so it never takes them for an entry.
+    static let nothingHeard = "(No speech was recognized. The audio is saved on this phone.)"
+    static let speechOff = "(Not written out: speech recognition is off in iPhone Settings.)"
+
+    /// Entries recorded while speech recognition was off are written out once it is on.
+    private func retryUnwritten() {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return }
+        for j in store.visibleJournals where j.body == Self.speechOff && j.audioPath != nil {
+            store.updateJournal(j.id) { $0.body = ""; $0.status = .transcribing; $0.organized = false }
+        }
+    }
+
     func kick() {
         guard !running else { return }
+        retryUnwritten()
         running = true
         Task {
             await drain()
@@ -151,7 +169,7 @@ final class Processor: ObservableObject {
         if raw.isEmpty {
             store.updateJournal(j.id) {
                 $0.status = .ready
-                $0.body = "(No speech was recognized. The audio is still saved on this phone.)"
+                $0.body = SFSpeechRecognizer.authorizationStatus() == .authorized ? Self.nothingHeard : Self.speechOff
                 $0.organized = true
             }
         } else {

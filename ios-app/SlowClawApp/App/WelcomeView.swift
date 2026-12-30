@@ -23,7 +23,7 @@ struct WelcomeView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     heading("sparkles.rectangle.stack", "Watch it grow", "Your journals become ideas, short pieces, quote cards and voice clips, in a Feed only you can see.")
-                    JoinFeed { page = 2 }
+                    JoinFeed(offersCode: false) { page = 2 }
                     Button("Not now") { page = 2 }.foregroundStyle(.secondary)
                 }
                 .padding(28)
@@ -75,6 +75,8 @@ struct WelcomeView: View {
 
 /// Turns the Feed on: says what is sent and to whom, makes the account from the phone's key, and nothing syncs.
 struct JoinFeed: View {
+    /// Not on the first screens: the Feed is open to everyone, so a code only raises questions there.
+    var offersCode = true
     var done: () -> Void
     @EnvironmentObject private var cloud: CloudSync
     @ObservedObject private var writer = OpenWriter.shared
@@ -98,11 +100,13 @@ struct JoinFeed: View {
                 Link("Privacy", destination: SettingsView.privacy)
                 Link("Rules and terms", destination: SettingsView.terms)
             }
-            DisclosureGroup("I have an invite code", isExpanded: $hasCode) {
-                TextField("Invite code", text: $code)
-                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                    .font(.body.monospaced()).textFieldStyle(.roundedBorder)
-                    .onSubmit(join)
+            if offersCode {
+                DisclosureGroup("I have an invite code", isExpanded: $hasCode) {
+                    TextField("Invite code", text: $code)
+                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        .font(.body.monospaced()).textFieldStyle(.roundedBorder)
+                        .onSubmit(join)
+                }
             }
         }
         .font(.footnote)
@@ -204,7 +208,7 @@ struct OpenStatus: View {
                         Button { writer.ask(nil) } label: { Image(systemName: "xmark") }.foregroundStyle(.secondary).accessibilityLabel("Dismiss")
                     }
                     Text(q).font(.system(.title3, design: .serif))
-                    Button { RecordRequest.shared.pending = true } label: { Label("Answer by talking", systemImage: "mic") }.buttonStyle(.bordered)
+                    Button { RecordRequest.shared.answer(q) } label: { Label("Answer by talking", systemImage: "mic") }.buttonStyle(.bordered)
                 }
                 .buttonStyle(.borderless)
                 .frame(maxWidth: .infinity, alignment: .leading)

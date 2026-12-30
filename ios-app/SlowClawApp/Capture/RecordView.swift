@@ -9,6 +9,8 @@ struct RecordView: View {
     var continuing: String? = nil
     /// When set, the entry answers this card in Discover and keeps it as its context.
     var about: JournalContext? = nil
+    /// The open question from the Feed that this answers. Only shown, not saved with the entry.
+    var question: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var saving = false
@@ -32,6 +34,11 @@ struct RecordView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
                 } else {
+                    if let question {
+                        Text(question).font(.system(.title3, design: .serif))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal)
+                    }
                     TextField("Title (optional)", text: $title)
                         .font(.title3.weight(.semibold))
                         .textFieldStyle(.plain)
@@ -54,6 +61,7 @@ struct RecordView: View {
 
                 if let error = recorder.errorMessage {
                     Text(error).font(.footnote).foregroundStyle(.orange).padding(.horizontal)
+                    if recorder.needsSettings { OpenSettingsButton() }
                 }
 
                 WaveformView(samples: recorder.samples, color: recorder.isPaused ? .secondary : .red)
@@ -125,7 +133,8 @@ struct RecordView: View {
 
     private var placeholder: String {
         if recorder.isPaused { return "Paused." }
-        if recorder.isRecording { return "Listening… start talking." }
+        if recorder.isRecording { return recorder.needsSettings ? "Recording…" : "Listening… start talking." }
+        if recorder.needsSettings { return "Not recording." }
         return "Starting…"
     }
 
@@ -137,6 +146,8 @@ struct RecordView: View {
         } else {
             processor.saveRecording(title: title, transcript: recorder.transcript, audioURL: recorder.recordedFileURL, about: about)
             if let about { DiscoverStore.shared.answered(about.findID) }
+            // Answered, so it leaves the Feed, unless nothing was recorded or a newer one stands there.
+            if let question, recorder.recordedFileURL != nil, OpenWriter.shared.question == question { OpenWriter.shared.ask(nil) }
         }
         recorder.recordedFileURL = nil
         recorder.transcript = ""
@@ -153,5 +164,15 @@ struct RecordView: View {
         recorder.recordedFileURL = nil
         recorder.transcript = ""
         dismiss()
+    }
+}
+
+/// Opens this app's page in iPhone Settings, where its permissions are.
+struct OpenSettingsButton: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+            .buttonStyle(.bordered)
     }
 }
