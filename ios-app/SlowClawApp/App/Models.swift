@@ -65,6 +65,14 @@ struct Journal: Codable, Identifiable, Hashable {
     /// Set when the entry answers a card in Discover.
     var about: JournalContext? = nil
 
+    /// A recording made elsewhere and added here (`AudioImport` names its files so). It keeps the date it was recorded on, however long
+    /// ago, and is still new to the app: whatever only reads entries from some day on takes it as well.
+    var isImported: Bool { audioPath.map { ($0 as NSString).lastPathComponent.hasPrefix(Self.importPrefix) } ?? false }
+    static let importPrefix = "import_"
+
+    /// Recorded long before today, so what it says may have moved on since.
+    func isOld(now: Date = Date()) -> Bool { now.timeIntervalSince(createdAt) > 14 * 86_400 }
+
     var displayTitle: String {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty { return t }

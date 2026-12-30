@@ -311,7 +311,7 @@ final class AtlasStore: ObservableObject {
         guard !OpenWriter.shared.mapsIdeas else { return false }
         guard j.status == .ready, !j.deleted, !visiblePages.isEmpty, !j.body.isEmpty else { return false }
         if let at = mapped[j.id] { return j.updatedAt > at.addingTimeInterval(1) }
-        return j.createdAt >= autoSince
+        return j.createdAt >= autoSince || (j.isImported && snippet(forJournal: j.id) == nil)
     }
 
     /// Finds the ideas a journal entry moves and records it. Safe to call repeatedly.
