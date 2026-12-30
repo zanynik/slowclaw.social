@@ -15,7 +15,7 @@ enum OpenTitle {
 
     /// Entries that are short enough to be read whole in the list need no title.
     static func wanted(_ j: Journal, since: Date, words: Int = 12) -> Bool {
-        guard j.status == .ready, j.organized, !j.deleted, j.createdAt >= since,
+        guard j.status == .ready, j.organized, !j.deleted, j.createdAt >= since || j.isImported,
               j.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         // A recording without a transcript holds only the app's own note about that.
         if j.audioPath != nil, (j.transcript ?? "").isEmpty { return false }
