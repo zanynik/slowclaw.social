@@ -42,6 +42,9 @@ struct SlowClawApp: App {
                     OpenWriter.shared.kick()
                 }
         }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            AppLock.shared.phaseChanged(phase, recorder: recorder)
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
@@ -109,6 +112,7 @@ struct RootView: View {
     @State private var recordAfterWelcome = false
     @ObservedObject private var recordRequest = RecordRequest.shared
     @ObservedObject private var note = DailyNote.shared
+    @ObservedObject private var lock = AppLock.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -127,6 +131,8 @@ struct RootView: View {
                 .badge(tab == .discover ? 0 : discover.newCount)
                 .tag(AppTab.discover)
         }
+        // Until the lock's own window is there.
+        .overlay { if lock.locked { Color(.systemBackground).ignoresSafeArea() } }
         .fullScreenCover(isPresented: $showRecorder, onDismiss: { recordRequest.question = nil }) {
             RecordView(question: recordRequest.question)
         }
@@ -148,7 +154,7 @@ struct RootView: View {
             if let sample = SampleData.tab { tab = sample; return }
             #endif
             if note.openFeed { note.openFeed = false; tab = .feed }
-            if recordRequest.pending && !didAutoOpen {
+            if recordRequest.pending && !didAutoOpen && !lock.locked {
                 didAutoOpen = true
                 recordRequest.pending = false
                 showRecorder = true
@@ -158,7 +164,8 @@ struct RootView: View {
         }
         .onChange(of: recordRequest.pending) { _, pending in
             // Siri / Action Button / Shortcuts asked to record.
-            guard pending else { return }
+            // While locked, the lock screen takes it.
+            guard pending, !lock.locked else { return }
             recordRequest.pending = false
             tab = .journal
             showRecorder = true

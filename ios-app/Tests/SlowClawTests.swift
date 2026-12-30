@@ -82,6 +82,16 @@ final class MiniLMTests: XCTestCase {
 
 // MARK: - To-dos
 
+final class AppLockTests: XCTestCase {
+    func testLocksAfterAMinuteAway() {
+        let left = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertFalse(AppLock.shouldLock(leftAt: nil, now: left))
+        XCTAssertFalse(AppLock.shouldLock(leftAt: left, now: left.addingTimeInterval(20)))
+        XCTAssertTrue(AppLock.shouldLock(leftAt: left, now: left.addingTimeInterval(60)))
+        XCTAssertTrue(AppLock.shouldLock(leftAt: left, now: left.addingTimeInterval(-5)), "the clock was set back")
+    }
+}
+
 final class TodoTests: XCTestCase {
     func testOnlyPlainStatementsBecomeTodos() {
         XCTAssertEqual(BasicCleanup.todoSentences(in: "So I need to call user_a. Remember to buy bread! Yeah, and I still have to book the train."),
