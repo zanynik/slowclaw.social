@@ -7,6 +7,13 @@ import SwiftUI
 final class RecordRequest: ObservableObject {
     static let shared = RecordRequest()
     @Published var pending = false
+    /// The open question that the recording answers, shown while it is recorded.
+    @Published var question: String?
+
+    func answer(_ question: String) {
+        self.question = question
+        pending = true
+    }
 }
 
 struct RecordJournalIntent: AppIntent {

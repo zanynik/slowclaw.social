@@ -43,7 +43,8 @@ The website has the same To-dos page, and journal edits there save automatically
 to-do to edit it; checking off or removing one offers Undo. `/` jumps to
 search and `n` starts a new entry.
 
-Continue any entry with **Continue recording**: the new words are added to the same entry.
+Continue any entry with **Continue recording**: the new words are added to the same entry. Deleting an entry removes all its recordings.
+Without permission for speech recognition the app still records, and writes the words out once it is allowed.
 
 ### The feed and the works agent
 

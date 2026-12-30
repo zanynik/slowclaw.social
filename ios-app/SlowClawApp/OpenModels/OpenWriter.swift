@@ -646,7 +646,7 @@ final class OpenWriter: ObservableObject {
     }
 
     private static func hasRecording(_ j: Journal) -> Bool {
-        ([j.audioPath].compactMap { $0 } + (j.moreAudio ?? [])).contains {
+        j.audioPaths.contains {
             AudioRecorder.absoluteURL(forMediaRelativePath: $0).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         }
     }

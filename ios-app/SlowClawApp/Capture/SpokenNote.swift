@@ -24,7 +24,7 @@ final class SpokenNote: ObservableObject {
         problem = nil
         closed = false
         phase = .starting
-        await recorder.startRecording()
+        await recorder.startRecording(needsSpeech: true)
         if closed {
             // The sheet went away while the microphone was starting.
             await discard()
@@ -167,7 +167,10 @@ struct CommentPanel: View {
         } else if spoken.phase == .writing {
             Text("Writing it out…").foregroundStyle(.secondary)
         } else if let problem = spoken.problem {
-            Text(problem).foregroundStyle(.orange)
+            HStack(alignment: .firstTextBaseline) {
+                Text(problem).foregroundStyle(.orange)
+                if spoken.recorder.needsSettings { Spacer(); OpenSettingsButton() }
+            }
         } else if text.count > Self.limit {
             Text("Only the first \(Self.limit) characters are kept.").foregroundStyle(.orange)
         } else {

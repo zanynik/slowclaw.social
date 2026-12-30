@@ -389,6 +389,40 @@ final class ImportAndDiscoverTests: XCTestCase {
         XCTAssertEqual(AudioImport.title(for: "Walk by the river"), "Walk by the river")
     }
 
+    /// Continued recordings and the files with the words used to stay behind.
+    @MainActor
+    func testDeletingAnEntryRemovesAllItsFiles() throws {
+        let store = Store.shared, fm = FileManager.default, id = "journal_" + UUID().uuidString
+        let dir = AudioRecorder.recordingsDirectory()
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let audio = [1, 2].map { dir.appendingPathComponent("\(id)-\($0).m4a") }
+        let files = audio + audio.map(TimedTranscriptStore.url(for:))
+        for f in files { try Data("x".utf8).write(to: f) }
+        defer { files.forEach { try? fm.removeItem(at: $0) } }
+        store.addJournal(title: "t", body: "b", audioPath: AudioRecorder.documentsRelativePath(for: audio[0]), id: id)
+        store.updateJournal(id) { $0.moreAudio = AudioRecorder.documentsRelativePath(for: audio[1]).map { [$0] } }
+        XCTAssertEqual(store.journal(id)?.audioPaths.count, 2)
+
+        store.deleteJournal(id)
+        XCTAssertEqual(files.filter { fm.fileExists(atPath: $0.path) }, [])
+        // A transcript that comes too late.
+        store.updateJournal(id) { $0.body = "late words" }
+        XCTAssertEqual(store.journal(id)?.body, "")
+
+        // What earlier versions left.
+        for f in files { try Data("x".utf8).write(to: f) }
+        store.removeLeftoverAudio()
+        XCTAssertEqual(files.filter { fm.fileExists(atPath: $0.path) }, [])
+    }
+
+    /// The open model reads entries of 12 words and more, and these are not entries.
+    @MainActor
+    func testPlaceholdersAreTooShortToBeRead() {
+        for text in [Processor.nothingHeard, Processor.speechOff] {
+            XCTAssertLessThan(text.split(whereSeparator: \.isWhitespace).count, 12)
+        }
+    }
+
     /// Sharing several memos at once used to crash after saving the first one.
     @MainActor
     func testSharingSeveralRecordingsSavesEachOnce() throws {

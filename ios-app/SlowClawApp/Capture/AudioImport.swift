@@ -68,7 +68,7 @@ enum AudioImport {
         func size(_ path: String) -> Int? { (try? fm.attributesOfItem(atPath: path))?[.size] as? Int }
         guard let wanted = size(url.path) else { return false }
         return Store.shared.visibleJournals.contains { j in
-            ([j.audioPath].compactMap { $0 } + (j.moreAudio ?? [])).contains { rel in
+            j.audioPaths.contains { rel in
                 guard let saved = AudioRecorder.absoluteURL(forMediaRelativePath: rel),
                       size(saved.path) == wanted else { return false }
                 return fm.contentsEqual(atPath: saved.path, andPath: url.path)

@@ -41,6 +41,8 @@ final class AudioRecorder: NSObject, ObservableObject {
     @Published var transcript = ""
     @Published var audioLevel: Float = 0
     @Published var errorMessage: String?
+    /// The microphone or speech recognition is off for this app, which only iPhone Settings can change.
+    @Published private(set) var needsSettings = false
     /// Display nudge for the recording timer (1s). The real elapsed value is
     /// wall-clock derived (see `elapsedSeconds`), so this only forces a repaint.
     @Published private(set) var tick: Int = 0
@@ -103,20 +105,28 @@ final class AudioRecorder: NSObject, ObservableObject {
         String(format: "%d:%02d", elapsedSeconds / 60, elapsedSeconds % 60)
     }
 
-    func requestPermissions() async -> Bool {
-        let micGranted = await AVAudioApplication.requestRecordPermission()
-        let speechGranted = await withCheckedContinuation { continuation in
+    private func requestSpeech() async -> Bool {
+        await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { status in
                 continuation.resume(returning: status == .authorized)
             }
         }
-        return micGranted && speechGranted
     }
 
-    func startRecording() async {
+    /// Without speech recognition it still records, and the words are written out later. A comment is nothing
+    /// without its words, so it passes `needsSpeech`.
+    func startRecording(needsSpeech: Bool = false) async {
         guard !isRecording, !isTranscribing, !isFinalizing else { return }
-        guard await requestPermissions() else {
-            errorMessage = "Microphone and speech recognition permissions are required."
+        needsSettings = false
+        guard await AVAudioApplication.requestRecordPermission() else {
+            needsSettings = true
+            errorMessage = "SlowClaw may not use the microphone. Turn it on in iPhone Settings to record."
+            return
+        }
+        let hears = await requestSpeech()
+        if needsSpeech, !hears {
+            needsSettings = true
+            errorMessage = "Speech recognition is off. Turn it on in iPhone Settings to speak a comment."
             return
         }
 
@@ -168,7 +178,12 @@ final class AudioRecorder: NSObject, ObservableObject {
             // in during recording (no post-stop batch). Falls back gracefully:
             // if the locale asset is unavailable, recording proceeds without
             // live transcription and the caller stores a placeholder.
-            await beginLiveSession(micFormat: micFormat)
+            if hears {
+                await beginLiveSession(micFormat: micFormat)
+            } else {
+                needsSettings = true
+                errorMessage = "Speech recognition is off, so only the sound is saved. Turn it on in iPhone Settings, and the words are written out."
+            }
 
             // Capture `shared` strongly so the audio-thread tap doesn't depend
             // on @MainActor-isolated self. The tap writes the buffer to the file

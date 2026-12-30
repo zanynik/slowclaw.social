@@ -242,7 +242,7 @@ final class VoiceClipStore: ObservableObject {
     /// Every recording of an entry that is still on this phone, the first one first.
     private static func recordings(of j: Journal?) -> [URL] {
         guard let j, !j.deleted else { return [] }
-        return ([j.audioPath].compactMap { $0 } + (j.moreAudio ?? []))
+        return j.audioPaths
             .compactMap { AudioRecorder.absoluteURL(forMediaRelativePath: $0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }

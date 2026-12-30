@@ -168,7 +168,10 @@ struct WriteView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var text = ""
+    @State private var confirmDiscard = false
     @FocusState private var focused: Bool
+
+    private var isEmpty: Bool { (title + text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -183,11 +186,15 @@ struct WriteView: View {
                     }
             }
             .padding()
-            .interactiveDismissDisabled(!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .interactiveDismissDisabled(!isEmpty)
+            .confirmationDialog("Discard this entry?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard entry", role: .destructive) { dismiss() }
+                Button("Keep writing", role: .cancel) {}
+            }
             .navigationTitle("New entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if isEmpty { dismiss() } else { confirmDiscard = true } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { processor.saveText(title: title, body: text); dismiss() }
                         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -249,7 +256,7 @@ struct JournalDetailView: View {
                         }
                     }
 
-                    let parts = ([j.audioPath].compactMap { $0 } + (j.moreAudio ?? []))
+                    let parts = j.audioPaths
                         .compactMap { AudioRecorder.absoluteURL(forMediaRelativePath: $0) }
                         .filter { FileManager.default.fileExists(atPath: $0.path) }
                     if !parts.isEmpty {
