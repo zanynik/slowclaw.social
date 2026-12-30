@@ -180,7 +180,7 @@ struct OpenStatus: View {
             .padding(14)
             .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
         }
-        if cloud.phoneOnly {
+        if cloud.phoneOnly || writer.mapsIdeas {
             if writer.working || processor.activity != nil {
                 HStack(spacing: 10) {
                     ProgressView()

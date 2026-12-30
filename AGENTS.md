@@ -13,7 +13,7 @@ Read `README.md` first.
 3. **On-device AI, or the open model the user switched on.** Reading an entry (transcript, title, to-dos, ideas) uses
    Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based fallback. Making pieces may also use an open
    model, only through `OpenModels/OpenModel.swift`, off until the user turns it on. No other
-   model calls from the app, and no API keys in it. On a phone-only account the open model also links entries to ideas. It titles an entry that the phone could not (`OpenTitle.swift`).
+   model calls from the app, and no API keys in it. With the Feed on, the open model also links entries to ideas. It titles an entry that the phone could not (`OpenTitle.swift`).
 4. **Audio stays on the phone.** Only text rows sync. Text vectors stay on the phone too. Voice clips are cut and
    rendered on the phone, and one leaves it only when the owner shares it or taps Publish on it.
 5. **Journal text never leaves for third parties.** The works agent, for Discover, sends only searches on public
@@ -57,24 +57,24 @@ Read `README.md` first.
     idea: only in the Feed, and filmed after a `film` reaction.
     `blocks.slides` are the pictures after `svg`: `SlidesView.swift` swipes and shares them; on a voice clip the video shows them.
     A collection (any work but `card`, `post`, `video`) holds its own blocks and those gathered into it (`blocks.book_id`): use `homeID`, not `workID`, for where
-    a piece is shown. A block with `gathers` is an idea for a book. Making one goes through `book_save`; on a phone-only account it stays on the phone.
+    a piece is shown. A block with `gathers` is an idea for a book. Making one goes through `book_save`; one of open-model pieces (`open:book:`) stays on the phone.
   - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage, a mood and the words at which its pictures change (`blocks.clip`);
     `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
     and music, `ClipRenderer.swift` draws the video, `ClipStage.swift` plays a clip whose video is not made yet, `VoiceClipStore.swift` makes them one at a time and shows
     them. `Music/` is made by `tools/clip-music/make.py`.
-  - `OpenModels/` — the open-model half of the Feed, on trial beside the works agent. `OpenWriter.swift` reads each new
-    entry once (decide first, then write), rewrites after a note, and counts the comparison in Settings; `OpenPiece.swift` has the
+  - `OpenModels/` — what fills the Feed, the same way on every account. `OpenWriter.swift` reads each new
+    entry once (ideas, then an older piece that has to change, then decide and write) and rewrites after a note; `OpenRenewal.swift` has the rules for older pieces; `OpenPiece.swift` has the
     rules, the answers and the card drawing; `OpenModel.swift` asks the model and says what the app promises; `SealedAI.swift` is the sealed route. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
     `OpenDraw.swift` has the picture rules and checks each drawing. `OpenStory.swift` makes picture stories, one drawing after the other; unfinished ones wait in a file of their own.
     `OpenTitle.swift` names entries that have no title after the phone read them.
-    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve phone-only accounts. `PublishSheet.swift` publishes right after the tap, also pieces of the
+    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve every account. `PublishSheet.swift` publishes right after the tap, also pieces of the
     works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares.
     `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).
     The prompts were tried on real entries first (rule 7); try a change there again before shipping it.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
-    `DiscoverViews.swift` (cards like the Feed's), `YouTubePlayer.swift`. Written by the works agent (`docs/discovery-agent.md`); the app only
-    writes reactions, and reports or blocks for pieces from the commons. See `docs/discover.md`.
+    `DiscoverViews.swift` (cards like the Feed's), `YouTubePlayer.swift`. Chosen by `OpenDiscover`; the works agent only makes cards for the shared pool (`docs/discovery-agent.md`), and those
+    in the account's own table stay out of sight. The app reports or blocks for pieces from the commons. See `docs/discover.md`.
     A reply to a card is a journal entry with `Journal.about` (`JournalContext`, column `journals.about`): the source's words. Every
     prompt that reads an entry must keep them apart from the owner's (`JournalContext.forModel`).
   - `Sync/` — `CloudSync.swift` (Supabase auth + PostgREST pull/push, dirty flags, server cursor),

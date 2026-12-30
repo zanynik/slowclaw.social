@@ -191,7 +191,7 @@ struct IdeaDetailView: View {
                         Section {
                             Text(thinking).font(.callout).textSelection(.enabled)
                         } header: { Text("Where my thinking stands") } footer: {
-                            Text("Written by your works agent from the entries below, and renewed when a new one changes it.")
+                            Text("Written from the entries below, and renewed when a new one changes it.")
                         }
                     }
                     Section {

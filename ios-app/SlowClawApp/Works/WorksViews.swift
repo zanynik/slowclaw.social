@@ -31,7 +31,7 @@ struct FeedView: View {
                 } else {
                     BlockScroll {
                         LazyVStack(spacing: 14) {
-                            AgentStatus()
+                            if !writer.mapsIdeas { AgentStatus() }
                             OpenStatus()
                             ForEach(feed) { b in
                                 if works.hasLeft(b) { PublishedLine(block: b) } else { BlockCard(block: b, inFeed: true) }
@@ -283,7 +283,6 @@ struct BlockCard: View {
                         Text(topLine(w)).font(.caption).lineLimit(2).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                         if block.isRenewed { Text("Updated").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor) }
-                        if let source { Text(source.label).font(.caption2.weight(.semibold)).foregroundStyle(source.colour) }
                         Image(systemName: "chevron.right").font(.caption2)
                     }
                     .foregroundStyle(.secondary)
@@ -304,14 +303,11 @@ struct BlockCard: View {
             ReactionBar(block: block)
         }
         .padding(inFeed ? 14 : 0)
-        .background(inFeed && source != nil ? AnyShapeStyle(source!.colour.opacity(0.14)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 14))
         .background(inFeed ? AnyShapeStyle(.background.secondary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 14))
     }
 }
 
 extension BlockCard {
-    /// Who made it. Only told apart once the open model is on trial.
-    private var source: PieceSource? { writer.since == nil || CloudSync.shared.phoneOnly ? nil : block.isOpen ? .open : .claude }
     private var isCard: Bool { works.isCard(block) }
     /// Three lines are enough to decide whether to read on.
     private var isCut: Bool { inFeed && !showsAll && Self.isLong(block.body) }

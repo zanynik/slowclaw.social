@@ -16,9 +16,6 @@ struct PublishSheet: View {
     private var hasPage: Bool { works.authorID != nil }
     /// The collection whose page shows it.
     private var book: Work? { block.isOpen ? works.work(block.bookID) : works.placement(of: block)?.work }
-    /// Only the works agent can bring it to the owner's website.
-    private var goesToWebsite: Bool { !block.isOpen && !["card", "post"].contains(works.work(block.workID)?.kind) }
-
     /// A piece of the works agent goes out from here when the open model is on, because that reads it before it does. Without
     /// it, the agent publishes on its next run. The check takes no more than 100,000 letters, drawings included.
     static func fits(_ b: Block) -> Bool {
@@ -81,7 +78,7 @@ struct PublishSheet: View {
                 Section {
                     TextField(hasPage ? "Keep my name as it is" : "Your public name", text: $name).textContentType(.nickname).autocorrectionDisabled()
                 } footer: {
-                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, usually within an hour. Before that, an AI model checks the words against the [rules](https://slowclaw.social/terms/), and by publishing you agree to them. \(goesToWebsite ? "Your works agent puts it on your own website on its next run. " : "")\(CloudSync.shared.phoneOnly ? "Your journal stays on this iPhone." : "Your journal stays private.") You can take the piece out again.")
+                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, usually within an hour. Before that, an AI model checks the words against the [rules](https://slowclaw.social/terms/), and by publishing you agree to them. \(CloudSync.shared.phoneOnly ? "Your journal stays on this iPhone." : "Your journal stays private.") You can take the piece out again.")
                 }
                 if let problem {
                     Section {

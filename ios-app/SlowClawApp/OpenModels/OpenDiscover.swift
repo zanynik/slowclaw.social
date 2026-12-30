@@ -1,6 +1,6 @@
 import Foundation
 
-/// Discover by the open model: all of it on a phone-only account, a growing part of it on one that syncs (`DiscoverMix`). The phone reads the whole public list of the commons, people's pieces and the cards that
+/// Discover by the open model: the same on every account. The phone reads the whole public list of the commons, people's pieces and the cards that
 /// the works agent made about pages on the web (only why it matters and the question are new here), and matches it with the ideas
 /// here, so nobody learns what suited whom. With each daily look the open model also looks things up on the web. That request
 /// holds only general subjects: the model that searches never sees an entry or an idea. See docs/discovery-agent.md.

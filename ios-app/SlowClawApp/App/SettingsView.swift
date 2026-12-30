@@ -32,13 +32,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if !cloud.syncs { feedSection }
+                feedSection
                 if !cloud.phoneOnly { syncSection }
                 // The website and the local view are for journals that sync.
-                if cloud.syncs {
-                    browserSection
-                    OpenModelSection()
-                }
+                if cloud.syncs { browserSection }
                 if cloud.signedIn { keySection }
                 if let reason = OnDeviceAI.unavailableReason {
                     Section("Apple Intelligence") { Text(writer.enabled ? reason + " The open model finds the titles." : reason).font(.footnote).foregroundStyle(.orange) }
@@ -82,14 +79,14 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - The Feed of a phone-only account
+    // MARK: - The Feed
 
     private var feedSection: some View {
         Section {
-            if cloud.phoneOnly {
+            if cloud.signedIn {
                 Toggle("Make my Feed", isOn: $writer.enabled)
                 if let s = writer.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
-                Button("Set up again, or use an invite code") { joining = true }
+                if cloud.phoneOnly { Button("Set up again, or use an invite code") { joining = true } }
             } else {
                 Button { joining = true } label: { Label("Turn on my Feed", systemImage: "sparkles.rectangle.stack") }
             }
@@ -97,7 +94,7 @@ struct SettingsView: View {
         } header: {
             Text("Your Feed")
         } footer: {
-            Text("Your journals, ideas and Feed stay on this iPhone. To make a piece, or a title when the iPhone finds none, it sends the entry and what belongs to it \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and they are gone, unless this iPhone has an iCloud backup.")
+            Text((cloud.syncs ? "Your Feed is made on this iPhone and stays on it. Journals and ideas sync. " : "Your journals, ideas and Feed stay on this iPhone. ") + "To make a piece, or a title when the iPhone finds none, it sends the entry and what belongs to it \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and \(cloud.syncs ? "your Feed is" : "they are") gone, unless this iPhone has an iCloud backup.")
         }
     }
 

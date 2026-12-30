@@ -71,7 +71,7 @@ struct AtlasPage: Codable, Identifiable, Hashable {
     var updatedAt: Date
     var deleted: Bool
     var dirty: Bool
-    /// Where the owner's thinking on it stands, written by the works agent from the entries. Never uploaded.
+    /// Where the owner's thinking on it stands, written by the open model from the entries.
     var thinking: String? = nil
 
     /// Links safe to open: https only.
@@ -307,7 +307,7 @@ final class AtlasStore: ObservableObject {
     /// True when a ready journal has changed since it was mapped (new ones automatically,
     /// older ones only once the user asks).
     func needsMapping(_ j: Journal) -> Bool {
-        // On a phone-only account with a Feed, the open model does this (`apply`), before it makes anything.
+        // With a Feed, the open model does this (`apply`), before it makes anything.
         guard !OpenWriter.shared.mapsIdeas else { return false }
         guard j.status == .ready, !j.deleted, !visiblePages.isEmpty, !j.body.isEmpty else { return false }
         if let at = mapped[j.id] { return j.updatedAt > at.addingTimeInterval(1) }
@@ -381,6 +381,9 @@ final class AtlasStore: ObservableObject {
         for (idea, text) in a.thinking {
             guard path(of: idea).count >= 2, let i = pages.firstIndex(where: { $0.id == idea && !$0.deleted }) else { continue }
             pages[i].thinking = text
+            // On an account that syncs it goes along with the idea.
+            pages[i].updatedAt = max(Date(), pages[i].updatedAt.addingTimeInterval(0.001))
+            pages[i].dirty = true
         }
         mapped[j.id] = j.updatedAt
         changed()
@@ -524,8 +527,8 @@ final class AtlasStore: ObservableObject {
 
     func applyRemote(page r: AtlasPage) {
         if let i = pages.firstIndex(where: { $0.id == r.id }) {
-            // The agent's part has no edit time of its own: it is always taken.
-            if pages[i].thinking != r.thinking { pages[i].thinking = r.thinking; scheduleSave() }
+            // Text the works agent once wrote has no edit time of its own. One from here that waits to be sent stays.
+            if !pages[i].dirty || pages[i].thinking == nil, pages[i].thinking != r.thinking { pages[i].thinking = r.thinking; scheduleSave() }
             guard r.updatedAt > pages[i].updatedAt else { return }
             pages[i] = r
         } else { pages.append(r) }
@@ -561,12 +564,11 @@ final class AtlasStore: ObservableObject {
     nonisolated static func row(from p: AtlasPage, user: String?) -> [String: Any] {
         var r: [String: Any] = ["id": p.id, "domain_id": p.domainID.map { $0 as Any } ?? NSNull(),
                                 "parent_id": p.parentID.map { $0 as Any } ?? NSNull(), "title": p.title, "kind": p.kind,
-                                "status": p.status.rawValue, "summary": p.summary,
+                                "status": p.status.rawValue, "summary": p.summary, "thinking": p.thinking ?? "",
                                 "links": p.links.map { ["label": $0.label, "url": $0.url] },
                                 "created_at": CloudDates.format(p.createdAt), "updated_at": CloudDates.format(p.updatedAt),
                                 "deleted": p.deleted]
-        // The agent's text goes to the local view, never up to the account.
-        if let user { r["user_id"] = user } else { r["thinking"] = p.thinking ?? "" }
+        if let user { r["user_id"] = user }
         return r
     }
 

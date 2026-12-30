@@ -245,7 +245,7 @@ final class LocalServer: ObservableObject {
                 "atlas_domains": AtlasStore.shared.visibleDomains.map { AtlasStore.row(from: $0, user: nil) },
                 "atlas_pages": AtlasStore.shared.visiblePages.map { AtlasStore.row(from: $0, user: nil) },
                 "atlas_snippets": AtlasStore.shared.snippets.filter { !$0.deleted }.map { AtlasStore.row(from: $0, user: nil) },
-                "works": WorksStore.shared.visibleWorks.map { WorksStore.row(from: $0) },
+                "works": WorksStore.shared.visibleWorks.filter { !$0.id.hasPrefix(Block.openPrefix) }.map { WorksStore.row(from: $0) },
                 "works_agent_runs": WorksStore.shared.runs.map { WorksStore.row(from: $0) },
                 "blocks": WorksStore.shared.cards.filter { !$0.isOpen }.map { WorksStore.row(from: $0) },
                 "block_reactions": WorksStore.shared.reactions.filter { !$0.deleted }.map { WorksStore.row(from: $0, user: nil) },
