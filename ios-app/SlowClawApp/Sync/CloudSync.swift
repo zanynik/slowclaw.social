@@ -166,7 +166,7 @@ final class CloudSync: ObservableObject {
         let s = try await validSession()
         let v: [String: Any]
         do { v = try await function("commons-check", ["texts": groups], bearer: s.access, timeout: 150) }
-        catch let error as CloudError { throw CloudError(message: PublishPrompt.explain(error.code ?? error.message)) }
+        catch let error as CloudError { throw CloudError(message: PublishPrompt.explain(error.code ?? error.message), code: error.code) }
         if v["ok"] as? Bool != true { throw CloudError(message: PublishPrompt.refused(v["reason"] as? String ?? "", book: book), code: CloudError.refused) }
     }
 
@@ -229,6 +229,7 @@ final class CloudSync: ObservableObject {
         SecItemDelete(Self.keychain as CFDictionary)
         resetCursors()
         WorksStore.shared.authorID = nil
+        PublishQueue.shared.clear()
         status = nil
     }
 
