@@ -624,7 +624,8 @@ final class OpenWriter: ObservableObject {
             if let reason = OpenSafety.declined(answer) { throw OpenSafety.Refused(reason: reason) }
             if var d = OpenPrompt.draft(answer, kind: kind, entry: entry) {
                 // Only a look that was offered counts.
-                if d.plan != nil { d.plan?.look = (looks.first { $0.rawValue == d.plan?.look } ?? looks.randomElement())?.rawValue }
+                let wished = d.plan?.look
+                d.plan?.look = (looks.first { $0.rawValue == wished } ?? looks.randomElement())?.rawValue
                 return d
             }
         }
