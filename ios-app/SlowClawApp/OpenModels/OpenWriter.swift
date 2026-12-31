@@ -289,9 +289,21 @@ final class OpenWriter: ObservableObject {
     private func drawStories() async {
         while enabled, !Task.isCancelled, !hasEntry, var s = stories.first {
             guard let j = Store.shared.journal(s.journalID), !j.deleted else { drop(s); continue }
-            if !s.isDrawn {
-                status = "Drawing picture \(s.drawn.count + 1) of \(s.words.count)…"
-                do { s.take(try await OpenModel.ask(rules: OpenStory.drawing, material: s.request, effort: "low")) } catch {
+            if !s.isDone {
+                status = s.isDrawn ? "Reading it aloud…" : "\(s.look == nil ? "Drawing" : "Painting") picture \(s.drawn.count + 1) of \(s.words.count)…"
+                do {
+                    if s.isDrawn {
+                        s.spoken = try await OpenModel.speak(s.words, voice: s.voice ?? "af_heart").map { try MadeFiles.save($0, .voice) }
+                    } else if s.look != nil {
+                        s.painted(try MadeFiles.save(try await OpenModel.paint(s.painting, like: s.example), .picture))
+                    } else {
+                        s.take(try await OpenModel.ask(rules: OpenStory.drawing, material: s.request, effort: "low"))
+                    }
+                } catch let no as OpenModel.Cannot {
+                    // Without a voice there is nothing to tell.
+                    if s.isDrawn { drop(s); status = nil; continue }
+                    s.notPainted(giveUp: no == .notHere)
+                } catch {
                     // It goes on another time.
                     status = nil
                     return
@@ -301,7 +313,7 @@ final class OpenWriter: ObservableObject {
                 guard enabled, let i = stories.firstIndex(where: { $0.id == s.id }) else { return }
                 stories[i] = s
             }
-            if s.isDrawn { finish(s) }
+            if s.isDone { finish(s) }
         }
     }
 
@@ -319,9 +331,37 @@ final class OpenWriter: ObservableObject {
         var b = block(kind, .init(title: s.title, body: s.words.joined(separator: "\n\n"), mood: s.mood, quotes: []), id: s.id, workID: s.workID, journal: s.journalID)
         b.svg = all[0]
         b.slides = Array(all.dropFirst())
-        b.stage = .image
+        b.stage = s.isTold ? .video : .image
+        b.look = s.look
+        b.mood = s.mood
+        if s.isTold { b.clip = ClipSpec(journalID: s.journalID, quotes: s.words, mood: s.mood, spoken: s.spoken) }
         if let old { b.follow(old) }
         WorksStore.shared.saveOpen(b, kind: kind, idea: s.idea)
+        if s.isTold { VoiceClipStore.shared.prepareNewest() }
+        tidy()
+    }
+
+    /// Files of pieces that are gone, or have newer pictures.
+    private func tidy() {
+        let blocks = WorksStore.shared.blocks.filter { !$0.deleted } + PublishQueue.shared.jobs.map(\.block)
+        let pictures = blocks.flatMap(\.pictures) + stories.flatMap(\.drawn)
+        let voices = blocks.flatMap { $0.clip?.spoken ?? [] } + stories.flatMap { $0.spoken ?? [] }
+        MadeFiles.tidy(keeping: Set(pictures.flatMap { MadeFiles.names(in: $0) } + voices))
+    }
+
+    /// What the next story can be painted in. Nothing with Private AI: then it is drawn. `taken`: looks of stories that are not saved yet.
+    private func looks(also taken: [String] = []) -> [PictureLook] {
+        guard OpenModel.route == .hosted else { return [] }
+        let made = WorksStore.shared.blocks.filter { !$0.deleted && $0.look != nil }.sorted { $0.createdAt > $1.createdAt }
+            .map { (look: $0.look ?? "", disliked: WorksStore.shared.thumb(on: $0) == .down) }
+        let waiting = (Array(taken.reversed()) + stories.compactMap(\.look).reversed()).map { (look: $0, disliked: false) }
+        return PictureLook.offer(after: waiting + made)
+    }
+
+    /// A story as it waits for its pictures. `text`: what it is about, in the language of the person.
+    private func story(_ kind: OpenKind, _ d: OpenPrompt.Draft, _ plan: OpenStory.Plan, id: String, workID: String, idea: String?, journal: String, text: String) -> OpenStory {
+        OpenStory(id: id, workID: workID, idea: idea, journalID: journal, title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes,
+                  look: plan.look, voice: kind == .told ? OpenModel.voice(for: text) : nil)
     }
 
     /// iOS gives about half a minute after the app is left, enough for most entries. What does not finish is
@@ -363,7 +403,7 @@ final class OpenWriter: ObservableObject {
         try await updateIdeas(from: j)
         try await renew(from: j)
         let works = WorksStore.shared
-        let kinds = OpenKind.allCases.filter { mayMake($0) && ($0 != .clip || Self.hasRecording(j)) }
+        let kinds = OpenKind.allCases.filter { mayMake($0) && ($0 != .clip || Self.hasRecording(j)) && ($0 != .told || Self.canTell(j.body)) }
         guard !kinds.isEmpty else { return }
         let material = await material(for: j)
         status = "Deciding what to make…"
@@ -376,7 +416,8 @@ final class OpenWriter: ObservableObject {
             status = plan.kind.doing
             let request = material + "\n\nMake this: \(plan.kind.rawValue). The thought: \(plan.point)"
             do {
-                if let d = try await write(plan.kind, request: request, entry: j.body) { made.append((plan.kind, d)) }
+                let taken = made.compactMap { $0.1.plan?.look }
+                if let d = try await write(plan.kind, request: request, entry: j.body, looks: looks(also: taken)) { made.append((plan.kind, d)) }
             } catch let no as OpenSafety.Refused { refused = no }
         }
         status = "Checking it…"
@@ -389,7 +430,7 @@ final class OpenWriter: ObservableObject {
         for (kind, d) in made {
             let id = Block.openPrefix + UUID().uuidString.lowercased()
             if let plan = d.plan {
-                stories.append(OpenStory(id: id, workID: kind.workID(idea: idea), idea: idea, journalID: j.id, title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes))
+                stories.append(story(kind, d, plan, id: id, workID: kind.workID(idea: idea), idea: idea, journal: j.id, text: j.body))
             } else { works.saveOpen(block(kind, d, id: id, workID: kind.workID(idea: idea), journal: j.id), kind: kind, idea: idea) }
         }
         VoiceClipStore.shared.prepareNewest()
@@ -500,7 +541,7 @@ final class OpenWriter: ObservableObject {
         guard !used.isEmpty else { return .nothing }
         let steps = Set(pages.flatMap { atlas.path(of: $0.id) }.compactMap(\.journalID))
         let older = OpenRenewal.mayRenew(renewals, now: Date()) ? OpenQuiet.improvable(works.blocks, steps: steps, now: Date()) { works.thumb(on: $0) == .down || rewriting.contains($0.id) } : []
-        let kinds = OpenKind.allCases.filter { $0 != .clip && mayMake($0) }
+        let kinds = OpenKind.allCases.filter { $0 != .clip && mayMake($0) && ($0 != .told || used.allSatisfy { Self.canTell($0.body) }) }
         let mayAsk = question == nil
         guard !kinds.isEmpty || !older.isEmpty || mayAsk else { return .nothing }
 
@@ -547,8 +588,8 @@ final class OpenWriter: ObservableObject {
             let sources = from.map { used[$0].id }
             let idea = pages.first { p in atlas.path(of: p.id).contains { $0.journalID == sources[0] } }?.id ?? lead.id
             let id = Block.openPrefix + UUID().uuidString.lowercased()
-            if let story = d.plan {
-                stories.append(OpenStory(id: id, workID: plan.kind.workID(idea: idea), idea: idea, journalID: sources[0], title: d.title, words: d.quotes, mood: d.mood, world: story.world, scenes: story.scenes))
+            if let pictures = d.plan {
+                stories.append(story(plan.kind, d, pictures, id: id, workID: plan.kind.workID(idea: idea), idea: idea, journal: sources[0], text: d.body))
             } else {
                 var b = block(plan.kind, d, id: id, workID: plan.kind.workID(idea: idea), journal: sources[0])
                 b.journalIDs = sources
@@ -576,11 +617,17 @@ final class OpenWriter: ObservableObject {
     }
 
     /// Nil when two answers in a row were not usable: then the piece is left out.
-    private func write(_ kind: OpenKind, request: String, entry: String) async throws -> OpenPrompt.Draft? {
+    private func write(_ kind: OpenKind, request: String, entry: String, looks: [PictureLook]? = nil) async throws -> OpenPrompt.Draft? {
+        let looks = looks ?? self.looks()
         for _ in 0..<2 {
-            let answer = try await OpenModel.ask(rules: OpenPrompt.write(kind), material: request, effort: "high")
+            let answer = try await OpenModel.ask(rules: OpenPrompt.write(kind, looks: looks), material: request, effort: "high")
             if let reason = OpenSafety.declined(answer) { throw OpenSafety.Refused(reason: reason) }
-            if let d = OpenPrompt.draft(answer, kind: kind, entry: entry) { return d }
+            if var d = OpenPrompt.draft(answer, kind: kind, entry: entry) {
+                // Only a look that was offered counts.
+                let wished = d.plan?.look
+                d.plan?.look = (looks.first { $0.rawValue == wished } ?? looks.randomElement())?.rawValue
+                return d
+            }
         }
         return nil
     }
@@ -617,12 +664,14 @@ final class OpenWriter: ObservableObject {
                 do {
                     try await OpenSafety.allow(note: note)
                     let request = await self.material(for: j) + "\n\nThis \(kind.rawValue) was made from the entry:\n<current>\n\(b.title)\n\n\(b.body)\n</current>\nThe person asks for this change, so make it, and keep the rest as it is:\n<note>\n\(note)\n</note>"
-                    guard let d = try await self.write(kind, request: request, entry: j.body) else {
+                    // Any look can be asked for, and otherwise it keeps the one it has.
+                    let kept = b.look.map { "\nIts pictures have the look \"\($0)\". Keep that one unless the note is about how they look." } ?? ""
+                    guard let d = try await self.write(kind, request: request + kept, entry: j.body, looks: OpenModel.route == .hosted ? PictureLook.allCases : []) else {
                         throw OpenModel.Problem(message: "The change did not work out. Try saying it another way.")
                     }
                     if let reason = try await OpenSafety.check([d.checked])[0] { throw OpenSafety.Refused(reason: reason, note: true) }
                     if let plan = d.plan {
-                        self.stories.append(OpenStory(id: b.id, workID: b.workID, idea: nil, journalID: journal, title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes))
+                        self.stories.append(self.story(kind, d, plan, id: b.id, workID: b.workID, idea: nil, journal: journal, text: d.body))
                         self.status = nil
                         return
                     }
@@ -644,6 +693,9 @@ final class OpenWriter: ObservableObject {
         status = nil
         refused = .init(reason: no.reason, note: true)
     }
+
+    /// There is a voice for its language. With Private AI there is none.
+    private static func canTell(_ text: String) -> Bool { OpenModel.route == .hosted && OpenModel.voice(for: text) != nil }
 
     private static func hasRecording(_ j: Journal) -> Bool {
         j.audioPaths.contains {

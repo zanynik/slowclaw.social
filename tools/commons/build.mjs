@@ -13,6 +13,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { findPages } from './finds.mjs';
+import { filled, plain } from './painted.mjs';
 
 const SITE = 'https://slowclaw.social';
 const SUPABASE_URL = 'https://docmtelcjyvfyjlujibb.supabase.co';
@@ -285,7 +286,8 @@ ${pieces.slice(0, FEED_LENGTH).map(item).join('\n')}
 // ---------- pictures ----------
 async function drawPictures(out, pieces, collections, finds) {
   const drawable = [...pieces.map(p => [p, join(out, 'commons', p.id, 'picture.png')]), ...collections.map(c => [c, join(out, 'commons', 'collections', c.id, 'cover.png')])]
-    .filter(([x]) => safeSvg(x.svg));
+    .filter(([x]) => safeSvg(plain(x.svg)));
+  const paintings = from ? join(from, '..', 'painting.jpg') : `${SUPABASE_URL}/functions/v1/commons-picture`;
   const previews = finds.slice(0, FIND_PREVIEWS).filter(f => !f.youTube);
   if (!drawable.length && !previews.length) return;
   const { chromium } = createRequire(join(process.cwd(), 'x.js'))('playwright');
@@ -301,13 +303,17 @@ async function drawPictures(out, pieces, collections, finds) {
       return { width, height };
     };
     for (const [p, path] of drawable) {
-      p.picture = await draw(p.svg, path);
+      const first = await filled(p.svg, p.id, paintings);
+      if (!first) continue;
+      p.picture = await draw(first, path);
       // All or none: a story with a page missing makes no sense.
-      if (p.has_film || !Array.isArray(p.slides) || !p.slides.length || !p.slides.every(safeSvg)) continue;
+      if (p.has_film || !Array.isArray(p.slides) || !p.slides.length || !p.slides.every(s => safeSvg(plain(s)))) continue;
+      const others = await Promise.all(p.slides.map(s => filled(s, p.id, paintings)));
+      if (others.includes(null)) continue;
       p.rest = [];
       for (const [i, svg] of p.slides.entries()) {
         const file = `slide-${i + 2}.png`;
-        p.rest.push({ file, svg, ...await draw(svg, join(path, '..', file)) });
+        p.rest.push({ file, svg, ...await draw(others[i], join(path, '..', file)) });
       }
     }
     for (const f of previews) { await draw(f.svg, join(out, 'commons', 'finds', f.id, 'picture.png')); f.preview = true; }

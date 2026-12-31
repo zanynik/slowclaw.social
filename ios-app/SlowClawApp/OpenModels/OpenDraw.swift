@@ -43,7 +43,7 @@ enum OpenDraw {
         case .piece, .post: return scene
         case .card: return card
         case .story: return OpenStory.drawing
-        case .clip: return nil
+        case .clip, .told: return nil
         }
     }
 

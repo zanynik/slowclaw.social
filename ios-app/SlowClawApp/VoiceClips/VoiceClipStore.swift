@@ -44,7 +44,7 @@ final class VoiceClipStore: ObservableObject {
     static func key(for b: Block) -> String? {
         guard let clip = b.clip else { return nil }
         // Clips without pictures keep the key they had.
-        return hash(([String(version), b.id, b.title, clip.journalID, clip.mood.rawValue] + clip.quotes + b.pictures + (b.pictures.isEmpty ? [] : clip.cues ?? [])).joined(separator: "\u{1F}"))
+        return hash(([String(version), b.id, b.title, clip.journalID, clip.mood.rawValue] + clip.quotes + b.pictures + (b.pictures.isEmpty ? [] : clip.cues ?? []) + (clip.spoken ?? [])).joined(separator: "\u{1F}"))
     }
 
     func state(of b: Block) -> State? { Self.key(for: b).flatMap { states[$0] } }
@@ -172,25 +172,23 @@ final class VoiceClipStore: ObservableObject {
     /// Finds the words, cuts and mixes. After this the clip can be played.
     private func compose(_ b: Block) async {
         guard let key = Self.key(for: b), let clip = b.clip else { return }
-        let recordings = Self.recordings(of: Store.shared.journal(clip.journalID))
-        guard !recordings.isEmpty else { states[key] = .failed("The recording for this clip is not on this iPhone."); return }
+        let recordings = clip.spoken == nil ? Self.recordings(of: Store.shared.journal(clip.journalID)) : []
+        let lines = (clip.spoken ?? []).compactMap { MadeFiles.url($0, .voice) }
+        guard clip.spoken != nil || !recordings.isEmpty else { states[key] = .failed("The recording for this clip is not on this iPhone."); return }
+        guard clip.spoken == nil || lines.count == clip.quotes.count else { states[key] = .failed("The voice of this clip is not on this iPhone."); return }
         states[key] = .making(0)
         let title = b.title, folder = Self.soundFolder(clip, key: key)
         do {
             var slides: ClipSlides?
             if !b.pictures.isEmpty {
-                var images: [UIImage] = []
-                for svg in b.pictures {
-                    guard let image = await SVGRaster.render(svg) else { throw ClipRenderer.Problem.pictures }
-                    images.append(image)
-                }
-                slides = ClipSlides(images: images, cues: clip.cues ?? [])
+                slides = ClipSlides(images: try await Self.images(b.pictures), cues: clip.cues ?? [])
             }
             let drawn = slides
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let sound = folder.appendingPathComponent("sound.m4a")
             let preview = try await Task.detached(priority: .userInitiated) {
-                let score = try await Self.score(clip, title: title, recordings: recordings, sound: sound, slides: drawn)
+                let score = try await clip.spoken != nil ? ClipRenderer.tell(clip, title: title, lines: lines, sound: sound, slides: drawn)
+                    : Self.score(clip, title: title, recordings: recordings, sound: sound, slides: drawn)
                 return Preview(score: score, sound: sound, still: score.still(scale: ClipPicture.screenScale))
             }.value
             // The entry may have been deleted meanwhile.
@@ -237,6 +235,47 @@ final class VoiceClipStore: ObservableObject {
         } catch {
             states[key] = UIApplication.shared.applicationState == .active ? .failed(error.localizedDescription) : nil
         }
+    }
+
+    private static func images(_ pictures: [String]) async throws -> [UIImage] {
+        var images: [UIImage] = []
+        for svg in pictures {
+            guard let image = await SVGRaster.render(svg) else { throw ClipRenderer.Problem.pictures }
+            images.append(image)
+        }
+        return images
+    }
+
+    // MARK: - A picture story as a video
+
+    /// Picture stories whose video is being made, and how far it is.
+    @Published private(set) var filming: [String: Double] = [:]
+
+    /// A picture story as a video with music, made only when the owner asks for it. It is kept beside the clips.
+    func film(slideshow b: Block) async throws -> URL {
+        let pictures = b.pictures, mood = b.mood ?? .calm, title = b.title
+        guard filming[b.id] == nil, !pictures.isEmpty else { throw CancellationError() }
+        let key = Self.hash((["slides", String(Self.version), title, mood.rawValue] + pictures).joined(separator: "\u{1F}"))
+        let folder = Self.folder(journal: b.journalIDs.first ?? b.id), done = folder.appendingPathComponent(key, isDirectory: true)
+        let name = Self.fileName(title.isEmpty ? "Picture story" : title), video = done.appendingPathComponent(name + ".mp4")
+        if FileManager.default.fileExists(atPath: video.path) { return video }
+        filming[b.id] = 0
+        let work = folder.appendingPathComponent(key + "-making", isDirectory: true), id = b.id
+        defer { filming[id] = nil; try? FileManager.default.removeItem(at: work) }
+        let images = try await Self.images(pictures)
+        try? FileManager.default.removeItem(at: work)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        try await Task.detached(priority: .userInitiated) {
+            let sound = work.appendingPathComponent("sound.m4a")
+            let score = try ClipRenderer.silent(title: title, texts: pictures.map(SVGCheck.words), images: images, mood: mood, sound: sound)
+            _ = try await ClipRenderer.film(score, sound: sound, folder: work, name: name) { part in
+                Task { @MainActor in if VoiceClipStore.shared.filming[id] != nil { VoiceClipStore.shared.filming[id] = part } }
+            }
+            try? FileManager.default.removeItem(at: sound)
+        }.value
+        try? FileManager.default.removeItem(at: done)
+        try FileManager.default.moveItem(at: work, to: done)
+        return video
     }
 
     /// Every recording of an entry that is still on this phone, the first one first.
@@ -303,7 +342,7 @@ struct VoiceClipView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 case .waiting, .making:
                     HStack {
-                        Label("Finding the words in your recording…", systemImage: "waveform")
+                        Label(block.clip?.spoken == nil ? "Finding the words in your recording…" : "Putting voice and pictures together…", systemImage: "waveform")
                         Spacer()
                         ProgressView()
                     }

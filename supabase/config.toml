@@ -38,3 +38,7 @@ verify_jwt = false
 [functions.sealed-ai]
 # The handler checks the user's JWT; only the public attestation documents are open to anyone.
 verify_jwt = false
+
+[functions.commons-picture]
+# The handler checks the user's JWT for uploads; anyone may see the pictures of live pieces.
+verify_jwt = false

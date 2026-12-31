@@ -86,7 +86,7 @@ struct Find: Codable, Identifiable, Hashable {
     var drawing: Block {
         Block(id: id, workID: "", parentID: nil, position: 0, title: headline, stage: .image, body: gist, revisedAt: updatedAt, history: [],
               image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [], createdAt: createdAt,
-              updatedAt: updatedAt, deleted: false, svg: svg, slides: slides)
+              updatedAt: updatedAt, deleted: false, svg: svg, commonsID: commonsID, slides: slides)
     }
 
     var link: URL? { url.lowercased().hasPrefix("https://") ? URL(string: url) : nil }

@@ -3,6 +3,8 @@ import Foundation
 /// What the open model can make from an entry. The same forms the works agent uses, without films.
 enum OpenKind: String, CaseIterable {
     case piece, card, post, clip, story
+    /// The thought told back by a computer voice, with pictures and a comparison of its own.
+    case told
 
     /// Pieces of one kind share a work. The colon keeps the ids apart from the agent's.
     /// On a phone-only account each idea has a work of its own, so that Projects can show them under it.
@@ -22,6 +24,7 @@ enum OpenKind: String, CaseIterable {
         case .post: return "Writing a short post…"
         case .clip: return "Picking a voice clip…"
         case .story: return "Writing a picture story…"
+        case .told: return "Finding words to tell it back…"
         }
     }
     var workTitle: String {
@@ -31,6 +34,7 @@ enum OpenKind: String, CaseIterable {
         case .post: return "Short posts"
         case .clip: return "Voice clips"
         case .story: return "Picture stories"
+        case .told: return "Said back to you"
         }
     }
     var workKind: String {
@@ -38,15 +42,15 @@ enum OpenKind: String, CaseIterable {
         case .piece: return "document"
         case .card, .story: return "card"
         case .post: return "post"
-        case .clip: return "video"
+        case .clip, .told: return "video"
         }
     }
-    /// How many in how many days. A picture story costs as much as all the rest of a day.
+    /// How many in how many days. Six painted pictures cost as much as all the rest of a day.
     var limit: (count: Int, days: Double) {
         switch self {
         case .piece: return (3, 1)
         case .card, .post, .clip: return (2, 1)
-        case .story: return (2, 7)
+        case .story, .told: return (2, 7)
         }
     }
 }
@@ -78,6 +82,7 @@ enum OpenPrompt {
     static func decide(_ kinds: [OpenKind], new: Bool = false) -> String {
         var forms: [String] = []
         if kinds.contains(.story) { forms.append("story: a thought told in 4 to 6 simple pictures with a few words on each. It is offered only now and then, and people like it best, so when the entry has a thought that starts from a place, a thing or a comparison one can draw, and that takes a step or a turn, choose story for it before piece and post") }
+        if kinds.contains(.told) { forms.append("told: the thought told back to the person by a calm voice in half a minute, with pictures and one comparison that opens another side of it. Also offered only now and then: choose it before piece and post when the entry circles around one thought that matters to them and is not quite clear yet") }
         if kinds.contains(.piece) { forms.append("piece: a passage, a short essay, a scene or an email, when the entry says something new that carries 100 to 350 words, or connects two ideas, or answers an open question") }
         if kinds.contains(.card) { forms.append("card: one line of 5 to 25 words that lands in one breath and that a stranger understands") }
         if kinds.contains(.post) { forms.append("post: a thought that needs 30 to 120 words and stands alone") }
@@ -95,7 +100,8 @@ enum OpenPrompt {
         """
     }
 
-    static func write(_ kind: OpenKind) -> String {
+    /// `looks`: what the pictures of a story can be painted in.
+    static func write(_ kind: OpenKind, looks: [PictureLook] = []) -> String {
         let form: String
         switch kind {
         case .piece:
@@ -131,7 +137,9 @@ enum OpenPrompt {
             {"title": "3 to 7 words, a hook", "quotes": ["..."], "mood": "calm | warm | bright | wonder | tense | none"}
             """
         case .story:
-            form = OpenStory.form
+            form = OpenStory.form(looks)
+        case .told:
+            form = OpenStory.toldForm(looks)
         }
         return shared + "\n\n" + form.replacingOccurrences(of: "\n{", with: "\nAnswer with JSON only, in this shape:\n{")
     }
@@ -173,8 +181,8 @@ enum OpenPrompt {
                   quotes.allSatisfy({ let k = keys($0); return k.count >= 4 && wasSaid(k, in: said) }) else { return nil }
             return Draft(title: title, body: quotes.joined(separator: "\n\n"), mood: mood, quotes: quotes)
         }
-        if kind == .story {
-            guard !title.isEmpty, let (words, plan) = OpenStory.plan(v) else { return nil }
+        if kind == .story || kind == .told {
+            guard !title.isEmpty, let (words, plan) = OpenStory.plan(v, told: kind == .told) else { return nil }
             return Draft(title: title, body: words.joined(separator: "\n\n"), mood: mood, quotes: words, plan: plan)
         }
         let body = (v["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

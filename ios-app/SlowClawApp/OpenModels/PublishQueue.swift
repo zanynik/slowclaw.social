@@ -270,6 +270,16 @@ final class PublishQueue: ObservableObject {
         try await cloud.check([block.isOpen ? PublishJob.ownWords(block, title: title, about: about) : PublishJob.words(block, title: title, about: about)]
             + (book.map { [[$0.title, $0.summary, $0.cover ?? ""]] } ?? []))
         _ = try current(id)
+        // The commons only takes painted pictures that are there already.
+        if block.isOpen {
+            // Of a film only the first picture goes along, as its cover.
+            let shown = block.isSlideshow ? block.pictures : Array(block.pictures.prefix(1))
+            for name in Set(shown.flatMap { MadeFiles.names(in: $0) }) {
+                guard let picture = MadeFiles.data(name, .picture) else { throw PublishJob.Halt(stop: .failed(PublishPrompt.explain("NO_PICTURE"))) }
+                try await cloud.uploadPicture(picture, name: name)
+            }
+            _ = try current(id)
+        }
         if let film {
             _ = try await cloud.uploadClip(block: block.id, file: film)
             _ = try current(id)

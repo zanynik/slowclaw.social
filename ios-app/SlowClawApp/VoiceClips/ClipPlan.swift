@@ -17,9 +17,11 @@ struct ClipSpec: Codable, Hashable, Sendable {
     var mood: ClipMood
     /// For a clip with pictures (`Block.pictures`): the words at which each picture after the first comes up.
     var cues: [String]?
+    /// Told by a computer voice instead: the sound file of each quote (`MadeFiles`), one per picture. Only on this iPhone.
+    var spoken: [String]?
 
-    init(journalID: String, quotes: [String], mood: ClipMood, cues: [String]? = nil) {
-        self.journalID = journalID; self.quotes = quotes; self.mood = mood; self.cues = cues
+    init(journalID: String, quotes: [String], mood: ClipMood, cues: [String]? = nil, spoken: [String]? = nil) {
+        self.journalID = journalID; self.quotes = quotes; self.mood = mood; self.cues = cues; self.spoken = spoken
     }
 
     init?(row: Any?) {
@@ -260,6 +262,23 @@ struct ClipPlan: Equatable, Sendable {
         }
         return turns.map { $0 ?? 0 }
     }
+
+    /// The words of a line that is spoken from `start` to `end`, when nobody says where each one falls: long words take longer,
+    /// and so does the breath after a comma or a full stop.
+    static func spread(_ line: String, from start: Double, to end: Double) -> [Word] {
+        let words = line.split(whereSeparator: \.isWhitespace).map(String.init)
+        let weights = words.map { w in Double(w.count + 2) + (",;:".contains(w.last!) ? 4 : ".?!".contains(w.last!) ? 7 : 0) }
+        // Nothing follows the last word, so its breath does not count.
+        let whole = max(1, weights.reduce(0, +) - (words.last.map { ".?!".contains($0.last!) ? 7 : 0 } ?? 0))
+        var passed = 0.0
+        return zip(words, weights).map { w, weight in
+            defer { passed += weight }
+            return Word(text: w, start: start + (end - start) * min(1, passed / whole))
+        }
+    }
+
+    /// How long a picture with words on it stays when nobody speaks.
+    static func reading(_ words: String) -> Double { min(8, max(3.2, 1.4 + 0.36 * Double(words.split(whereSeparator: \.isWhitespace).count))) }
 
     /// Words in groups that fit the screen, broken at the end of a sentence where possible.
     static func pages(_ words: [Word]) -> [[Word]] {

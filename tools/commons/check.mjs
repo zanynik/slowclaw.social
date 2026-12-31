@@ -55,6 +55,13 @@ try {
   const card = page.locator('.piece img.card');
   check('a quote card is its upright picture, described by its words', (await card.getAttribute('alt')) === 'Bring the page you would save from a fire.'
     && (await card.evaluate(im => im.naturalWidth + 'x' + im.naturalHeight)) === '1080x1350' && (await page.locator('.piece > p').count()) === 1);
+  // painting.jpg is plain red.
+  check('a painted picture is drawn, and the page does not name its file', (await card.evaluate(im => {
+    const c = Object.assign(document.createElement('canvas'), { width: 1080, height: 1350 }).getContext('2d');
+    c.drawImage(im, 0, 0);
+    const [r, g, b] = c.getImageData(1070, 1340, 1, 1).data;
+    return r > 180 && g < 70 && b < 60;
+  })) && !/picture:|data:image/.test(read('commons/one-page-each-0f0e0d/index.html')));
   await page.goto('https://slowclaw.social/commons/collections/a-short-book/');
   check('a book lists its chapters in its own order', (await page.locator('.chapters a').allInnerTexts()).join('|') === 'The empty shelf|Four chairs & a "page"');
   check('a book has its cover, and its words stay text', (await page.locator('.cover img').evaluate(im => im.naturalWidth)) > 0 && /A <i>short<\/i> book/.test(await page.locator('.cover h1').innerText()));

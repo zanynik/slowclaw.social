@@ -16,6 +16,8 @@ final class ClipPicture: @unchecked Sendable {
     /// Pictures that are shown while the voice is heard, each from its moment on.
     private let slides: [(image: UIImage, start: Double)]
     private let bars: [CGFloat]
+    private let frame: CGRect
+    private let note: String?
     private let look: Look
     /// The background is drawn small and enlarged: it is all blur, and this keeps rendering quick.
     private let small: CGContext
@@ -64,9 +66,12 @@ final class ClipPicture: @unchecked Sendable {
         length = score.length
         bars = score.bars
         look = .of(score.mood)
-        let turns = score.slides.map { ClipPlan.turns(score.words, cues: $0.cues, count: $0.images.count) } ?? []
+        note = score.note
+        let turns = score.slides.map { $0.starts ?? ClipPlan.turns(score.words, cues: $0.cues, count: $0.images.count) } ?? []
+        let frame = score.words.isEmpty ? Self.alone : Self.frame
+        self.frame = frame
         // Brought to their size once, and a little larger because they move closer.
-        slides = zip(score.slides?.images ?? [], turns).map { (Self.fitted($0, ground: Look.of(score.mood).bottom, scale: scale), $1) }
+        slides = zip(score.slides?.images ?? [], turns).map { (Self.fitted($0, to: frame.size, ground: Look.of(score.mood).bottom, scale: scale), $1) }
     }
 
     /// A bitmap for a picture at `scale`, laid out like the frames of the video.
@@ -110,6 +115,9 @@ final class ClipPicture: @unchecked Sendable {
         if slides.isEmpty {
             words(time)
             wave(time)
+        } else if pages.isEmpty {
+            // The pictures of a story have their words in them.
+            pictures(time)
         } else {
             pictures(time)
             words(time, middle: 1530, height: 230, largest: 64, smallest: 40)
@@ -139,11 +147,16 @@ final class ClipPicture: @unchecked Sendable {
                 .font: UIFont.systemFont(ofSize: 44, weight: .semibold), .foregroundColor: look.accent, .paragraphStyle: centred,
             ]).draw(with: CGRect(x: 110, y: 270, width: size.width - 220, height: 170),
                     options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
-        } else {
+        } else if !pages.isEmpty {
             centred.lineBreakMode = .byTruncatingTail
             NSAttributedString(string: title, attributes: [
                 .font: UIFont.systemFont(ofSize: 40, weight: .semibold), .foregroundColor: look.accent, .paragraphStyle: centred,
             ]).draw(in: CGRect(x: 80, y: 86, width: size.width - 160, height: 54))
+            if let note {
+                NSAttributedString(string: note, attributes: [
+                    .font: UIFont.systemFont(ofSize: 28, weight: .medium), .foregroundColor: UIColor.white.withAlphaComponent(0.6), .paragraphStyle: centred,
+                ]).draw(in: CGRect(x: 80, y: 1800, width: size.width - 160, height: 40))
+            }
         }
         UIGraphicsPopContext()
         backdrop.restoreGState()
@@ -151,8 +164,10 @@ final class ClipPicture: @unchecked Sendable {
     }
 
     static let frame = CGRect(x: 60, y: 170, width: 960, height: 1200)
+    /// Without a voice the pictures have the whole width.
+    static let alone = CGRect(x: 0, y: 285, width: 1080, height: 1350)
 
-    private static func fitted(_ image: UIImage, ground: UIColor, scale pixels: CGFloat) -> UIImage {
+    private static func fitted(_ image: UIImage, to frame: CGSize, ground: UIColor, scale pixels: CGFloat) -> UIImage {
         let size = CGSize(width: frame.width * 1.05, height: frame.height * 1.05)
         let format = UIGraphicsImageRendererFormat()
         format.scale = pixels
@@ -174,11 +189,11 @@ final class ClipPicture: @unchecked Sendable {
         guard let now = slide(at: time), let context = UIGraphicsGetCurrentContext() else { return }
         context.saveGState()
         defer { context.restoreGState() }
-        UIBezierPath(roundedRect: Self.frame, cornerRadius: 36).addClip()
+        UIBezierPath(roundedRect: frame, cornerRadius: pages.isEmpty ? 0 : 36).addClip()
         func show(_ index: Int, alpha: Double) {
             let start = slides[index].start, end = index + 1 < slides.count ? slides[index + 1].start : length
             let closer = 0.05 * min(1, (time - start) / max(end - start, 1))
-            let r = Self.frame.insetBy(dx: -Self.frame.width * closer / 2, dy: -Self.frame.height * closer / 2)
+            let r = frame.insetBy(dx: -frame.width * closer / 2, dy: -frame.height * closer / 2)
             slides[index].image.draw(in: r, blendMode: .normal, alpha: alpha)
         }
         let shown = now == 0 ? 1 : min(1, (time - slides[now].start) / 0.35)
@@ -257,8 +272,8 @@ final class ClipPicture: @unchecked Sendable {
     }
 }
 
-/// The pictures of a clip, drawn, and the words at which they change.
-struct ClipSlides: @unchecked Sendable { var images: [UIImage]; var cues: [String] }
+/// The pictures of a clip, drawn, and the words at which they change, or the seconds when those are known.
+struct ClipSlides: @unchecked Sendable { var images: [UIImage]; var cues: [String]; var starts: [Double]? = nil }
 
 /// A clip, cut and mixed: all it takes to play it at once, and to make its video.
 struct ClipScore: @unchecked Sendable {
@@ -270,6 +285,8 @@ struct ClipScore: @unchecked Sendable {
     var length: Double
     var mood: ClipMood
     var slides: ClipSlides?
+    /// A small line at the bottom that says whose voice it is, when it is not the person's own.
+    var note: String? = nil
 
     static func bars(_ voice: [Float]) -> [CGFloat] {
         let count = 56
@@ -307,6 +324,29 @@ enum ClipRenderer {
         try ClipAudio.write(mix, to: sound)
         return ClipScore(title: title, words: plan.words.map { ClipPlan.Word(text: $0.text, start: $0.start + ClipAudio.intro) },
                          bars: ClipScore.bars(mix.voice), length: Double(mix.left.count) / ClipAudio.rate, mood: spec.mood, slides: slides)
+    }
+
+    static let computerVoice = "Told back by SlowClaw with a computer voice"
+
+    /// The quick part of a clip that a computer voice tells: `lines` are the sound files of its quotes, one per picture.
+    static func tell(_ spec: ClipSpec, title: String, lines: [URL], sound: URL, slides: ClipSlides?) throws -> ClipScore {
+        let (voice, times) = ClipAudio.line(up: try lines.map { try ClipAudio.read($0) })
+        let mix = ClipAudio.mix(voice: voice, music: ClipAudio.music(spec.mood))
+        try ClipAudio.write(mix, to: sound)
+        let at = times.map { ClipPlan.Cut(start: $0.start + ClipAudio.intro, end: $0.end + ClipAudio.intro) }
+        var slides = slides
+        slides?.starts = at.enumerated().map { $0 == 0 ? 0 : $1.start - 0.25 }
+        return ClipScore(title: title, words: zip(spec.quotes, at).flatMap { ClipPlan.spread($0, from: $1.start, to: $1.end) },
+                         bars: ClipScore.bars(mix.voice), length: Double(mix.left.count) / ClipAudio.rate, mood: spec.mood, slides: slides, note: computerVoice)
+    }
+
+    /// The same for a picture story that nobody speaks over: each picture stays as long as its words take to read. `texts` are those words.
+    static func silent(title: String, texts: [String], images: [UIImage], mood: ClipMood, sound: URL) throws -> ClipScore {
+        var starts: [Double] = [], length = 0.0
+        for text in texts { starts.append(length); length += ClipPlan.reading(text) }
+        length += 1
+        try ClipAudio.write(ClipAudio.tune(ClipAudio.music(mood), length: length), to: sound)
+        return ClipScore(title: title, words: [], bars: [], length: length, mood: mood, slides: ClipSlides(images: images, cues: [], starts: starts))
     }
 
     /// The slow part: draws every frame. `name` is what the video is called when shared. `folder` must exist.

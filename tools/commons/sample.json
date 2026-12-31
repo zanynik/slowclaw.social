@@ -84,7 +84,7 @@
    "kind": "card",
    "title": "One page each",
    "body": "Bring the page you would save from a fire.",
-   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#f1dfb8\"/></svg>",
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1080 1350\"><rect width=\"1080\" height=\"1350\" fill=\"#f1dfb8\"/><image href=\"picture:1bbab54b36c1ca6b5f27fff26176afdfb76ab1fd5f856963546456071eb6003b\" width=\"1080\" height=\"1350\"/></svg>",
    "caption": "",
    "summary": "What to bring to a reading group.",
    "ideas": [

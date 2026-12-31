@@ -2,7 +2,7 @@ import UIKit
 import WebKit
 
 /// Draws an agent's SVG picture into a UIImage, so it can be shown and shared like a photo.
-/// The SVG is checked first (`SVGCheck`); the web view runs no JavaScript, keeps no data,
+/// Painted pictures that it names are put in from this iPhone (`MadeFiles`). The SVG is checked first (`SVGCheck`); the web view runs no JavaScript, keeps no data,
 /// and refuses every load except the page itself, so nothing leaves the phone.
 @MainActor
 final class SVGRaster: NSObject, WKNavigationDelegate {
@@ -34,18 +34,20 @@ final class SVGRaster: NSObject, WKNavigationDelegate {
         webView = web
         defer { web.removeFromSuperview(); webView = nil }
 
+        let painted = !MadeFiles.names(in: svg).isEmpty
         let html = """
         <!DOCTYPE html><html><head><meta charset="utf-8">
         <meta name="viewport" content="width=\(Int(width)), initial-scale=1">
         <style>html,body{margin:0;padding:0;background:transparent}svg{display:block;width:\(Int(width))px;height:\(Int(height))px}</style>
-        </head><body>\(svg)</body></html>
+        </head><body>\(MadeFiles.filled(svg))</body></html>
         """
         let loaded = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             finished = c
             web.loadHTMLString(html, baseURL: nil)
         }
         guard loaded else { return nil }
-        try? await Task.sleep(nanoseconds: 150_000_000)
+        // A painted picture still has to be unpacked.
+        try? await Task.sleep(nanoseconds: painted ? 350_000_000 : 150_000_000)
         let snap = WKSnapshotConfiguration()
         snap.rect = CGRect(x: 0, y: 0, width: width, height: height)
         snap.afterScreenUpdates = true

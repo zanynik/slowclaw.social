@@ -23,6 +23,8 @@ enum Backup {
 
     static let files = ["store.json", "works.json", "atlas.json", "discover.json", "news.json", "open-stories.json"]
     private static let settings = "settings.plist", manifest = "backup.json", audio = "Recordings"
+    /// Painted pictures and spoken lines (`MadeFiles`), inside the data folder as well as in the backup.
+    private static let painted = "made"
 
     static var dataFolder: URL {
         (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory()))
@@ -58,6 +60,11 @@ enum Backup {
             // A link costs no space. A copy where links are not possible.
             do { try fm.linkItem(at: url, to: to) } catch { try fm.copyItem(at: url, to: to) }
             if url.pathExtension != "json" { count += 1 }
+        }
+        try fm.createDirectory(at: stage.appendingPathComponent(painted), withIntermediateDirectories: true)
+        for url in regularFiles(in: data.appendingPathComponent(painted)) {
+            let to = stage.appendingPathComponent(painted).appendingPathComponent(url.lastPathComponent)
+            do { try fm.linkItem(at: url, to: to) } catch { try fm.copyItem(at: url, to: to) }
         }
         try PropertyListSerialization.data(fromPropertyList: values.filter { keeps($0.key) }, format: .binary, options: 0)
             .write(to: stage.appendingPathComponent(settings))
@@ -143,10 +150,14 @@ enum Backup {
         let fm = FileManager.default
         try? fm.createDirectory(at: data, withIntermediateDirectories: true)
         try? fm.createDirectory(at: recordings, withIntermediateDirectories: true)
-        // The recordings first, so that no entry points to a file that is not there yet.
-        for url in regularFiles(in: folder.appendingPathComponent(audio)) {
-            let to = recordings.appendingPathComponent(url.lastPathComponent)
-            if !fm.fileExists(atPath: to.path) { try? fm.moveItem(at: url, to: to) }
+        let made = data.appendingPathComponent(painted, isDirectory: true)
+        try? fm.createDirectory(at: made, withIntermediateDirectories: true)
+        // The recordings and pictures first, so that nothing points to a file that is not there yet.
+        for (from, target) in [(audio, recordings), (painted, made)] {
+            for url in regularFiles(in: folder.appendingPathComponent(from)) {
+                let to = target.appendingPathComponent(url.lastPathComponent)
+                if !fm.fileExists(atPath: to.path) { try? fm.moveItem(at: url, to: to) }
+            }
         }
         for name in files {
             guard let theirs = read(name, in: folder), let backup = try? JSONSerialization.jsonObject(with: theirs) else { continue }

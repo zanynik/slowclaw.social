@@ -100,6 +100,9 @@ struct Block: Codable, Identifiable, Hashable {
     var gathers: [String]? = nil
     /// The pictures after `svg`, for a piece that people swipe through, or that a voice clip shows while it is heard.
     var slides: [String]? = nil
+    /// Of a story made on this iPhone: the `PictureLook` of its pictures, so that the next one gets another, and the mood for its music.
+    var look: String? = nil
+    var mood: ClipMood? = nil
 
     /// Every picture, in order.
     var pictures: [String] { svg.map { [$0] + (slides ?? []) } ?? [] }
@@ -134,7 +137,7 @@ struct Block: Codable, Identifiable, Hashable {
     func label(workKind: String?) -> String {
         if isBookIdea { return "Book idea" }
         if isProposal { return "Clip idea" }
-        if clip != nil { return "Voice clip" }
+        if let clip { return clip.spoken == nil ? "Voice clip" : "Said back to you" }
         if video != nil { return "Short film" }
         switch workKind {
         case "script": return "Scene"
@@ -405,6 +408,7 @@ final class WorksStore: ObservableObject {
         guard all.indices.contains(index), drawnSlides[key] == nil, !drawing.contains(key) else { return }
         drawing.insert(key)
         defer { drawing.remove(key) }
+        if let piece = b.commonsID { await MadeFiles.fetch(for: all[index], piece: piece) }
         if let img = await SVGRaster.render(all[index]), let data = img.jpegData(compressionQuality: 0.9) { drawnSlides[key] = UIImage(data: data) }
     }
 
@@ -480,6 +484,7 @@ final class WorksStore: ObservableObject {
         guard drawn[key] == nil, !drawing.contains(key) else { return }
         drawing.insert(key)
         defer { drawing.remove(key) }
+        if let piece = b.commonsID { await MadeFiles.fetch(for: svg, piece: piece) }
         if let img = await SVGRaster.render(svg) { drawn[key] = img }
     }
 
@@ -852,6 +857,8 @@ final class WorksStore: ObservableObject {
 /// only shapes and text; nothing that runs code or loads from elsewhere.
 enum SVGCheck {
     nonisolated static func isSafe(_ svg: String) -> Bool {
+        // A painted picture is only named, never loaded from anywhere but this iPhone (`MadeFiles`).
+        let svg = MadeFiles.plain(svg)
         guard svg.count <= 60_000,
               svg.range(of: #"^\s*<svg[\s>]"#, options: [.regularExpression, .caseInsensitive]) != nil else { return false }
         let stripped = svg.replacingOccurrences(of: #"xmlns(:xlink)?\s*=\s*"http://www\.w3\.org/[0-9]{4}/(svg|xlink)""#,

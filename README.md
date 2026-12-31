@@ -74,7 +74,12 @@ share. The agent makes at most two of each a day. Publish puts them in the commo
 
 **Picture stories** are several upright pictures to swipe through, with dots under them: an idea explained step by step, or a scene of a
 script told in pictures. At most two a day. The commons lists them on a page of their own, slowclaw.social/commons/picture-stories/. Share hands all pictures to another app in order, for example for an Instagram carousel.
-The open model makes them too, straight from a journal idea and without a script: 4 to 6 pictures in one place that change with the thought, at most two a week. They come into the Feed when the last picture is drawn.
+The open model makes them too, straight from a journal idea and without a script: 4 to 6 pictures in one place that change with the thought, at most two a week. They come into the Feed when the last picture is there. An image model paints them in one of six looks (gouache, ink,
+linocut, cut paper, clay, photograph): the open model takes the look that fits the story, the looks of the last two stories rest, and so does for longer
+the look of a story that was disliked. With Private AI on, or when the painter fails, they are drawn as simple shapes. **Make video** under a story turns it into a video with music, only when it is tapped.
+
+**Said back to you** is a clip of half a minute in which a computer voice tells one of your thoughts back to you, with 5 or 6 painted
+pictures and one comparison that you did not make, introduced as its own. At most two a week, in English, Spanish, French, Hindi, Italian and Portuguese, and not with Private AI. The clip says that it is a computer voice.
 
 **Projects** shows each collection as a cover with its title, the most recently worked on first, and the
 single pieces by kind. The top of the Feed shows when the agent last ran.
@@ -190,7 +195,7 @@ the old database and recordings are left in place).
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
 | `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261226090000_books.sql` adds books; `20261225100000_sealed_ai.sql` counts the use of the open model. |
-| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films), `commons-film` (plays films of published pieces), `open-model` (asks the open model through OpenRouter), `commons-check` (reads words before they are published), `sealed-ai` (passes locked requests to a sealed machine) and `account-delete`. |
+| `supabase/functions/` | `cloud-login` (Nostr-proof sign-in and key linking) and `cloud-qr` (two-minute relay for sealed browser sessions), `works-video` (stores the agent's films), `commons-film` (plays films of published pieces), `commons-picture` (keeps and shows the painted pictures of published pieces), `open-model` (asks the open model through OpenRouter, has pictures painted and lines read aloud), `commons-check` (reads words before they are published), `sealed-ai` (passes locked requests to a sealed machine) and `account-delete`. |
 | `.github/workflows/` | `pub-testflight.yml` (PR compile check and unit tests; TestFlight upload on `main`), `web-check.yml` (PR website smoke test), `pages.yml` (website deploy), `nightly-release.yml` (gate for `nightly/*` branches), `workflow-sanity.yml`. |
 
 ## Building

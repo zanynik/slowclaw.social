@@ -67,15 +67,18 @@ struct SlideFile: Transferable, Identifiable {
     let number: Int
     let name: String
     let svg: String
+    /// Its piece in the commons, where painted pictures come from that are not here yet.
+    var piece: String? = nil
     var id: Int { number }
 
     static func all(of b: Block) -> [SlideFile] {
         let name = VoiceClipStore.fileName(b.title.isEmpty ? "Slide" : b.title)
-        return b.pictures.enumerated().map { SlideFile(number: $0 + 1, name: name, svg: $1) }
+        return b.pictures.enumerated().map { SlideFile(number: $0 + 1, name: name, svg: $1, piece: b.commonsID) }
     }
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .png) { slide in
+            if let piece = slide.piece { await MadeFiles.fetch(for: slide.svg, piece: piece) }
             guard let data = await SVGRaster.render(slide.svg)?.pngData() else { throw CocoaError(.fileWriteUnknown) }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("slides-" + UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
