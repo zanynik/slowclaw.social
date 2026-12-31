@@ -1,10 +1,17 @@
 name: TestFlight for friends
 
-# Gives the newest TestFlight build to the group behind the public link and sends it to Apple's TestFlight check. Run it by
+# Gives a TestFlight build to the group behind the public link and sends it to Apple's TestFlight check. Run it by
 # hand from the Actions tab. It submits nothing to the App Store.
 
 on:
     workflow_dispatch:
+        inputs:
+            version:
+                description: "Version to send, such as 1.0.5. Empty: the newest build."
+                required: false
+            link_key:
+                description: "A public RSA key (base64 DER): only print the group's link, encrypted for it."
+                required: false
 
 permissions:
     contents: read
@@ -20,10 +27,12 @@ jobs:
         timeout-minutes: 15
         steps:
             - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-            - name: Send the newest build
+            - name: Send the build
               env:
                   ASC_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
                   ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
                   ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
                   APP_BUNDLE_ID: com.slowclaw.app
+                  VERSION: ${{ inputs.version }}
+                  LINK_KEY: ${{ inputs.link_key }}
               run: node tools/store/friends.mjs
