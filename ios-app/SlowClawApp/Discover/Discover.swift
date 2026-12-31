@@ -205,6 +205,12 @@ final class DiscoverStore: ObservableObject {
         return (try? JSONDecoder().decode(Old.self, from: data))?.history ?? []
     }
 
+    /// Whether this is a file that it can load (`Backup`).
+    static func reads(_ data: Data) -> Bool {
+        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
+        return (try? d.decode(Snapshot.self, from: data)) != nil
+    }
+
     private func scheduleSave() {
         saveTask?.cancel()
         saveTask = Task { [weak self] in

@@ -82,6 +82,71 @@ final class MiniLMTests: XCTestCase {
 
 // MARK: - To-dos
 
+final class BackupTests: XCTestCase {
+    private func journal(_ id: String, _ body: String, at: Double, deleted: Bool = false) -> [String: Any] {
+        ["id": id, "title": "", "body": body, "createdAt": 1.0, "updatedAt": at, "status": "ready", "organized": true, "deleted": deleted, "dirty": false]
+    }
+
+    func testJoiningKeepsTheNewerVersionAndDeletions() throws {
+        let here: [String: Any] = ["version": 1, "journals": [journal("a", "new", at: 5), journal("b", "", at: 5, deleted: true)], "mapped": ["a": 1]]
+        let old: [String: Any] = ["version": 0, "journals": [journal("a", "old", at: 2), journal("b", "back", at: 2), journal("c", "only there", at: 2)], "mapped": ["a": 0, "c": 1]]
+        let all = try XCTUnwrap(Backup.merged(here, old) as? [String: Any])
+        let rows = try XCTUnwrap(all["journals"] as? [[String: Any]])
+        XCTAssertEqual(rows.map { $0["body"] as? String }, ["new", "", "only there"])
+        XCTAssertEqual(all["version"] as? Int, 1)
+        XCTAssertEqual(all["mapped"] as? [String: Int], ["a": 1, "c": 1])
+    }
+
+    func testNoConsentOrSignInIsCarriedOver() {
+        XCTAssertTrue(Backup.keeps("slowclaw.open.read"))
+        for key in ["slowclaw.open.enabled", "slowclaw.open.private", "slowclaw.local.tokens", "slowclaw.nostr.linked-account", "slowclaw.lock", "AppleLanguages"] {
+            XCTAssertFalse(Backup.keeps(key), key)
+        }
+    }
+
+    /// Made on one iPhone, restored on an empty one, with everything in it.
+    @MainActor
+    func testABackupComesBackWhole() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let old = root.appendingPathComponent("old"), sound = root.appendingPathComponent("sound"), new = root.appendingPathComponent("new"), newSound = root.appendingPathComponent("newSound")
+        for f in [old, sound] { try fm.createDirectory(at: f, withIntermediateDirectories: true) }
+        let store = try JSONSerialization.data(withJSONObject: ["version": 1, "journals": [journal("a", "Hello", at: 5)], "items": [Any]()])
+        XCTAssertTrue(Store.reads(store))
+        try store.write(to: old.appendingPathComponent("store.json"))
+        let audio = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try audio.write(to: sound.appendingPathComponent("journal_1.m4a"))
+        for (folder, name, text) in [(old, "one.jpg", "theirs"), (old, "two.jpg", "theirs"), (new, "two.jpg", "here")] {
+            try fm.createDirectory(at: folder.appendingPathComponent("made"), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: folder.appendingPathComponent("made/" + name))
+        }
+
+        let file = try Backup.make(data: old, recordings: sound, settings: ["slowclaw.open.read": ["a": 1], "slowclaw.lock": true], entries: 1, version: "1", into: root)
+        let opened = try Backup.open(file)
+        XCTAssertEqual(opened.manifest.entries, 1)
+        XCTAssertEqual(opened.manifest.recordings, 1)
+        let suite = "backup-test-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite); Backup.discard(opened.folder) }
+        Backup.add(opened.folder, data: new, recordings: newSound, defaults: defaults)
+        XCTAssertEqual(try Data(contentsOf: newSound.appendingPathComponent("journal_1.m4a")), audio)
+        XCTAssertEqual(try Data(contentsOf: new.appendingPathComponent("made/one.jpg")), Data("theirs".utf8), "Painted pictures come along")
+        XCTAssertEqual(try Data(contentsOf: new.appendingPathComponent("made/two.jpg")), Data("here".utf8), "Nothing is overwritten")
+        let back = try JSONSerialization.jsonObject(with: Data(contentsOf: new.appendingPathComponent("store.json"))) as? [String: Any]
+        XCTAssertEqual((back?["journals"] as? [[String: Any]])?.first?["body"] as? String, "Hello")
+        XCTAssertEqual(defaults.dictionary(forKey: "slowclaw.open.read") as? [String: Int], ["a": 1])
+        XCTAssertNil(defaults.persistentDomain(forName: suite)?["slowclaw.lock"])
+    }
+
+    func testAnotherFileIsRefused() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".aar")
+        try Data("not a backup".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertThrowsError(try Backup.open(file))
+    }
+}
+
 final class AppLockTests: XCTestCase {
     func testLocksAfterAMinuteAway() {
         let left = Date(timeIntervalSince1970: 1_000_000)
@@ -458,32 +523,63 @@ final class ImportAndDiscoverTests: XCTestCase {
         }
     }
 
-    /// Sharing several memos at once used to crash after saving the first one.
+    /// Every recording shared at once becomes an entry, also when two have the same name.
     @MainActor
-    func testSharingSeveralRecordingsSavesEachOnce() throws {
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let inbox = root.appendingPathComponent("Inbox", isDirectory: true)
-        try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+    func testSharingSeveralRecordingsSavesEachOnce() async throws {
         let before = Set(Store.shared.journals.map(\.id))
         defer {
             for j in Store.shared.journals where !before.contains(j.id) { Store.shared.deleteJournal(j.id) }
-            try? fm.removeItem(at: root)
+            SharedInbox.waiting().forEach { SharedInbox.remove($0.id) }
         }
-        let batch = UUID().uuidString
-        func share(_ n: Int) throws {
-            try Data("\(batch) \(n)".utf8).write(to: inbox.appendingPathComponent("Memo \(n).m4a"))
+        let made = Date(timeIntervalSince1970: 1_700_000_000)
+        // Longer than one part, and not a round number of parts.
+        func audio(_ parts: Int) -> Data { Data((0..<(SharedInbox.partSize * parts + 77)).map { _ in UInt8.random(in: 0...255) }) }
+        func share(_ name: String, _ data: Data) throws {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            try data.write(to: file)
+            try SharedInbox.add(file, name: name + ".m4a", recordedAt: made)
         }
-        for n in 1...3 { try share(n) }
-        XCTAssertEqual(AudioImport.save(AudioImport.waitingFiles(in: inbox)), 3)
+        let hill = audio(4)
+        try share("River", audio(1))
+        try share("River", audio(2))
+        try share("Hill", hill)
+        XCTAssertEqual(SharedInbox.waiting().count, 3)
+        let first = await AudioImport.saveShared()
+        XCTAssertEqual(first, 3)
         let added = Store.shared.journals.filter { !before.contains($0.id) }
-        XCTAssertEqual(Set(added.map(\.title)), ["Memo 1", "Memo 2", "Memo 3"])
-        XCTAssertEqual(AudioImport.waitingFiles(in: inbox), [])
+        XCTAssertEqual(added.map(\.title).sorted(), ["Hill", "River", "River"])
+        XCTAssertTrue(added.allSatisfy { abs($0.createdAt.timeIntervalSince(made)) < 1 })
+        let saved = try XCTUnwrap(AudioRecorder.absoluteURL(forMediaRelativePath: added.first { $0.title == "Hill" }?.audioPath))
+        XCTAssertEqual(try Data(contentsOf: saved), hill)
+        XCTAssertEqual(SharedInbox.waiting(), [])
 
-        // Sharing one of them again adds nothing.
-        try share(2)
-        XCTAssertEqual(AudioImport.save(AudioImport.waitingFiles(in: inbox)), 0)
-        XCTAssertEqual(AudioImport.waitingFiles(in: inbox), [])
+        // Sharing one of them again adds nothing and leaves nothing behind.
+        try share("Hill", hill)
+        let again = await AudioImport.saveShared()
+        XCTAssertEqual(again, 0)
+        XCTAssertEqual(SharedInbox.waiting(), [])
+    }
+
+    /// Several long recordings at once: about 60 MB, two hours of voice memos.
+    func testLongRecordingsFitThroughTheHandOver() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let back = file.appendingPathExtension("back")
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: back)
+            SharedInbox.waiting().forEach { SharedInbox.remove($0.id) }
+        }
+        let data = Data(repeating: 7, count: 20_000_000)
+        try data.write(to: file)
+        for n in 1...3 { try SharedInbox.add(file, name: "Long \(n).m4a", recordedAt: .now) }
+        let waiting = SharedInbox.waiting()
+        XCTAssertEqual(waiting.count, 3)
+        for recording in waiting {
+            try? FileManager.default.removeItem(at: back)
+            try SharedInbox.write(recording, to: back)
+            XCTAssertEqual(try Data(contentsOf: back), data)
+        }
     }
 }
 

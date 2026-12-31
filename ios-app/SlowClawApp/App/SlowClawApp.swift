@@ -14,7 +14,11 @@ struct SlowClawApp: App {
     @StateObject private var local = LocalServer.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    init() { DailyNote.shared.start() }
+    init() {
+        // Before any store reads its file.
+        Backup.finishRestore()
+        DailyNote.shared.start()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -34,7 +38,7 @@ struct SlowClawApp: App {
                     atlas.onLocalChange = { CloudSync.shared.schedulePush() }
                     works.onLocalChange = { CloudSync.shared.schedulePush() }
                     discover.onLocalChange = { CloudSync.shared.schedulePush() }
-                    AudioImport.importInbox()
+                    AudioImport.importShared()
                     processor.start()
                     if local.enabled { local.start() }
                     PublishQueue.shared.resume()
@@ -49,7 +53,7 @@ struct SlowClawApp: App {
             switch phase {
             case .active:
                 DailyNote.shared.opened()
-                AudioImport.importInbox()
+                AudioImport.importShared()
                 processor.kick()
                 if local.enabled { local.start() }
                 PublishQueue.shared.resume()
@@ -141,12 +145,6 @@ struct RootView: View {
             Color.clear.fullScreenCover(isPresented: $showWelcome, onDismiss: {
                 if recordAfterWelcome { recordAfterWelcome = false; tab = .journal; showRecorder = true }
             }) { WelcomeView(record: $recordAfterWelcome) }
-        }
-        .onOpenURL { url in
-            // Recordings shared from Voice Memos or Files ("Open in SlowClaw"). Several can be
-            // shared at once, so take everything that is waiting, not only this file.
-            guard url.isFileURL else { return }
-            if AudioImport.importFiles([url]) + AudioImport.importInbox() > 0 { tab = .journal }
         }
         .onAppear {
             #if DEBUG

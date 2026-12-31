@@ -39,6 +39,7 @@ Read `README.md` first.
   - `App/` — `SlowClawApp.swift` (entry, tabs), `Models.swift`, `Store.swift` (the JSON store in
     Application Support), `SettingsView.swift`, `WelcomeView.swift` (first screens, invite code, Feed status), `Shortcuts.swift` ("Record a journal" App Intent),
     `DailyNote.swift` (the one local notification a day, off until turned on; fixed words only, never text of the person; call `plan()` after background work),
+    `Backup.swift` (one file with everything, joined to what is there at the next start; a new data file or `UserDefaults` key that matters goes into its lists),
     `AppLock.swift` (the lock, a window above everything; recording must keep working while it is locked),
     `LegacyImport.swift` (one-time read-only import from the old `slowclaw.sqlite`).
   - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → title and to-dos),
@@ -87,6 +88,9 @@ Read `README.md` first.
   - `Sync/` — `CloudSync.swift` (Supabase auth + PostgREST pull/push, dirty flags, server cursor),
     `LocalServer.swift` (Wi-Fi web server + JSON API for the local view), `QRScanner.swift`
     (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98).
+- `ios-app/SlowClawShare/` — the share extension ("Share → SlowClaw" for any number of recordings). It hands them
+  over through a shared keychain group (`Capture/SharedInbox.swift`, which says why); `AudioImport.importShared` makes
+  the entries when the app opens. In `SlowClaw.entitlements` the app's own group stays first: new keychain items go there.
 - `ios-app/Tests/` — unit tests; the PR check runs them on the simulator.
 - `web/` — static site, plain JS. Set text with `textContent` only (the `h()` helper does this).
   `slides.js` turns slideshows, here and in the commons. The front page is plain HTML in `index.html`, shown when nobody is
