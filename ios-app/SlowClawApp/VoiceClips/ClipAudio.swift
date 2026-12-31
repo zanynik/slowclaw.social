@@ -32,20 +32,24 @@ enum ClipAudio {
         let format = file.processingFormat
         let first = min(file.length, max(0, AVAudioFramePosition(start * format.sampleRate)))
         let last = min(file.length, end.map { AVAudioFramePosition($0 * format.sampleRate) } ?? file.length)
-        guard last > first, let source = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(last - first)),
+        guard last > first, let source = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 65_536),
               let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: AVAudioChannelCount(count), interleaved: false),
               let converter = AVAudioConverter(from: format, to: target) else { throw Problem.unreadable }
         file.framePosition = first
-        try file.read(into: source, frameCount: AVAudioFrameCount(last - first))
-        let capacity = AVAudioFrameCount(Double(source.frameLength) * rate / format.sampleRate) + 4096
+        let capacity = AVAudioFrameCount(Double(last - first) * rate / format.sampleRate) + 4096
         guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { throw Problem.unreadable }
-        var given = false, failure: NSError?
+        var failure: NSError?, unread: Error?
+        // Piece by piece until the end: one read of a compressed file may bring less than it was asked for.
         let status = converter.convert(to: out, error: &failure) { _, state in
-            if given { state.pointee = .endOfStream; return nil }
-            given = true
-            state.pointee = .haveData
-            return source
+            let left = last - file.framePosition
+            if left > 0 {
+                do { try file.read(into: source, frameCount: AVAudioFrameCount(min(left, 65_536))) } catch { unread = error; source.frameLength = 0 }
+                if source.frameLength > 0 { state.pointee = .haveData; return source }
+            }
+            state.pointee = .endOfStream
+            return nil
         }
+        if let unread { throw unread }
         guard status != .error, failure == nil, out.frameLength > 0, let data = out.floatChannelData else { throw failure ?? Problem.unreadable }
         return (0..<count).map { Array(UnsafeBufferPointer(start: data[$0], count: Int(out.frameLength))) }
     }

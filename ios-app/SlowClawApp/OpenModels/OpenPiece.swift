@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// What the open model can make from an entry. The same forms the works agent uses, without films.
 enum OpenKind: String, CaseIterable {
@@ -233,7 +233,17 @@ enum OpenCard {
 
     private static func letters(_ words: String) -> String? {
         guard let lines = lines(words), let longest = lines.map(\.count).max() else { return nil }
-        return text(lines, size: min(120, max(64, 1600 / max(1, longest)))) + signature
+        return text(lines, size: fitting(lines, size: min(120, max(64, 1600 / max(1, longest))))) + signature
+    }
+
+    /// Letters end here, so that nothing is cut at the edge or by a player that fills a narrow screen.
+    static let widest = 860.0
+
+    /// The size at which every line really fits: a line of wide letters needs more room than its length says.
+    static func fitting(_ lines: [String], size: Int) -> Int {
+        let font = UIFont(name: "Georgia", size: 100) ?? .systemFont(ofSize: 100)
+        let wide = lines.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return wide > 0 ? min(size, Int(widest / wide * 100)) : size
     }
 
     static func text(_ lines: [String], size: Int) -> String {

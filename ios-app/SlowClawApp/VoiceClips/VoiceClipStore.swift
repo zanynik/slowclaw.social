@@ -44,7 +44,7 @@ final class VoiceClipStore: ObservableObject {
     static func key(for b: Block) -> String? {
         guard let clip = b.clip else { return nil }
         // Clips without pictures keep the key they had.
-        return hash(([String(version), b.id, b.title, clip.journalID, clip.mood.rawValue] + clip.quotes + b.pictures + (b.pictures.isEmpty ? [] : clip.cues ?? []) + (clip.spoken ?? [])).joined(separator: "\u{1F}"))
+        return hash(([String(version), b.id, b.title, clip.journalID, clip.mood.rawValue] + clip.quotes + b.pictures + (b.pictures.isEmpty ? [] : clip.cues ?? []) + (clip.spoken.map { $0 + ["2"] } ?? [])).joined(separator: "\u{1F}"))
     }
 
     func state(of b: Block) -> State? { Self.key(for: b).flatMap { states[$0] } }
@@ -255,7 +255,7 @@ final class VoiceClipStore: ObservableObject {
     func film(slideshow b: Block) async throws -> URL {
         let pictures = b.pictures, mood = b.mood ?? .calm, title = b.title
         guard filming[b.id] == nil, !pictures.isEmpty else { throw CancellationError() }
-        let key = Self.hash((["slides", String(Self.version), title, mood.rawValue] + pictures).joined(separator: "\u{1F}"))
+        let key = Self.hash((["slides-2", String(Self.version), title, mood.rawValue] + pictures).joined(separator: "\u{1F}"))
         let folder = Self.folder(journal: b.journalIDs.first ?? b.id), done = folder.appendingPathComponent(key, isDirectory: true)
         let name = Self.fileName(title.isEmpty ? "Picture story" : title), video = done.appendingPathComponent(name + ".mp4")
         if FileManager.default.fileExists(atPath: video.path) { return video }

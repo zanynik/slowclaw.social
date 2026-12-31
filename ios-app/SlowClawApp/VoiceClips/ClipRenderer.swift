@@ -149,9 +149,10 @@ final class ClipPicture: @unchecked Sendable {
                     options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
         } else if !pages.isEmpty {
             centred.lineBreakMode = .byTruncatingTail
+            let font = Self.titleFont(title)
             NSAttributedString(string: title, attributes: [
-                .font: UIFont.systemFont(ofSize: 40, weight: .semibold), .foregroundColor: look.accent, .paragraphStyle: centred,
-            ]).draw(in: CGRect(x: 80, y: 86, width: size.width - 160, height: 54))
+                .font: font, .foregroundColor: look.accent, .paragraphStyle: centred,
+            ]).draw(in: CGRect(x: Self.edge, y: 113 - font.lineHeight / 2, width: size.width - 2 * Self.edge, height: ceil(font.lineHeight) + 4))
             if let note {
                 NSAttributedString(string: note, attributes: [
                     .font: UIFont.systemFont(ofSize: 28, weight: .medium), .foregroundColor: UIColor.white.withAlphaComponent(0.6), .paragraphStyle: centred,
@@ -164,8 +165,19 @@ final class ClipPicture: @unchecked Sendable {
     }
 
     static let frame = CGRect(x: 60, y: 170, width: 960, height: 1200)
-    /// Without a voice the pictures have the whole width.
-    static let alone = CGRect(x: 0, y: 285, width: 1080, height: 1350)
+    /// Without a voice they stand in the middle, away from the edges, which a player that fills a narrow screen cuts off.
+    static let alone = CGRect(x: 60, y: 360, width: 960, height: 1200)
+    /// Words keep this far from both sides, for the same reason.
+    static let edge: CGFloat = 110
+
+    /// A long title gets smaller letters, so that its end is not cut off.
+    static func titleFont(_ title: String) -> UIFont {
+        for points in stride(from: 40, to: 24, by: -2) {
+            let font = UIFont.systemFont(ofSize: CGFloat(points), weight: .semibold)
+            if (title as NSString).size(withAttributes: [.font: font]).width <= size.width - 2 * edge { return font }
+        }
+        return .systemFont(ofSize: 24, weight: .semibold)
+    }
 
     private static func fitted(_ image: UIImage, to frame: CGSize, ground: UIColor, scale pixels: CGFloat) -> UIImage {
         let size = CGSize(width: frame.width * 1.05, height: frame.height * 1.05)
@@ -189,10 +201,11 @@ final class ClipPicture: @unchecked Sendable {
         guard let now = slide(at: time), let context = UIGraphicsGetCurrentContext() else { return }
         context.saveGState()
         defer { context.restoreGState() }
-        UIBezierPath(roundedRect: frame, cornerRadius: pages.isEmpty ? 0 : 36).addClip()
+        UIBezierPath(roundedRect: frame, cornerRadius: 36).addClip()
         func show(_ index: Int, alpha: Double) {
             let start = slides[index].start, end = index + 1 < slides.count ? slides[index + 1].start : length
-            let closer = 0.05 * min(1, (time - start) / max(end - start, 1))
+            // A picture with words in it stays as it is: moving closer would push them over the edge.
+            let closer = pages.isEmpty ? 0 : 0.05 * min(1, (time - start) / max(end - start, 1))
             let r = frame.insetBy(dx: -frame.width * closer / 2, dy: -frame.height * closer / 2)
             slides[index].image.draw(in: r, blendMode: .normal, alpha: alpha)
         }
@@ -233,7 +246,7 @@ final class ClipPicture: @unchecked Sendable {
             if let current, i <= current { color = i == current ? look.accent : .white } else { color = UIColor.white.withAlphaComponent(0.34) }
             text.append(NSAttributedString(string: (i == 0 ? "" : " ") + w.text, attributes: [.foregroundColor: color]))
         }
-        let box = CGSize(width: Self.size.width - 180, height: height)
+        let box = CGSize(width: Self.size.width - 2 * Self.edge, height: height)
         var frame = CGRect.zero
         func set(_ points: Int) -> UIFont {
             let font = UIFont.systemFont(ofSize: CGFloat(points), weight: .bold)
@@ -253,7 +266,7 @@ final class ClipPicture: @unchecked Sendable {
                 if frame.height <= box.height, longest <= box.width { break }
             }
         }
-        text.draw(with: CGRect(x: 90, y: middle - frame.height / 2, width: box.width, height: ceil(frame.height) + 4),
+        text.draw(with: CGRect(x: Self.edge, y: middle - frame.height / 2, width: box.width, height: ceil(frame.height) + 4),
                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
     }
 

@@ -91,7 +91,7 @@ struct OpenStory: Codable, Equatable, Identifiable {
             let even = zip(words, all).map { w, lines in
                 (8...width).lazy.map { OpenCard.wrap(w, $0) }.first { $0.count <= lines.count && $0.allSatisfy { $0.count <= width } } ?? lines
             }
-            let size = min(96, 1600 / max(1, even.joined().map(\.count).max() ?? 1))
+            let size = OpenCard.fitting(Array(even.joined()), size: min(96, 1600 / max(1, even.joined().map(\.count).max() ?? 1)))
             return even.map { shade + OpenCard.text($0, size: size) }
         }
         return nil

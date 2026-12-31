@@ -805,6 +805,39 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertEqual(one.cuts.count, 2)
     }
 
+    func testTheLastWordIsHeardToItsEnd() throws {
+        let t = spoken("one two three four five six seven eight nine ten eleven"), end = t.words[9].end
+        // The tenth word sounds on for 60 ms after the end that the transcript gives.
+        let p = try ClipPlan.make(["one two three four five six seven eight nine ten"], transcript: t, duration: 9) { part in
+            let levels = (0..<Int(part.length / 0.01)).map { abs(part.start + (Double($0) + 0.5) * 0.01 - (end + 0.1)) < 0.011 ? Float(0.001) : 0.2 }
+            return ClipPlan.Loudness(start: part.start, levels: levels, quiet: [])
+        }
+        XCTAssertEqual(try XCTUnwrap(p.cuts.last).end, end + 0.1, accuracy: 0.02)
+        XCTAssertEqual(try XCTUnwrap(p.cuts.first).start, 0.35, accuracy: 0.11)
+    }
+
+    /// A real line of the computer voice (Kokoro), as the server sends it: read to its last word.
+    func testASpokenLineIsReadWhole() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "spoken-line", withExtension: "mp3"))
+        let all = try ClipAudio.read(url)
+        XCTAssertEqual(Double(all.count) / ClipAudio.rate, 3.46, accuracy: 0.1)
+        XCTAssertEqual(Double(ClipAudio.trim(all).count) / ClipAudio.rate, 3.12, accuracy: 0.1)
+        XCTAssertEqual(Double(try ClipAudio.read(url, from: 1, to: 2).count) / ClipAudio.rate, 1, accuracy: 0.05)
+    }
+
+    func testWordsStayAwayFromTheEdges() throws {
+        for line in ["MOMENTUM MAKES A MAN", "What makes women warm", "one", "Whom would we welcome"] {
+            let size = OpenCard.fitting([line], size: 96)
+            let font = try XCTUnwrap(UIFont(name: "Georgia", size: CGFloat(size)))
+            XCTAssertLessThanOrEqual((line as NSString).size(withAttributes: [.font: font]).width, OpenCard.widest + 1, line)
+        }
+        XCTAssertEqual(OpenCard.fitting(["one"], size: 96), 96)
+        let room = ClipPicture.size.width - 2 * ClipPicture.edge, long = "Boundaries are useful lines and not walls between us"
+        XCTAssertLessThanOrEqual((long as NSString).size(withAttributes: [.font: ClipPicture.titleFont(long)]).width, room)
+        XCTAssertEqual(ClipPicture.titleFont("Benches").pointSize, 40)
+        XCTAssertTrue(ClipPicture.alone.minX >= 60 && ClipPicture.alone.maxX <= 1020)
+    }
+
     func testCutsFallInTheQuietestMoment() {
         var levels = [Float](repeating: 0.2, count: 100)
         levels[53] = 0.01
