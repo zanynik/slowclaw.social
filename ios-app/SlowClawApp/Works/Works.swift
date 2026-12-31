@@ -463,15 +463,23 @@ final class WorksStore: ObservableObject {
         if let r = b.title.range(of: #"^((Chapter|Scene|Part|Act|Episode) \d+|(Prologue|Epilogue|Foreword|Afterword|Preface|Introduction)\b)"#, options: [.regularExpression, .caseInsensitive]) {
             return (w, String(b.title[r]))
         }
-        guard ["book", "script"].contains(w.kind), let i = blocks(in: w.id).firstIndex(where: { $0.id == b.id }) else { return (w, b.label(workKind: w.kind)) }
-        return (w, (w.kind == "book" ? "Chapter " : "Scene ") + String(i + 1))
+        guard ["book", "script"].contains(w.kind) else { return (w, b.label(workKind: w.kind)) }
+        // Counts on from the last piece that says its own number.
+        var n = 0
+        for x in blocks(in: w.id) {
+            let said = x.title.range(of: #"^(Chapter|Scene) \d+"#, options: [.regularExpression, .caseInsensitive]).flatMap { Int(x.title[$0].split(separator: " ")[1]) }
+            n = said ?? n + 1
+            if x.id == b.id { break }
+        }
+        return (w, (w.kind == "book" ? "Chapter " : "Scene ") + String(n))
     }
 
     /// The pieces that can go into a collection: finished, not turned down, and not gathered into another one.
-    /// What the open model made stays on this phone, so it only fits into books that do, too. A new book can become either.
+    /// What the open model made stays on this phone, but can go on a book of the works agent: only its place there is kept here.
+    /// The other way round it does not fit.
     func canGather(into book: String?) -> [Block] {
         cards.filter { b in
-            !b.isIdea && (book == nil || b.isOpen == book!.hasPrefix(Block.openPrefix)) && b.workID != book && b.bookID == nil && thumb(on: b) != .down
+            !b.isIdea && (b.isOpen || book?.hasPrefix(Block.openPrefix) != true) && b.workID != book && b.bookID == nil && thumb(on: b) != .down
         }
     }
 
@@ -589,13 +597,24 @@ final class WorksStore: ObservableObject {
             Task { await BookShelf.shared.drawCovers() }
             return book
         }
+        // The whole order goes along, so that both sides count the same places. The database skips the pieces that are only here.
         guard let book = try await CloudSync.shared.value("book_save", ["p_work": id.map { $0 as Any } ?? NSNull(), "p_title": clean, "p_blocks": pieces]) as? String else {
             throw CloudSync.CloudError(message: "The book was not saved. Try again later.")
         }
         // Shown at once; the rows the server made take its place with the next sync.
         gather(pieces, into: book, title: clean, at: work(book)?.updatedAt ?? Date(timeIntervalSince1970: 0))
+        BookShelf.changed(book)
         onLocalChange?()
         return book
+    }
+
+    /// Puts a new chapter at the end of a book.
+    func join(_ piece: String, to book: String) {
+        guard work(book) != nil, let i = blocks.firstIndex(where: { $0.id == piece && $0.isOpen && !$0.deleted }) else { return }
+        blocks[i].bookPosition = (blocks(in: book).last?.place ?? 0) + 10
+        blocks[i].bookID = book
+        BookShelf.changed(book)
+        scheduleSave()
     }
 
     /// What `book_save` does in the database, for what this phone shows.
@@ -649,11 +668,11 @@ final class WorksStore: ObservableObject {
         scheduleSave()
     }
 
-    /// A book that exists only on this phone gets its cover, or a word on what it misses.
+    /// A book gets its cover, or a word on what it misses. One in the database keeps its time, so that its next change there still wins.
     func update(book id: String, _ change: (inout Work) -> Void) {
-        guard id.hasPrefix(Work.openBook), let i = works.firstIndex(where: { $0.id == id && !$0.deleted }) else { return }
+        guard let i = works.firstIndex(where: { $0.id == id && !$0.deleted }) else { return }
         change(&works[i])
-        works[i].updatedAt = Date()
+        if id.hasPrefix(Work.openBook) { works[i].updatedAt = Date() }
         scheduleSave()
     }
 
@@ -740,6 +759,14 @@ final class WorksStore: ObservableObject {
         if let i = works.firstIndex(where: { $0.id == r.id }) {
             guard r.updatedAt >= works[i].updatedAt else { return }
             works[i] = r
+            // Taken apart somewhere else: the pieces that are only on this phone go back, too.
+            if r.deleted, blocks.contains(where: { $0.isOpen && $0.bookID == r.id }) {
+                for k in blocks.indices where blocks[k].isOpen && blocks[k].bookID == r.id {
+                    blocks[k].bookID = nil
+                    blocks[k].bookPosition = nil
+                }
+                BookShelf.changed(r.id)
+            }
         } else { works.append(r) }
         scheduleSave()
     }

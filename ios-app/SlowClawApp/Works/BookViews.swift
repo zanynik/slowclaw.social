@@ -141,8 +141,8 @@ struct BookSheet: View {
 
     var body: some View {
         let ids = Set(chosen.map(\.id))
-        // Pieces of the open model and older ones of the works agent live in different places, so a book holds one sort.
-        let sort = chosen.first?.isOpen
+        // Pieces of the open model and older ones of the works agent live in different places, so a new book holds one sort.
+        let sort = workID == nil ? chosen.first?.isOpen : nil
         let more = works.canGather(into: workID).filter { !ids.contains($0.id) && (sort == nil || $0.isOpen == sort) }
         // Pieces that a book was written with stay in it; gathered ones can go back.
         let canTakeApart = workID != nil && !chosen.isEmpty && !works.blocks.contains { $0.workID == workID && !$0.deleted }
