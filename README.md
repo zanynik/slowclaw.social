@@ -79,6 +79,9 @@ The open model makes them too, straight from a journal idea and without a script
 **Projects** shows each collection as a cover with its title, the most recently worked on first, and the
 single pieces by kind. The top of the Feed shows when the agent last ran.
 
+While you talk, the iPhone writes along in a fast mode. After Stop it goes over the recording again in a slower, more accurate one, on the phone too, and that text
+takes the place of the first before anything else reads the entry. It listens for the first language in the iPhone's settings, in the variety set there (for example English (India)).
+
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
 

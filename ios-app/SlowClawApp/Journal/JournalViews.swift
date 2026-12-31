@@ -238,6 +238,8 @@ struct JournalDetailView: View {
                         } else {
                             Label(j.status == .transcribing ? "Transcribing…" : "Cleaning up…", systemImage: "hourglass")
                                 .foregroundStyle(.secondary)
+                            // What was heard while recording, until the careful transcript takes its place.
+                            if !j.body.isEmpty { Text(j.body).foregroundStyle(.secondary) }
                         }
                     } footer: {
                         let words = bodyText.split(whereSeparator: \.isWhitespace).count

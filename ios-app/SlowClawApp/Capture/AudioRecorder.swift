@@ -332,12 +332,8 @@ final class AudioRecorder: NSObject, ObservableObject {
         if let completed = await session?.stop(), !completed.isEmpty {
             transcript = completed
             if shared.timingReliable, let timing = session?.timedTranscript(), let url = recordedFileURL {
+                // Quiet gaps are cut by `Processor`, once the careful mode has heard the recording too.
                 try? TimedTranscriptStore.save(timing, for: url)
-                do {
-                    _ = try await RecordingSilence.trim(url, timing: timing)
-                } catch {
-                    errorMessage = "Recording saved, but quiet gaps could not be removed."
-                }
             }
         } else if session != nil {
             // A failed/undrained live session cannot vouch for a partial
