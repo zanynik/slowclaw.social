@@ -3,7 +3,8 @@ import Foundation
 
 /// Books of the open model's pieces. When several pieces circle the same idea, the open model proposes a book of them; later
 /// it puts new pieces that belong to a book the person has into it. It also draws the covers. And it keeps the public side of
-/// a book in step, once a chapter of it is published. Books that the works agent once made are kept by the database.
+/// a book in step, once a chapter of it is published. Books that the works agent once made are kept by the database, but go on
+/// growing here: a new chapter stays on this phone and only knows its place in the book.
 @MainActor
 final class BookShelf: ObservableObject {
     static let shared = BookShelf()
@@ -24,9 +25,10 @@ final class BookShelf: ObservableObject {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
-    private func books() -> [Work] {
-        WorksStore.shared.collections().filter { $0.id.hasPrefix(Work.openBook) }
-    }
+    private func books() -> [Work] { WorksStore.shared.collections().filter(Self.grows) }
+
+    /// What a new piece can go on: a book, or a series of essays. A script or a letter is written in another way.
+    nonisolated static func grows(_ w: Work) -> Bool { w.id.hasPrefix(Work.openBook) || (w.isCollection && ["book", "essay"].contains(w.kind)) }
 
     /// Whether a look is worth a request: something new since the last one, and either a book it may go into or enough for a first one.
     nonisolated static func shouldLook(newest: Date?, last: Date?, pieces: Int, books: Int, mayPropose: Bool) -> Bool {
@@ -61,7 +63,7 @@ final class BookShelf: ObservableObject {
                 let book = shelf[j.book], piece = pieces[j.piece]
                 // The person may have moved it, or taken the book apart, meanwhile.
                 guard works.work(book.id) != nil, works.canGather(into: nil).contains(where: { $0.id == piece.id }) else { continue }
-                _ = try? await works.saveBook(book.id, title: works.work(book.id)?.title ?? book.title, pieces: works.blocks(in: book.id).map(\.id) + [piece.id])
+                works.join(piece.id, to: book.id)
                 if !j.missing.isEmpty { works.update(book: book.id) { $0.gaps = j.missing } }
             }
             let joined = Set(answer.joins.map(\.piece))
@@ -169,7 +171,6 @@ final class BookShelf: ObservableObject {
     }
 
     static func changed(_ book: String) {
-        guard book.hasPrefix(Work.openBook) else { return }
         shared.waiting.insert(book)
         Task { await shared.push() }
     }
@@ -182,15 +183,27 @@ final class BookShelf: ObservableObject {
         while let id = waiting.first {
             waiting.remove(id)
             let works = WorksStore.shared
-            let out = works.blocks(in: id).filter { $0.commonsID != nil }.map(\.id)
+            let mine = id.hasPrefix(Work.openBook)
+            // The database places its own pieces.
+            let published = works.blocks(in: id).filter { $0.commonsID != nil && $0.isOpen }, out = published.map(\.id)
             guard let w = works.works.first(where: { $0.id == id }), !out.isEmpty || shown.contains(id) else { continue }
             // Exactly the words that are sent below: the server compares them.
             let words = [w.title, w.summary, w.cover ?? ""], print = Self.fingerprint(words)
             do {
-                if !out.isEmpty, passed[id] != print { try await CloudSync.shared.check([words], book: true) }
-                _ = try await CloudSync.shared.value("commons_book_mine", [
-                    "p_work": id, "p_title": w.title, "p_summary": w.summary, "p_svg": w.cover.map { $0 as Any } ?? NSNull(), "p_blocks": out,
-                ])
+                if mine {
+                    if !out.isEmpty, passed[id] != print { try await CloudSync.shared.check([words], book: true) }
+                    _ = try await CloudSync.shared.value("commons_book_mine", [
+                        "p_work": id, "p_title": w.title, "p_summary": w.summary, "p_svg": w.cover.map { $0 as Any } ?? NSNull(), "p_blocks": out,
+                    ])
+                } else {
+                    let places: [String: Any] = ["p_work": id, "p_places": Dictionary(uniqueKeysWithValues: published.map { ($0.id, $0.place) })]
+                    do { _ = try await CloudSync.shared.value("commons_book_places", places) }
+                    catch let error as CloudSync.CloudError where error.message == "NOT_CHECKED" {
+                        // Only a book without a page yet, or with new words.
+                        try await CloudSync.shared.check([words], book: true)
+                        _ = try await CloudSync.shared.value("commons_book_places", places)
+                    }
+                }
                 passed[id] = out.isEmpty ? nil : print
                 refused[id] = nil
                 if out.isEmpty { shown.remove(id) } else { shown.insert(id) }

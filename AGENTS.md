@@ -61,6 +61,7 @@ Read `README.md` first.
     `blocks.slides` are the pictures after `svg`: `SlidesView.swift` swipes and shares them; on a voice clip the video shows them.
     A collection (any work but `card`, `post`, `video`) holds its own blocks and those gathered into it (`blocks.book_id`): use `homeID`, not `workID`, for where
     a piece is shown. A block with `gathers` is an idea for a book. Making one goes through `book_save`; one of open-model pieces (`open:book:`) stays on the phone.
+    An open-model piece can also go on a book or essay series of the database: only the phone knows its place, and `commons_book_places` tells the commons.
   - `VoiceClips/` — clips in the owner's own voice. The works agent names a passage, a mood and the words at which its pictures change (`blocks.clip`);
     `ClipPlan.swift` finds the words in the timed transcript and plans the cuts, `ClipAudio.swift` mixes voice
     and music, `ClipRenderer.swift` draws the video, `ClipStage.swift` plays a clip whose video is not made yet, `VoiceClipStore.swift` makes them one at a time and shows

@@ -1021,7 +1021,13 @@ function placement(b) {
   const said = PART.exec(b.title || '');
   if (said) return { work: w, part: said[0] };
   if (w.kind !== 'book' && w.kind !== 'script') return { work: w, part: null };
-  return { work: w, part: (w.kind === 'book' ? 'Chapter ' : 'Scene ') + (workBlocks(w.id).findIndex(x => x.id === b.id) + 1) };
+  // Counts on from the last piece that says its own number.
+  let n = 0;
+  for (const x of workBlocks(w.id)) {
+    n = Number(/^(?:chapter|scene) (\d+)/i.exec(x.title || '')?.[1] ?? n + 1);
+    if (x.id === b.id) break;
+  }
+  return { work: w, part: (w.kind === 'book' ? 'Chapter ' : 'Scene ') + n };
 }
 function topLine(b, w) {
   const kind = isProposal(b) ? 'Clip idea' : b.clip ? 'Voice clip' : safeClip(b.video) ? 'Short film' : w.kind === 'card' && slidesOf(b) ? 'Picture story' : KIND_NAME[w.kind] || 'Document';

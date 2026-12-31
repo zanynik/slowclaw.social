@@ -131,6 +131,9 @@ order under one cover. A book, a script and a series of essays all work the same
 one in Projects. Pieces keep what they are, so a book can be taken apart again. Each chapter has its own Publish button: the
 book's page in the commons appears with the first one and grows with the rest. See `supabase/migrations/20261226090000_books.sql`.
 
+When a new piece clearly carries a book or a series of essays further, the open model puts it at the end. Books from the time of the works
+agent grow this way, too: they stay in the database, while the new chapters are only on the iPhone, and on the book's page once published.
+
 ### The commons
 
 The commons holds what people published from SlowClaw. **Published pieces travel, journals never do.**

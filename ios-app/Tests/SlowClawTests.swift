@@ -1860,6 +1860,30 @@ final class BookTests: XCTestCase {
         XCTAssertEqual(store.blocks(in: "essays" + name).map(\.id), [one, two])
     }
 
+    /// A book of the works agent goes on with pieces that are only on this phone.
+    @MainActor func testAnOlderBookGoesOn() throws {
+        let name = UUID().uuidString.lowercased(), store = try shelf([("book" + name, "book"), ("script" + name, "script")])
+        let book = "book" + name, one = "a" + name, new = "open:new-" + name
+        store.applyRemote(block: try block("p" + name, book, 10, title: "Prologue"))
+        store.applyRemote(block: try block(one, book, 20, title: "Chapter 1 — Arrival"))
+        store.saveOpen(try block(new, OpenKind.piece.workID, 10, title: "The Edge"), kind: .piece)
+        XCTAssertTrue(BookShelf.grows(try XCTUnwrap(store.work(book))))
+        XCTAssertFalse(BookShelf.grows(try XCTUnwrap(store.work("script" + name))))
+        XCTAssertTrue(store.canGather(into: book).contains { $0.id == new })
+        let time = store.work(book)?.updatedAt
+
+        store.join(new, to: book)
+        XCTAssertEqual(store.blocks(in: book).map(\.id), ["p" + name, one, new])
+        XCTAssertEqual(store.blocks.first { $0.id == new }.flatMap { store.placement(of: $0)?.part }, "Chapter 2")
+        store.update(book: book) { $0.gaps = "Who pays?" }
+        XCTAssertEqual(store.work(book)?.gaps, "Who pays?")
+        XCTAssertEqual(store.work(book)?.updatedAt, time, "the next change in the database still wins")
+
+        // Taken apart on the website: the piece is not lost.
+        store.applyRemote(work: try XCTUnwrap(WorksStore.work(from: ["id": book, "title": "t", "kind": "book", "deleted": true, "created_at": "2026-12-19T10:00:00Z", "updated_at": "2026-12-30T10:00:00Z"])))
+        XCTAssertNil(store.blocks.first { $0.id == new }?.bookID)
+    }
+
     func testBookRowsRoundTrip() throws {
         let b = try block("b1", "w1", 10, more: ["book_id": "w2", "book_position": 30, "surfaced_at": "2026-12-20T10:00:00Z"])
         XCTAssertEqual(b.homeID, "w2")
