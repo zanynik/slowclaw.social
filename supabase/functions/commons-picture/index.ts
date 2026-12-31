@@ -4,6 +4,7 @@
 //   GET  /commons-picture/<piece id>/<hash>.jpg  sends anyone on to it, while that piece is live and shows it
 // The files lie in the owner's folder of the private bucket, so they go when the account is deleted.
 import {admin,optional,Problem,rpc,user} from '../_shared/http.ts';
+import {base64,mayShow} from '../_shared/look.ts';
 const BUCKET='slowclaw-works',MAX=1_500_000;
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 
@@ -24,7 +25,18 @@ async function store(req:Request){
  const bytes=await read(req,MAX);
  if(!isJpeg(bytes))throw new Problem('NOT_A_JPEG');
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
- const {error}=await db.storage.from(BUCKET).upload(`${uid}/pictures/${hash}.jpg`,new Blob([bytes],{type:'image/jpeg'}),{contentType:'image/jpeg',upsert:true});
+ const path=`${uid}/pictures/${hash}.jpg`;
+ // Whatever lies there was looked at when it came in, so it is there only when it may be public. Sending it again costs nothing.
+ const {data:there}=await db.storage.from(BUCKET).exists(path);
+ if(there)return json({hash});
+ const key=Deno.env.get('OPENROUTER_API_KEY')?.trim();
+ if(!key)throw new Problem('CHECK_FAILED',503);
+ // At most 30 checks a day, words included, so that nobody can have pictures looked at for nothing.
+ const may=await rpc<string>(db,'commons_check_take',{p_user:uid});
+ if(may!=='OK')throw new Problem(may,may==='TOO_MANY'?429:403);
+ const spent=(prompt:number,completion:number,cost:number)=>db.rpc('sealed_ai_record',{p_user:uid,p_prompt:prompt,p_completion:completion,p_cost:cost,p_search:false});
+ if(!await mayShow(key,base64(bytes),spent))throw new Problem('PICTURE_REFUSED',422);
+ const {error}=await db.storage.from(BUCKET).upload(path,new Blob([bytes],{type:'image/jpeg'}),{contentType:'image/jpeg',upsert:true});
  if(error)throw new Problem('STORAGE_FAILED',503);
  return json({hash});
 }

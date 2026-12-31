@@ -2,8 +2,9 @@
 // Unlike sealed-ai, this function, OpenRouter and the host can read the text while they work on it. So it keeps
 // nothing: never log or store a request, an answer or an error's text here. Only counts and cost are kept.
 // The app sends words and says how hard to think; the models, the hosts and the limits are set here.
-// /ask and /search answer with words, /picture paints one picture, /speak reads up to eight lines aloud.
+// /ask and /search answer with words, /picture paints one picture and looks at it before it gives it out, /speak reads up to eight lines aloud.
 import {admin,body,optional,Problem,string,user} from '../_shared/http.ts';
+import {base64,mayShow} from '../_shared/look.ts';
 
 // The version is named on purpose: the plain name stays on the first one, from September 2026, which costs more.
 const API='https://openrouter.ai/api/v1',MODEL='deepseek/deepseek-v4.1-flash-1214';
@@ -86,11 +87,6 @@ async function send(key:string,path:string,value:Item,refusable=false):Promise<R
  if(r.status===402)throw new Problem('OUT_OF_CREDIT',503);
  throw new Problem('MODEL_FAILED',502);
 }
-function base64(bytes:Uint8Array){
- let s='';
- for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
- return btoa(s);
-}
 
 async function handle(req:Request):Promise<Response>{
  const path=new URL(req.url).pathname.replace(/^.*?\/open-model(?=\/|$)/,'');
@@ -113,6 +109,8 @@ async function handle(req:Request):Promise<Response>{
   const v=await (await send(key,'/images',ask.value!,true)).json() as Item,u=v.usage||{},image=v.data?.[0]?.b64_json;
   await record(u.prompt_tokens||0,u.completion_tokens||0,typeof u.cost==='number'&&u.cost>0?u.cost:PICTURE_COST);
   if(typeof image!=='string'||!image)throw new Problem('MODEL_FAILED',502);
+  // The app treats this like a refusal of the painter: it draws the picture instead, or leaves it out.
+  if(!await mayShow(key,image,record))throw new Problem('REFUSED',422);
   return json({image});
  }
  if('voice' in ask){

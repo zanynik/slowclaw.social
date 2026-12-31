@@ -24,6 +24,7 @@ struct SettingsView: View {
     @State private var deleteMessage: String?
     @ObservedObject private var writer = OpenWriter.shared
     @AppStorage(OpenModel.privateKey) private var privateAI = false
+    @AppStorage(OpenModel.makersKey) private var makers = false
 
     static let privacy = URL(string: "https://slowclaw.social/privacy/")!
     static let terms = URL(string: "https://slowclaw.social/terms/")!
@@ -94,6 +95,7 @@ struct SettingsView: View {
             } else {
                 Button { joining = true } label: { Label("Turn on my Feed", systemImage: "sparkles.rectangle.stack") }
             }
+            if writer.enabled, !privateAI { Toggle("Painted pictures and computer voice", isOn: $makers) }
             Toggle("Private AI", isOn: $privateAI)
         } header: {
             Text("Your Feed")

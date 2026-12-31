@@ -120,6 +120,8 @@ struct JoinFeed: View {
             do {
                 if !cloud.signedIn { try await cloud.signInPrivately() }
                 try await cloud.join(code: hasCode ? code.trimmingCharacters(in: .whitespaces) : "")
+                // What was agreed to here names the painter and the voice, but not when it was about the sealed machine.
+                if !privateAI { UserDefaults.standard.set(true, forKey: OpenModel.makersKey) }
                 writer.enabled = true
                 done()
             } catch { problem = error.localizedDescription }
@@ -158,6 +160,30 @@ struct JoinSheet: View {
     }
 }
 
+/// Asks once whether pictures may be painted and lines read aloud, when the Feed was turned on before that existed.
+struct AskMakers: View {
+    @ObservedObject private var writer = OpenWriter.shared
+    @AppStorage(OpenModel.privateKey) private var privateAI = false
+    /// Nil until there is an answer. Settings has a switch for it, too.
+    @AppStorage(OpenModel.makersKey) private var answer: Bool?
+
+    var body: some View {
+        if writer.mapsIdeas, !privateAI, answer == nil {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Painted pictures and a voice", systemImage: "paintpalette").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(OpenModel.makers).font(.subheadline)
+                Button("Agree and use both") { answer = true }.buttonStyle(.borderedProminent)
+                Button("No, keep simple drawings") { answer = false }.buttonStyle(.bordered)
+                Link("Privacy", destination: SettingsView.privacy).font(.footnote)
+            }
+            .buttonStyle(.borderless)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+}
+
 /// On top of the Feed of a phone-only account: what is being made right now, and the question the last entry left open.
 struct OpenStatus: View {
     @EnvironmentObject private var cloud: CloudSync
@@ -184,6 +210,7 @@ struct OpenStatus: View {
             .padding(14)
             .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
         }
+        AskMakers()
         if cloud.phoneOnly || writer.mapsIdeas {
             if writer.working || processor.activity != nil {
                 HStack(spacing: 10) {

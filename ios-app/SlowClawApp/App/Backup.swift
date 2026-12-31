@@ -36,7 +36,7 @@ enum Backup {
     /// What the app remembers about its own work. Not whether the Feed is on: that is agreed to on each iPhone. No sign-in, no lock.
     static func keeps(_ key: String) -> Bool {
         if ["slowclaw.commons.name", "slowclaw.commons.author", "slowclaw.auto-organize-since", "slowclaw.todos.caught-up"].contains(key) { return true }
-        return key.hasPrefix("slowclaw.open.") && !["slowclaw.open.enabled", "slowclaw.open.private"].contains(key)
+        return key.hasPrefix("slowclaw.open.") && !["slowclaw.open.enabled", "slowclaw.open.private", OpenModel.makersKey].contains(key)
     }
 
     // MARK: - Making one
