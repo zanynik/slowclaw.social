@@ -66,11 +66,12 @@ enum Transcriber {
     /// whole recording as one time-coded stream. This is Apple's long-form
     /// path and avoids application-level slicing. The forced-on-device legacy
     /// recognizer is only a fallback if the modern model cannot run.
+    /// `olderToo` false leaves that fallback out and returns "" instead.
     /// Audio never leaves the device on either path.
     ///
     /// Thread-safe: blocking recognition runs on the calling thread; callers
     /// await it off the main actor (e.g. inside a Task.detached).
-    static func transcribe(url: URL, requireTiming: Bool = false, diagnostic: (@Sendable (String) -> Void)? = nil) async -> String {
+    static func transcribe(url: URL, requireTiming: Bool = false, olderToo: Bool = true, diagnostic: (@Sendable (String) -> Void)? = nil) async -> String {
         let didStart = url.startAccessingSecurityScopedResource()
         defer { if didStart { url.stopAccessingSecurityScopedResource() } }
 
@@ -85,7 +86,7 @@ enum Transcriber {
             let modern = await transcribeWithAnalyzer(url: url, diagnostic: diagnostic)
             if !modern.isEmpty && (!requireTiming || TimedTranscriptStore.load(for: url) != nil) { return modern }
         }
-        return await LegacyTranscriber.transcribe(url: url)
+        return olderToo ? await LegacyTranscriber.transcribe(url: url) : ""
     }
 
     /// The SpeechAnalyzer file fallback, isolated so the wrapper above can
@@ -283,17 +284,28 @@ enum Transcriber {
     /// keeps the model outside the app bundle and updates it independently.
     @available(iOS 26.0, *)
     private static func supportedCurrentLocale() async throws -> Locale {
-        let requested = Locale.current
-        let requestedID = requested.identifier(.bcp47)
-        let requestedLanguage = requested.language.languageCode?.identifier
-        let supported = await SpeechTranscriber.supportedLocales
-        guard let locale = supported.first(where: { $0.identifier(.bcp47) == requestedID })
-            ?? supported.first(where: {
-                $0.language.languageCode?.identifier == requestedLanguage
-            }) else {
-            throw SetupError.unsupportedLocale
-        }
+        guard let locale = locale(from: await SpeechTranscriber.supportedLocales) else { throw SetupError.unsupportedLocale }
         return locale
+    }
+
+    /// The language to listen for: the first one of the iPhone's languages that is supported, in its own variety.
+    /// `Locale.current` only knows the languages the app is translated into, so it always says English, and joins it
+    /// with the region, which gives pairs such as English in Thailand that no recognizer has.
+    static func locale(from supported: [Locale], preferred: [String] = Locale.preferredLanguages + [Locale.current.identifier(.bcp47)]) -> Locale? {
+        let wanted = preferred.map { Locale.Language(identifier: $0) }
+        for first in wanted {
+            guard let code = first.languageCode else { continue }
+            let same = supported.filter { $0.language.languageCode == code }.sorted { $0.identifier < $1.identifier }
+            guard !same.isEmpty else { continue }
+            // The variety may stand further down the list, or only the plain language is set, which then means its most common one.
+            let regions = wanted.filter { $0.languageCode == code }.compactMap(\.region)
+                + [Locale.Language(identifier: Locale.Language(languageCode: code, script: first.script).maximalIdentifier).region].compactMap { $0 }
+            for region in regions {
+                if let match = same.first(where: { $0.region == region }) { return match }
+            }
+            return same.first
+        }
+        return nil
     }
 
     @available(iOS 26.0, *)
@@ -557,7 +569,7 @@ enum LegacyTranscriber {
         }
         guard status == .authorized else { return "" }
 
-        let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer()
+        let recognizer = Transcriber.locale(from: Array(SFSpeechRecognizer.supportedLocales())).flatMap { SFSpeechRecognizer(locale: $0) } ?? SFSpeechRecognizer()
         guard let recognizer, recognizer.isAvailable else { return "" }
 
         // Privacy gate: no on-device support → no transcription at all. The

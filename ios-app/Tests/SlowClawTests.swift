@@ -449,6 +449,31 @@ final class RetranscribeTests: XCTestCase {
         XCTAssertNil(Processor.replacingPart(1, of: edited, parts: 2, with: "x"))
         XCTAssertNil(Processor.replacingPart(3, of: "a\n\n— Continued now —\n\nb", parts: 2, with: "x"))
     }
+
+    func testTheCarefulTranscriptOnlyReplacesWhatItCanStandFor() {
+        XCTAssertTrue(Processor.canReplace("", with: "hello"))
+        XCTAssertTrue(Processor.canReplace("I went too the see", with: "I went to the sea."))
+        XCTAssertFalse(Processor.canReplace("one two three four five", with: "one two"))
+        XCTAssertFalse(Processor.canReplace("one", with: ""))
+        XCTAssertTrue(Processor.sameWords("One two.\nThree", " One two. Three "))
+    }
+
+    func testReplacesTheWordsHeardWhileRecording() {
+        XCTAssertEqual(Processor.replacingLast("\n\nb", in: "a\n\nb", with: "\n\nB"), "a\n\nB")
+        XCTAssertEqual(Processor.replacingLast("", in: "a", with: "\n\nB"), "a\n\nB")
+        XCTAssertEqual(Processor.replacingLast("\n\nb", in: "a, edited", with: "\n\nB"), "a, edited")
+    }
+
+    func testListensForTheLanguageOfTheIPhone() {
+        let supported = ["en_AU", "en_GB", "en_IN", "en_US", "de_AT", "de_DE", "pt_BR"].map { Locale(identifier: $0) }
+        func pick(_ preferred: String...) -> String? { Transcriber.locale(from: supported, preferred: preferred)?.identifier }
+        XCTAssertEqual(pick("en-IN", "en-TH"), "en_IN")
+        XCTAssertEqual(pick("en-TH"), "en_US")
+        XCTAssertEqual(pick("en-TH", "en-GB"), "en_GB")
+        XCTAssertEqual(pick("de-TH", "en-TH"), "de_DE")
+        XCTAssertEqual(pick("th-TH", "en-TH"), "en_US")
+        XCTAssertNil(pick("th-TH"))
+    }
 }
 
 final class ImportAndDiscoverTests: XCTestCase {

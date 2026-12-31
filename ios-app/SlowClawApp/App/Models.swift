@@ -80,9 +80,9 @@ struct Journal: Codable, Identifiable, Hashable {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty { return t }
         switch status {
-        case .transcribing: return "New recording"
-        case .cleaning: return "Cleaning up…"
-        case .ready:
+        case .transcribing where body.isEmpty: return "New recording"
+        case .cleaning where body.isEmpty: return "Cleaning up…"
+        default:
             let first = body.split(separator: "\n").first.map(String.init) ?? ""
             return first.isEmpty ? "Untitled" : String(first.prefix(60))
         }

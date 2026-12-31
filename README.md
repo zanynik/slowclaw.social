@@ -79,6 +79,9 @@ The open model makes them too, straight from a journal idea and without a script
 **Projects** shows each collection as a cover with its title, the most recently worked on first, and the
 single pieces by kind. The top of the Feed shows when the agent last ran.
 
+While you talk, the iPhone writes along in a fast mode. After Stop it goes over the recording again in a slower, more accurate one, on the phone too, and that text
+takes the place of the first before anything else reads the entry. It listens for the first language in the iPhone's settings, in the variety set there (for example English (India)).
+
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
 
@@ -183,7 +186,7 @@ the old database and recordings are left in place).
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
 | `tools/safety/` | `test.mjs` tries the rules for what the open model does not make (`OpenSafety.swift`) with the material in `cases.json`. Run it after a change to those rules or to the model. |
-| `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). `listing.mjs` sets version, description and build there, or says how things stand (workflow "App Store listing"), and `submit.mjs` sends it to review. `review/` holds recordings that Apple asked for; the website serves them at `/review/`. `friends.mjs` sends the newest build to TestFlight testers outside the team (workflow "TestFlight for friends"). |
+| `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). `listing.mjs` sets version, description and build there, or says how things stand (workflow "App Store listing"), and `submit.mjs` sends it to review. `review/` holds recordings that Apple asked for; the website serves them at `/review/`. `friends.mjs` sends a chosen or the newest build to TestFlight testers outside the team (workflow "TestFlight for friends"). |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
 | `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261226090000_books.sql` adds books; `20261225100000_sealed_ai.sql` counts the use of the open model. |
