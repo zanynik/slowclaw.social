@@ -204,6 +204,7 @@ try {
     const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
     if (pathname === '/rest/v1/rpc/commons_my_page') return r.fulfill({ json: 'user-a', headers });
+    if (pathname === '/rest/v1/commons_pieces') return r.fulfill({ json: [{ id: 'made-on-the-phone-0a1b2c', title: 'Made on the phone', published_at: '2026-12-31T04:00:00Z' }], headers });
     if (pathname === '/rest/v1/rpc/book_save') {
       saved = r.request().postDataJSON();
       saved.p_blocks.forEach((id, k) => Object.assign(sample.blocks.find(b => b.id === id), { book_id: saved.p_work, book_position: (k + 1) * 10 }));
@@ -284,6 +285,12 @@ try {
 
   await cloud.goto(`http://localhost:${port}/#/projects`);
   check('website: Projects links to the public page', (await cloud.locator('a:has-text("My public page")').getAttribute('href')) === '/commons/by/user-a/');
+  await cloud.click('.singles button:has-text("Clips")');
+  await cloud.waitForSelector('#film-made-on-the-phone-0a1b2c');
+  check('website: a published clip from the phone plays here', (await cloud.locator('#film-made-on-the-phone-0a1b2c video').getAttribute('src')).endsWith('/functions/v1/commons-film/made-on-the-phone-0a1b2c.mp4')
+    && (await cloud.locator('#film-made-on-the-phone-0a1b2c a').getAttribute('href')) === 'https://slowclaw.social/commons/made-on-the-phone-0a1b2c/');
+  await cloud.goto(`http://localhost:${port}/#/projects`);
+  await cloud.waitForSelector('.singles');
 
   await cloud.goto(`http://localhost:${port}/#/feed`);
   await cloud.waitForSelector('#b-block_6');

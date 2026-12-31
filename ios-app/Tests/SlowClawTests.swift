@@ -819,6 +819,11 @@ final class VoiceClipTests: XCTestCase {
     /// A real line of the computer voice (Kokoro), as the server sends it: read to its last word.
     func testASpokenLineIsReadWhole() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "spoken-line", withExtension: "mp3"))
+        // What a single read brings, for the log: it is why `channels` reads on until the end.
+        let file = try AVAudioFile(forReading: url)
+        let once = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: once, frameCount: AVAudioFrameCount(file.length))
+        print("spoken-line: one read brings \(once.frameLength) of \(file.length) frames")
         let all = try ClipAudio.read(url)
         XCTAssertEqual(Double(all.count) / ClipAudio.rate, 3.46, accuracy: 0.1)
         XCTAssertEqual(Double(ClipAudio.trim(all).count) / ClipAudio.rate, 3.12, accuracy: 0.1)
