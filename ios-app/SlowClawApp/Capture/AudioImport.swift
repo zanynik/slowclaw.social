@@ -6,35 +6,53 @@ import UniformTypeIdentifiers
 /// transcribed and cleaned up on the phone like one.
 @MainActor
 enum AudioImport {
-    /// The audio types offered in the file picker and declared in Info.plist.
+    /// The audio types offered in the file picker.
     static let types: [UTType] = [.audio, .mpeg4Audio, .mp3, .wav, .aiff]
 
     /// Imports each file once; returns how many became new entries.
     @discardableResult
     static func importFiles(_ urls: [URL]) -> Int {
-        let added = save(urls)
+        let added = urls.filter { importFile($0) }.count
         if added > 0 { Processor.shared.kick() }
         return added
     }
 
-    /// Imports whatever sharing left in the app's Inbox. iOS puts every shared file there, so this
-    /// also picks up files whose open request never arrived or was cut short.
-    @discardableResult
-    static func importInbox() -> Int {
-        // While the store can't be saved, leave the files where they are.
-        guard Store.shared.canSave else { return 0 }
-        return importFiles(waitingFiles(in: inboxFolder))
+    /// Imports everything "Share → SlowClaw" left for the app (the SlowClawShare extension).
+    static func importShared() {
+        // While the store can't be saved, leave the recordings where they are.
+        guard Store.shared.canSave, !importingShared else { return }
+        importingShared = true
+        Task {
+            let added = await saveShared()
+            importingShared = false
+            if added > 0 { Processor.shared.kick() }
+        }
     }
+    private static var importingShared = false
 
-    /// Saves each file as an entry without starting transcription.
-    static func save(_ urls: [URL]) -> Int {
-        urls.filter { importFile($0) }.count
-    }
-
-    static func waitingFiles(in folder: URL) -> [URL] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
-                                                                  options: .skipsHiddenFiles)) ?? []
-        return files.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .audio) == true }
+    /// Makes entries of the waiting recordings and clears each away once it is in the journal.
+    static func saveShared() async -> Int {
+        var added = 0
+        for recording in await Task.detached(operation: { SharedInbox.waiting() }).value {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(recording.id, isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            // The file gets its own name and date back, which importFile reads. Long recordings take
+            // a moment, so this happens off the main thread.
+            let file = folder.appendingPathComponent((recording.name as NSString).lastPathComponent)
+            let ready = await Task.detached {
+                do {
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try SharedInbox.write(recording, to: file)
+                    try FileManager.default.setAttributes([.creationDate: recording.recordedAt], ofItemAtPath: file.path)
+                    return true
+                } catch { return false }
+            }.value
+            guard ready else { continue }
+            if importFile(file) { added += 1 } else if !isInJournal(file) { continue }
+            SharedInbox.remove(recording.id)
+        }
+        await Task.detached { SharedInbox.removeUnfinished() }.value
+        return added
     }
 
     private static func importFile(_ url: URL) -> Bool {
@@ -43,7 +61,7 @@ enum AudioImport {
         let fm = FileManager.default
         guard fm.fileExists(atPath: url.path) else { return false }
         // The same file shared twice becomes one entry.
-        guard !isInJournal(url) else { cleanUpInbox(url); return false }
+        guard !isInJournal(url) else { return false }
         let values = try? url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         let recorded = values?.creationDate ?? values?.contentModificationDate ?? Date()
 
@@ -58,7 +76,6 @@ enum AudioImport {
         }
         let name = url.deletingPathExtension().lastPathComponent
         Processor.shared.importRecording(title: title(for: name), audioURL: dest, recordedAt: recorded)
-        cleanUpInbox(url)
         return true
     }
 
@@ -81,17 +98,5 @@ enum AudioImport {
         let t = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.range(of: #"^(New Recording|Recording)( \d+)?$"#, options: .regularExpression) != nil { return "" }
         return t
-    }
-
-    /// Files handed over by "Open in" land in Documents/Inbox; the copy is ours now.
-    private static func cleanUpInbox(_ url: URL) {
-        if url.deletingLastPathComponent().lastPathComponent == "Inbox" {
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    private static var inboxFolder: URL {
-        AudioRecorder.recordingsDirectory().deletingLastPathComponent()
-            .appendingPathComponent("Inbox", isDirectory: true)
     }
 }

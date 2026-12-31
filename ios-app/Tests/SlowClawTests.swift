@@ -517,32 +517,63 @@ final class ImportAndDiscoverTests: XCTestCase {
         }
     }
 
-    /// Sharing several memos at once used to crash after saving the first one.
+    /// Every recording shared at once becomes an entry, also when two have the same name.
     @MainActor
-    func testSharingSeveralRecordingsSavesEachOnce() throws {
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let inbox = root.appendingPathComponent("Inbox", isDirectory: true)
-        try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+    func testSharingSeveralRecordingsSavesEachOnce() async throws {
         let before = Set(Store.shared.journals.map(\.id))
         defer {
             for j in Store.shared.journals where !before.contains(j.id) { Store.shared.deleteJournal(j.id) }
-            try? fm.removeItem(at: root)
+            SharedInbox.waiting().forEach { SharedInbox.remove($0.id) }
         }
-        let batch = UUID().uuidString
-        func share(_ n: Int) throws {
-            try Data("\(batch) \(n)".utf8).write(to: inbox.appendingPathComponent("Memo \(n).m4a"))
+        let made = Date(timeIntervalSince1970: 1_700_000_000)
+        // Longer than one part, and not a round number of parts.
+        func audio(_ parts: Int) -> Data { Data((0..<(SharedInbox.partSize * parts + 77)).map { _ in UInt8.random(in: 0...255) }) }
+        func share(_ name: String, _ data: Data) throws {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            try data.write(to: file)
+            try SharedInbox.add(file, name: name + ".m4a", recordedAt: made)
         }
-        for n in 1...3 { try share(n) }
-        XCTAssertEqual(AudioImport.save(AudioImport.waitingFiles(in: inbox)), 3)
+        let hill = audio(4)
+        try share("River", audio(1))
+        try share("River", audio(2))
+        try share("Hill", hill)
+        XCTAssertEqual(SharedInbox.waiting().count, 3)
+        let first = await AudioImport.saveShared()
+        XCTAssertEqual(first, 3)
         let added = Store.shared.journals.filter { !before.contains($0.id) }
-        XCTAssertEqual(Set(added.map(\.title)), ["Memo 1", "Memo 2", "Memo 3"])
-        XCTAssertEqual(AudioImport.waitingFiles(in: inbox), [])
+        XCTAssertEqual(added.map(\.title).sorted(), ["Hill", "River", "River"])
+        XCTAssertTrue(added.allSatisfy { abs($0.createdAt.timeIntervalSince(made)) < 1 })
+        let saved = try XCTUnwrap(AudioRecorder.absoluteURL(forMediaRelativePath: added.first { $0.title == "Hill" }?.audioPath))
+        XCTAssertEqual(try Data(contentsOf: saved), hill)
+        XCTAssertEqual(SharedInbox.waiting(), [])
 
-        // Sharing one of them again adds nothing.
-        try share(2)
-        XCTAssertEqual(AudioImport.save(AudioImport.waitingFiles(in: inbox)), 0)
-        XCTAssertEqual(AudioImport.waitingFiles(in: inbox), [])
+        // Sharing one of them again adds nothing and leaves nothing behind.
+        try share("Hill", hill)
+        let again = await AudioImport.saveShared()
+        XCTAssertEqual(again, 0)
+        XCTAssertEqual(SharedInbox.waiting(), [])
+    }
+
+    /// Several long recordings at once: about 60 MB, two hours of voice memos.
+    func testLongRecordingsFitThroughTheHandOver() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let back = file.appendingPathExtension("back")
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: back)
+            SharedInbox.waiting().forEach { SharedInbox.remove($0.id) }
+        }
+        let data = Data(repeating: 7, count: 20_000_000)
+        try data.write(to: file)
+        for n in 1...3 { try SharedInbox.add(file, name: "Long \(n).m4a", recordedAt: .now) }
+        let waiting = SharedInbox.waiting()
+        XCTAssertEqual(waiting.count, 3)
+        for recording in waiting {
+            try? FileManager.default.removeItem(at: back)
+            try SharedInbox.write(recording, to: back)
+            XCTAssertEqual(try Data(contentsOf: back), data)
+        }
     }
 }
 
