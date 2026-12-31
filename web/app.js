@@ -7,7 +7,7 @@ const MODE = window.SLOWCLAW_MODE === 'local' ? 'local' : 'cloud';
 const SUPABASE_URL = 'https://docmtelcjyvfyjlujibb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_w9ZdQLfwKjo56BDs24ziag_tt2_X_Z3';
 const SESSION_KEY = MODE === 'local' ? 'slowclaw.local.v1' : 'slowclaw.session.v2';
-const state = { session: null, journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, author: null, loading: false, error: null, query: '' };
+const state = { session: null, journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, author: null, films: [], loading: false, error: null, query: '' };
 const app = document.getElementById('app');
 
 // ---------- tiny DOM helper (text is always set via textContent) ----------
@@ -112,7 +112,7 @@ function signOut() {
   players.clear();
   if (MODE === 'local' && state.session) phone('POST', 'api/signout').catch(() => {});
   saveSession(null);
-  Object.assign(state, { journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, author: null, error: null, query: '' });
+  Object.assign(state, { journals: [], items: [], atlas: { domains: [], pages: [], snippets: [] }, works: { works: [], blocks: [], reactions: [], runs: [] }, discover: { finds: [], reactions: [], runs: [] }, author: null, films: [], error: null, query: '' });
   render();
 }
 
@@ -130,6 +130,7 @@ async function fetchAll(table) {
 const editorOpen = () => !!document.querySelector('.editor');
 const renderUnlessEditing = () => { if (!editorOpen() && !document.querySelector('.find iframe')) render(); };
 
+const AUTHOR = /^[a-z0-9][a-z0-9-]*$/;
 async function loadAll() {
   state.loading = true; state.error = null; renderUnlessEditing();
   try {
@@ -154,6 +155,8 @@ async function loadAll() {
         rest('GET', 'discover_runs?select=id,started_at,summary,searches&order=started_at.desc&limit=5').catch(() => []),
         rest('POST', 'rpc/commons_my_page', {}).catch(() => null)]);
       Object.assign(state, { journals, items, atlas: { domains, pages, snippets }, works: { works, blocks, reactions, runs }, discover: { finds, reactions: findReacts, runs: findRuns }, author });
+      // Clips made on the iPhone are only here once they are published: then the commons has them.
+      state.films = AUTHOR.test(author || '') ? await rest('GET', `commons_pieces?select=id,title,published_at&author=eq.${author}&has_film=is.true&order=published_at.desc&limit=100`).catch(() => []) : [];
     }
   } catch (e) {
     state.error = e.message;
@@ -426,7 +429,7 @@ function shell() {
   side.append(
     h('div', { class: 'brand' }, 'SlowClaw', h('button', { class: 'icon', title: 'Refresh', 'aria-label': 'Refresh', onclick: loadAll }, '↻')),
     h('ul', { class: 'nav' },
-      cards().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
+      cards().length || phoneFilms().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
       navItem('Journal', '#/journals', state.journals.length, r.view === 'journals'),
       navItem('To-dos', '#/todos', openTodos().length, r.view === 'todos'),
       state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', ['projects', 'singles', 'disliked'].includes(r.view)) : null,
@@ -878,6 +881,16 @@ function clipView(b, poster) {
     } catch (err) { button.disabled = false; flash('Could not load the video: ' + err.message, { sticky: true }); }
   } }, poster || h('span', { class: 'clip-blank' }), h('span', { class: 'clip-play', 'aria-hidden': 'true' }, '▶'));
 }
+// The film of a published piece, from its public address. The player is kept, as above.
+function publicFilm(id, title) {
+  const src = SUPABASE_URL + '/functions/v1/commons-film/' + id + '.mp4';
+  if (!players.has(src)) players.set(src, h('video', { src, controls: true, playsinline: true, preload: 'metadata', class: 'clip-player', 'aria-label': title || 'Clip' }));
+  return players.get(src);
+}
+// Published clips that have no card of their own here, because the piece itself is only on the iPhone.
+const phoneFilms = () => state.films.filter(f => commonsURL(f.id) && !state.works.blocks.some(b => b.commons_id === f.id && !b.deleted));
+const phoneFilmCard = f => h('article', { class: 'block card', id: 'film-' + f.id }, publicFilm(f.id, f.title), f.title ? h('h2', {}, f.title) : null,
+  h('p', { class: 'small muted' }, 'Published ' + dayLabel(f.published_at).replace(/^(Today|Yesterday)$/, m => m.toLowerCase()) + ' from your iPhone · ', h('a', { href: commonsURL(f.id) }, 'Its public page')));
 // A link to a private clip that works for six hours.
 async function clipURL(path) {
   const res = await fetch(SUPABASE_URL + '/storage/v1/object/sign/slowclaw-works/' + path, {
@@ -1077,8 +1090,8 @@ function blockCard(b, inFeed) {
     inFeed && w ? h('div', { class: 'top-line' },
       h('button', { class: 'link small muted', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(w.id) + '/' + encodeURIComponent(b.id)); } }, topLine(b, w) + ' →'),
       isRenewed(b) ? h('span', { class: 'small renewed' }, 'Updated') : null) : null,
-    safeClip(b.video) ? clipView(b, picture) : news && !b.clip ? null : picture,
-    b.clip && !safeClip(b.video) ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play, share and publish it in the iPhone app: the recording is only there.') : null,
+    safeClip(b.video) ? clipView(b, picture) : b.clip && MODE === 'cloud' && commonsURL(b.commons_id) ? publicFilm(b.commons_id, b.title) : news && !b.clip ? null : picture,
+    b.clip && !safeClip(b.video) && !(MODE === 'cloud' && commonsURL(b.commons_id)) ? h('p', { class: 'muted small' }, '🎧 A clip in your own voice. Play, share and publish it in the iPhone app: the recording is only there. Once it is published, it also plays here.') : null,
     b.title && !isCard(b) ? h('h2', {}, b.title) : null,
     changes ? changesHeader(b, changes) : null,
     changes && isCard(b) ? h('p', { class: 'muted' }, 'Before: “' + changes.before + '”') : null,
@@ -1098,6 +1111,13 @@ function publishedLine(b) {
     h('span', {}, { queued: 'Publishing soon', updating: 'The update goes out soon' }[state] || 'Published ✓'), ' · ',
     h('button', { class: 'link', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(homeOf(b)) + '/' + encodeURIComponent(b.id)); } }, 'See it in Projects'));
 }
+// The newest published clips, small and side by side: what was made on the iPhone has no card in this Feed.
+function publishedClips() {
+  const films = phoneFilms();
+  return films.length ? h('section', { class: 'clip-row' }, h('div', { class: 'clip-row-top' }, h('h2', {}, 'Clips you published'),
+    films.length > 3 ? h('button', { class: 'link small', onclick: () => { projectFilter = 'all'; go('#/singles/video'); } }, `All ${films.length}`) : null),
+    h('ul', {}, films.slice(0, 3).map(f => h('li', { id: 'film-' + f.id }, publicFilm(f.id, f.title), h('a', { href: commonsURL(f.id) }, f.title || 'Clip'))))) : null;
+}
 function feedView() {
   localStorage.setItem(LOOKED_KEY, new Date().toISOString());
   rememberLook();
@@ -1105,6 +1125,7 @@ function feedView() {
   return h('div', { class: 'feed' },
     h('h1', {}, 'Feed'),
     agentStatus(),
+    publishedClips(),
     list.length ? list.map(b => hasLeft(b) ? publishedLine(b) : blockCard(b, true))
       : cards().length ? h('p', { class: 'muted' }, 'Nothing new. What you published or disliked is in Projects.')
       : h('p', { class: 'muted' }, 'Nothing made yet. Keep journaling: when an entry turns into something real, like a scene, a passage or a picture, it appears here.'));
@@ -1177,10 +1198,10 @@ function coverView(w) {
   return h('span', { class: 'cover' + (src ? '' : ' plain') }, src ? h('img', { src, alt: '' }) : null, h('span', { class: 'cover-title' }, w.title));
 }
 function projectsView() {
-  const shelf = collections(), loose = Object.keys(SINGLES).map(kind => [kind, singles(kind).length]).filter(x => x[1]);
+  const shelf = collections(), loose = Object.keys(SINGLES).map(kind => [kind, singles(kind).length + (kind === 'video' && projectFilter !== 'drafts' ? phoneFilms().length : 0)]).filter(x => x[1]);
   return h('div', {},
     h('h1', {}, 'Projects'),
-    MODE === 'cloud' && /^[a-z0-9][a-z0-9-]*$/.test(state.author || '')
+    MODE === 'cloud' && AUTHOR.test(state.author || '')
       ? h('p', {}, h('a', { href: '/commons/by/' + state.author + '/' }, 'My public page'), h('span', { class: 'muted small' }, ' · what others see of you in the commons')) : null,
     state.works.works.some(w => !w.deleted) ? projectFilterBar() : null,
     shelf.length ? h('ul', { class: 'shelf' }, shelf.map(w => h('li', {}, h('button', { onclick: () => { workFilter = { id: w.id, filter: projectFilter }; go('#/work/' + encodeURIComponent(w.id)); } },
@@ -1191,12 +1212,13 @@ function projectsView() {
     dislikedBlocks().length ? h('p', {}, h('button', { class: 'link', onclick: () => go('#/disliked') }, 'Disliked'), h('span', { class: 'muted small' }, ` · taken out of your Feed: ${dislikedBlocks().length}`)) : null);
 }
 function singlesView(kind) {
-  const list = SINGLES[kind] ? singles(kind) : [];
+  const list = SINGLES[kind] ? singles(kind) : [], films = kind === 'video' && projectFilter !== 'drafts' ? phoneFilms() : [];
   return h('div', { class: 'feed' },
     h('button', { class: 'link small', onclick: () => go('#/projects') }, '← Projects'),
     h('h1', {}, SINGLES[kind] || 'Single pieces'),
     projectFilterBar(),
-    list.length ? list.map(b => blockCard(b, true)) : nothingFiltered(projectFilter));
+    films.map(phoneFilmCard),
+    list.length ? list.map(b => blockCard(b, true)) : films.length ? null : nothingFiltered(projectFilter));
 }
 
 // ---------- discover: things from outside, chosen for the ideas in the atlas (written by the works agent) ----------

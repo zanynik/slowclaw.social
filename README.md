@@ -67,7 +67,7 @@ passage worth hearing by itself, or you say "make a clip of this", the agent nam
 mood. Your iPhone cuts it from the recording, takes out pauses, fillers and repeated lines, adds soft music and shows the words
 as you say them, with pictures that the agent drew for it and that change with your words. It plays as soon as the sound is
 cut; the vertical video is made after that, and **Share** and **Publish** wait for it. **Publish** uploads that one clip
-and puts it in the commons; the recording itself never leaves the phone.
+and puts it in the commons; the recording itself never leaves the phone. Signed in on slowclaw.social, published clips also play there, at the top of the Feed and under Projects, Clips. The commons lists all of them at slowclaw.social/commons/clips/.
 
 **Quote cards** (a short message on an upright picture) and **short posts** are the quickest things to
 share. The agent makes at most two of each a day. Publish puts them in the commons only.

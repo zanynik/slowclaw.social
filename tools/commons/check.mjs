@@ -80,6 +80,10 @@ try {
   check('a collection without a safe cover has a plain one, an empty one no page', !existsSync(join(out, 'commons/collections/a-short-film/cover.png'))
     && !existsSync(join(out, 'commons/collections/nothing-yet/index.html')));
   await page.goto('https://slowclaw.social/commons/');
+  await page.click('h2 a[href="/commons/clips/"]');
+  check('clips have a page of their own, and play there', /\/commons-film\/scene-1-0d0e0f\.mp4$/.test(await page.locator('.clips video').getAttribute('src'))
+    && (await page.locator('.clips a').getAttribute('href')) === '/commons/scene-1-0d0e0f/');
+  await page.goto('https://slowclaw.social/commons/');
   await page.click('a[href="/commons/picture-stories/"]');
   check('picture stories have a page of their own', (await page.locator('.pieces h2').allInnerTexts()).join('|') === 'The empty shelf' && /Picture story/.test(await page.locator('.pieces li').innerText()));
   await page.goto('https://slowclaw.social/commons/by/user-a/');
@@ -113,7 +117,7 @@ try {
     const wrong = await page.evaluate(text => new DOMParser().parseFromString(text, 'application/xml').querySelector('parsererror')?.textContent, read(file));
     check(file + ' is valid XML', !wrong);
   }
-  check('the sitemap lists every page', (read('sitemap.xml').match(/<loc>/g) || []).length === 35);
+  check('the sitemap lists every page', (read('sitemap.xml').match(/<loc>/g) || []).length === 36);
 
   await page.goto('https://slowclaw.social/');
   check('the front page shows what is new', (await page.locator('.grown li').count()) > 0 && (await page.locator('.latest .small-finds li').count()) > 0);

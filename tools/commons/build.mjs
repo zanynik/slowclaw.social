@@ -148,6 +148,12 @@ ${pieces.map(p => `<li>
 </li>`).join('\n')}
 </ul>` : '<p class="muted">Nothing has been published yet.</p>';
 
+// Clips and films side by side, each played where it stands.
+const clipRow = films => `<ul class="clips">
+${films.map(p => `<li><video controls playsinline preload="${p.picture ? 'none' : 'metadata'}" src="${esc(filmOf(p))}"${p.picture ? ` poster="/commons/${p.id}/picture.png"` : ''} aria-label="${esc(p.title)}"></video>
+<a href="/commons/${p.id}/">${esc(p.title)}</a><span class="small muted">${esc(allAuthors.get(p.author).name)} · ${day(p.published_at)}</span></li>`).join('\n')}
+</ul>`;
+
 // A book as it stands on a shelf: its drawing with the title under it, so that every collection has a cover.
 const cover = (c, tag = 'span') => `<span class="cover${c.picture ? '' : ' plain'}">${c.picture ? `<img src="/commons/collections/${c.id}/cover.png" alt="" loading="lazy" width="${c.picture.width}" height="${c.picture.height}">` : ''}<${tag} class="cover-title">${esc(c.title)}</${tag}><span class="cover-author">${esc(allAuthors.get(c.author).name)}</span></span>`;
 const shelf = collections => collections.length ? `<ul class="shelf">
@@ -358,9 +364,11 @@ if (args.includes('--state')) {
   await findsOf.write(finds, put);
 
   const feed = `${SITE}/commons/feed.xml`, words = 'Essays, scenes, pictures and films that grew out of people’s journals.';
-  const stories = pieces.filter(p => p.rest);
+  const stories = pieces.filter(p => p.rest), films = pieces.filter(p => p.has_film);
+  if (films.length) await put('commons/clips/index.html', page({ title: 'Clips · SlowClaw commons', description: 'Short clips and films that grew out of people’s journals.', url: `${SITE}/commons/clips/`, feed, feedTitle: 'SlowClaw commons',
+    body: `<h1>Clips</h1>\n<p class="lead">Short clips and films that grew out of people’s journals.</p>\n${clipRow(films)}` }));
   await put('commons/index.html', page({ title: 'The commons · SlowClaw', description: words, url: `${SITE}/commons/`, feed, feedTitle: 'SlowClaw commons', finds: finds.length > 0,
-    body: `<h1>The commons</h1>\n<p class="lead">${words} Published from <a href="/">SlowClaw</a>, newest first. <a href="/commons/about/">How it works</a></p>\n${stories.length ? `<p class="small"><a href="/commons/picture-stories/">Picture stories to swipe through</a> · ${stories.length}</p>\n` : ''}${finds.length ? `<section class="new-finds"><h2 class="more"><a href="/commons/finds/">Finds from around the web</a></h2>${findsOf.small(finds.slice(0, 3))}</section>\n` : ''}${list(pieces, authors)}` }));
+    body: `<h1>The commons</h1>\n<p class="lead">${words} Published from <a href="/">SlowClaw</a>, newest first. <a href="/commons/about/">How it works</a></p>\n${films.length ? `<section><h2 class="more"><a href="/commons/clips/">Clips</a></h2>\n${clipRow(films.slice(0, 3))}</section>\n` : ''}${stories.length ? `<p class="small"><a href="/commons/picture-stories/">Picture stories to swipe through</a> · ${stories.length}</p>\n` : ''}${finds.length ? `<section class="new-finds"><h2 class="more"><a href="/commons/finds/">Finds from around the web</a></h2>${findsOf.small(finds.slice(0, 3))}</section>\n` : ''}${list(pieces, authors)}` }));
   if (stories.length) await put('commons/picture-stories/index.html', page({ title: 'Picture stories · SlowClaw commons', description: 'Ideas and scenes told in a few pictures, to swipe through.', url: `${SITE}/commons/picture-stories/`, feed, feedTitle: 'SlowClaw commons',
     body: `<h1>Picture stories</h1>\n<p class="lead">Ideas and scenes told in a few pictures, to swipe through.</p>\n${list(stories, authors)}` }));
   await put('commons/feed.xml', rss({ title: 'SlowClaw commons', description: words, url: `${SITE}/commons/`, self: feed, pieces, authors }));
@@ -379,7 +387,7 @@ if (args.includes('--state')) {
   const place = (loc, at) => `<url><loc>${esc(loc)}</loc>${at ? `<lastmod>${new Date(at).toISOString()}</lastmod>` : ''}</url>`;
   await put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/commons/about/`), ...(finds.length ? [place(`${SITE}/commons/finds/`, newest(finds)), ...finds.map(f => place(findsOf.pageOf(f), f.updated_at))] : []), ...(stories.length ? [place(`${SITE}/commons/picture-stories/`, newest(stories))] : []),
+${[place(`${SITE}/`), place(`${SITE}/commons/`, newest(pieces)), place(`${SITE}/commons/about/`), ...(finds.length ? [place(`${SITE}/commons/finds/`, newest(finds)), ...finds.map(f => place(findsOf.pageOf(f), f.updated_at))] : []), ...(stories.length ? [place(`${SITE}/commons/picture-stories/`, newest(stories))] : []), ...(films.length ? [place(`${SITE}/commons/clips/`, newest(films))] : []),
     ...writers.map(a => place(authorPage(a), newest(pieces.filter(p => p.author === a.id)))), ...collections.map(c => place(collectionPage(c), newest(c.pieces))), ...pieces.map(p => place(pageOf(p), p.updated_at))].join('\n')}
 </urlset>
 `);

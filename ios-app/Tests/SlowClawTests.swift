@@ -805,6 +805,44 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertEqual(one.cuts.count, 2)
     }
 
+    func testTheLastWordIsHeardToItsEnd() throws {
+        let t = spoken("one two three four five six seven eight nine ten eleven"), end = t.words[9].end
+        // The tenth word sounds on for 60 ms after the end that the transcript gives.
+        let p = try ClipPlan.make(["one two three four five six seven eight nine ten"], transcript: t, duration: 9) { part in
+            let levels = (0..<Int(part.length / 0.01)).map { abs(part.start + (Double($0) + 0.5) * 0.01 - (end + 0.1)) < 0.011 ? Float(0.001) : 0.2 }
+            return ClipPlan.Loudness(start: part.start, levels: levels, quiet: [])
+        }
+        XCTAssertEqual(try XCTUnwrap(p.cuts.last).end, end + 0.1, accuracy: 0.02)
+        XCTAssertEqual(try XCTUnwrap(p.cuts.first).start, 0.35, accuracy: 0.11)
+    }
+
+    /// A real line of the computer voice (Kokoro), as the server sends it: read to its last word.
+    func testASpokenLineIsReadWhole() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "spoken-line", withExtension: "mp3"))
+        // What a single read brings, for the log: it is why `channels` reads on until the end.
+        let file = try AVAudioFile(forReading: url)
+        let once = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: once, frameCount: AVAudioFrameCount(file.length))
+        print("spoken-line: one read brings \(once.frameLength) of \(file.length) frames")
+        let all = try ClipAudio.read(url)
+        XCTAssertEqual(Double(all.count) / ClipAudio.rate, 3.46, accuracy: 0.1)
+        XCTAssertEqual(Double(ClipAudio.trim(all).count) / ClipAudio.rate, 3.12, accuracy: 0.1)
+        XCTAssertEqual(Double(try ClipAudio.read(url, from: 1, to: 2).count) / ClipAudio.rate, 1, accuracy: 0.05)
+    }
+
+    func testWordsStayAwayFromTheEdges() throws {
+        for line in ["MOMENTUM MAKES A MAN", "What makes women warm", "one", "Whom would we welcome"] {
+            let size = OpenCard.fitting([line], size: 96)
+            let font = try XCTUnwrap(UIFont(name: "Georgia", size: CGFloat(size)))
+            XCTAssertLessThanOrEqual((line as NSString).size(withAttributes: [.font: font]).width, OpenCard.widest + 1, line)
+        }
+        XCTAssertEqual(OpenCard.fitting(["one"], size: 96), 96)
+        let room = ClipPicture.size.width - 2 * ClipPicture.edge, long = "Boundaries are useful lines and not walls between us"
+        XCTAssertLessThanOrEqual((long as NSString).size(withAttributes: [.font: ClipPicture.titleFont(long)]).width, room)
+        XCTAssertEqual(ClipPicture.titleFont("Benches").pointSize, 40)
+        XCTAssertTrue(ClipPicture.alone.minX >= 60 && ClipPicture.alone.maxX <= 1020)
+    }
+
     func testCutsFallInTheQuietestMoment() {
         var levels = [Float](repeating: 0.2, count: 100)
         levels[53] = 0.01
@@ -864,6 +902,28 @@ final class VoiceClipTests: XCTestCase {
         let first = try middle(at: 1), second = try middle(at: 4)
         XCTAssertGreaterThan(first[0], 200); XCTAssertLessThan(first[2], 60)
         XCTAssertGreaterThan(second[2], 200); XCTAssertLessThan(second[0], 60)
+    }
+
+    /// From a real clip: "cannot move." was missing on the screen, because the third line did not count.
+    func testEveryLineOfAPageIsShown() throws {
+        let said = "A lid sits stuck on a jar, and everyone there explains why it cannot move."
+        let words = said.split(separator: " ").enumerated().map { ClipPlan.Word(text: String($1), start: Double($0) * 0.1) }
+        XCTAssertEqual(ClipPlan.pages(words).count, 1)
+        let ground = UIGraphicsImageRenderer(size: CGSize(width: 108, height: 135)).image { UIColor.black.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 108, height: 135)) }
+        let picture = try XCTUnwrap(ClipPicture(title: "Lid", words: words, voice: [Float](repeating: 0.1, count: 48_000 * 5), length: 6, mood: .calm,
+                                                slides: ClipSlides(images: [ground], cues: [])))
+        let canvas = try XCTUnwrap(ClipPicture.canvas(scale: 1))
+        picture.draw(at: 4, in: canvas)
+        let data = try XCTUnwrap(canvas.data).assumingMemoryBound(to: UInt8.self)
+        // Rows with white letters, counted as lines of text between the picture and the sound wave.
+        var lines = 0, inside = false
+        for y in 1375..<1692 {
+            let row = y * canvas.bytesPerRow
+            let white = (0..<canvas.width).filter { x in (0..<3).allSatisfy { data[row + x * 4 + $0] > 245 } }.count > 3
+            if white, !inside { lines += 1 }
+            inside = white
+        }
+        XCTAssertEqual(lines, 3)
     }
 
     /// Frames are only drawn again when something in them moved.

@@ -183,10 +183,15 @@ struct ClipPlan: Equatable, Sendable {
             // A little air around the passage, but never the words next to it.
             let before = a > 0 ? max(0, all[a].start - all[a - 1].end) : all[a].start
             let after = b + 1 < all.count ? max(0, all[b + 1].start - all[b].end) : duration - all[b].end
-            let whole = Cut(start: max(0, all[a].start - min(number == 0 ? 0.15 : 0.1, max(0.04, before / 2))),
+            var whole = Cut(start: max(0, all[a].start - min(number == 0 ? 0.15 : 0.1, max(0.04, before / 2))),
                             end: min(duration, all[b].end + min(number == quotes.count - 1 ? 0.35 : 0.2, max(0.05, after / 2))))
             guard whole.length > 0 else { throw Problem.notFound }
-            let sound = try listen(whole)
+            // The transcript is not exact. Where the passage begins or ends inside a sound, it goes on to the quiet beside it, never less far.
+            let sound = try listen(Cut(start: max(0, whole.start - 0.15), end: min(duration, whole.end + 0.15)))
+            if let sound {
+                whole = Cut(start: max(0, min(whole.start, sound.quietest(near: whole.start, within: 0.1))),
+                            end: min(duration, max(whole.end, sound.quietest(near: whole.end, within: 0.12))))
+            }
             let cuts = remove(gaps(kept: match.spoken.compactMap { $0 }, words: all, sound: sound), from: whole)
             let offset = plan.length
             func at(_ time: Double) -> Double {
