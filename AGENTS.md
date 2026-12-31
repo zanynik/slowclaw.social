@@ -44,7 +44,7 @@ Read `README.md` first.
   - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → title and to-dos),
     `OnDeviceAI.swift` (Foundation Models prompts and fallbacks), and the proven capture code:
     `AudioRecorder.swift`, `SpeechTranscriber.swift`, `TimedTranscript.swift`,
-    `RecordingSilence.swift` — change with care. `SpokenNote.swift` is the comment panel of Feed and
+    `RecordingSilence.swift` — change with care. The words of the fast live mode are only a first version: `Processor.writeOut` hears the saved file again, and only then are quiet gaps cut. `SpokenNote.swift` is the comment panel of Feed and
     Discover (`CommentPanel`, `CardScroll`) and its mic: same recorder, but the audio is deleted and no journal entry is made.
   - `Journal/` — `JournalViews.swift`, `TodosView.swift` (one list; rows live in `space_items`, whose
     `space_id` and other kinds are leftovers of the journal spaces removed in 0.11).

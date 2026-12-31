@@ -1,5 +1,6 @@
 import Foundation
 import Speech
+import UIKit
 
 /// Runs the capture pipeline: transcribe → clean up → title and to-dos.
 /// Everything happens on the phone; journals are saved first so nothing is lost.
@@ -11,6 +12,10 @@ final class Processor: ObservableObject {
 
     private let store = Store.shared
     private var running = false
+    /// Recordings whose careful transcript failed once. The second time, the words heard while recording stay.
+    private var triedAgain: Set<String> = []
+    /// Those of them that failed while the app was closed. They go on when it is open again.
+    private var waitingForApp: Set<String> = []
     /// Recent entries still to be read again for to-dos, see `catchUpKey`.
     private var catchUp: [String] = []
 
@@ -48,14 +53,15 @@ final class Processor: ObservableObject {
 
     // MARK: - Capture entry points
 
-    /// Called when a recording stops. Saves immediately, then processes.
+    /// Called when a recording stops. Saves the words heard while recording immediately, then writes the
+    /// recording out again in the careful mode, which replaces them before anything else reads the entry.
     func saveRecording(title: String, transcript: String, audioURL: URL?, about: JournalContext? = nil) {
         let raw = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         let path = audioURL.flatMap { AudioRecorder.documentsRelativePath(for: $0) }
         guard !raw.isEmpty || path != nil else { return }
         store.addJournal(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                          body: raw, transcript: raw.isEmpty ? nil : raw, audioPath: path,
-                         status: raw.isEmpty ? .transcribing : .cleaning, about: about)
+                         status: path == nil ? .cleaning : .transcribing, about: about)
         store.saveNow()
         kick()
     }
@@ -78,24 +84,33 @@ final class Processor: ObservableObject {
         let path = audioURL.flatMap { AudioRecorder.documentsRelativePath(for: $0) }
         if let path { store.updateJournal(id) { $0.moreAudio = ($0.moreAudio ?? []) + [path] } }
         let live = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let marker = "\n\n— Continued \(Date().formatted(date: .abbreviated, time: .shortened)) —\n\n"
+        // What was heard while recording is there at once, so that closing the app loses nothing.
+        let quick = live.isEmpty ? "" : marker + BasicCleanup.clean(live)
+        if !live.isEmpty {
+            store.updateJournal(id) {
+                $0.body += quick
+                $0.transcript = ($0.transcript ?? "") + "\n\n" + live
+            }
+        }
         store.saveNow()
         Task {
-            var raw = live
-            if raw.isEmpty, let audioURL {
-                activity = "Transcribing…"
-                raw = await Task.detached(priority: .userInitiated) { await Transcriber.transcribe(url: audioURL) }.value
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            await OpenWriter.shared.holdingTheApp { [self] in
+                var raw = live
+                if let audioURL {
+                    activity = "Transcribing…"
+                    if let careful = await writeOut(audioURL, heard: live) { raw = careful }
+                }
+                guard !raw.isEmpty else { return }
+                activity = "Cleaning up transcript…"
+                let cleaned = await OnDeviceAI.cleanTranscript(raw)
+                store.updateJournal(id) {
+                    $0.body = Self.replacingLast(quick, in: $0.body, with: marker + cleaned)
+                    $0.transcript = Self.replacingLast(live.isEmpty ? "" : "\n\n" + live, in: $0.transcript ?? "", with: "\n\n" + raw)
+                }
+                // New words may hold new to-dos.
+                await organize(id)
             }
-            guard !raw.isEmpty else { activity = nil; return }
-            activity = "Cleaning up transcript…"
-            let cleaned = await OnDeviceAI.cleanTranscript(raw)
-            let stamp = Date().formatted(date: .abbreviated, time: .shortened)
-            store.updateJournal(id) {
-                $0.body += "\n\n— Continued \(stamp) —\n\n" + cleaned
-                $0.transcript = ($0.transcript ?? "") + "\n\n" + raw
-            }
-            // New words may hold new to-dos.
-            await organize(id)
             activity = nil
             kick()
         }
@@ -123,18 +138,20 @@ final class Processor: ObservableObject {
     }
 
     func kick() {
+        if UIApplication.shared.applicationState != .background { waitingForApp.removeAll() }
         guard !running else { return }
         retryUnwritten()
         running = true
         Task {
-            await drain()
+            // Recordings are mostly put away right after Stop.
+            await OpenWriter.shared.holdingTheApp { await self.drain() }
             running = false
         }
     }
 
     private func drain() async {
         while true {
-            if let j = store.visibleJournals.last(where: { $0.status == .transcribing }) {
+            if let j = store.visibleJournals.last(where: { $0.status == .transcribing && !waitingForApp.contains($0.id) }) {
                 await transcribe(j)
             } else if let j = store.visibleJournals.last(where: { $0.status == .cleaning }) {
                 await clean(j)
@@ -162,10 +179,14 @@ final class Processor: ObservableObject {
             store.updateJournal(j.id) { $0.status = .ready; if $0.body.isEmpty { $0.body = "(Audio could not be found.)" } }
             return
         }
-        let text = await Task.detached(priority: .userInitiated) {
-            await Transcriber.transcribe(url: url)
-        }.value
-        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let heard = (j.transcript ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let careful = await writeOut(url, heard: heard)
+        if careful == nil, !heard.isEmpty, triedAgain.insert(j.id).inserted {
+            // iOS stops this work when the app is closed for long.
+            if UIApplication.shared.applicationState == .background { waitingForApp.insert(j.id) }
+            return
+        }
+        let raw = careful ?? heard
         if raw.isEmpty {
             store.updateJournal(j.id) {
                 $0.status = .ready
@@ -175,6 +196,38 @@ final class Processor: ObservableObject {
         } else {
             store.updateJournal(j.id) { $0.transcript = raw; $0.body = raw; $0.status = .cleaning }
         }
+    }
+
+    /// The words of a recording from the careful mode, which hears more than the fast one that runs while recording.
+    /// `heard` is what the fast one gave. Nil when nothing came out, or too little to take the place of `heard`.
+    private func writeOut(_ url: URL, heard: String) async -> String? {
+        let raw = await Task.detached(priority: .userInitiated) {
+            // The older recognizer is no better than what is already there.
+            await Transcriber.transcribe(url: url, olderToo: heard.isEmpty)
+        }.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.canReplace(heard, with: raw) else { return nil }
+        // Long gaps go only now: words that the fast mode missed must not be cut out as silence.
+        if !heard.isEmpty, let timing = TimedTranscriptStore.load(for: url), Self.sameWords(timing.text, raw) {
+            _ = try? await RecordingSilence.trim(url, timing: timing)
+        }
+        return raw
+    }
+
+    /// Less than half of the words means that something went wrong, not that the fast mode heard too much.
+    nonisolated static func canReplace(_ heard: String, with careful: String) -> Bool {
+        let new = careful.split(whereSeparator: \.isWhitespace).count
+        return new > 0 && new * 2 >= heard.split(whereSeparator: \.isWhitespace).count
+    }
+
+    nonisolated static func sameWords(_ a: String, _ b: String) -> Bool {
+        a.filter { !$0.isWhitespace } == b.filter { !$0.isWhitespace }
+    }
+
+    /// Puts `new` where `old` stands last. An empty `old` was never added, so `new` goes to the end. Text the person changed meanwhile stays.
+    nonisolated static func replacingLast(_ old: String, in text: String, with new: String) -> String {
+        if old.isEmpty { return text + new }
+        guard let range = text.range(of: old, options: .backwards) else { return text }
+        return text.replacingCharacters(in: range, with: new)
     }
 
     private func clean(_ j: Journal) async {
