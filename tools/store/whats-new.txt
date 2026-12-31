@@ -1,0 +1,12 @@
+Picture stories are now painted, in the look that fits each story. Some clips tell a thought back to you in a computer voice.
+
+• Share several recordings from Voice Memos at once
+• Older recordings are written down again, more carefully, in your iPhone’s language
+• New entries can change older pieces, and the Feed returns to older ideas between entries
+• Publish with one tap. The check runs in the background
+• Turn on one quiet notification a day in Settings. It never says what it is about
+• Lock the app with Face ID
+• Back up everything to one file, and restore it
+• Deleting an entry also removes every recording that belongs to it
+
+Notifications and the lock are off until you turn them on.

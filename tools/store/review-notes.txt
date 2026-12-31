@@ -1,0 +1,13 @@
+No sign-in or code is needed. On first launch, tap Continue, then "Agree and turn on my Feed". The app creates an account from a key on the iPhone, so there is no user name or password.
+
+To see the Feed work: record or type an entry of three or more sentences (the pencil on the Journal tab), keep the app open for one to two minutes, then open the Feed tab.
+
+AI: before the Feed is turned on, the app says which text is sent and to whom, and asks for agreement. It can be turned off in Settings.
+
+New since the first version: some picture stories are painted by an image model (MAI-Image at Microsoft Azure). There is still no photo or video upload and no picture prompt for people to fill in. The painter gets only a description that our text model wrote from an entry, and that description goes through the same content check as the text before anything is painted. Its rules exclude nudity, injuries and signs of hate, and photographic pictures show no faces. Some clips are read by a computer voice (Kokoro at Together), and are labelled as such. The app does not imitate voices.
+
+User-generated content (1.2): the words of a piece and the public name are checked on our server before anything is published. Every piece from another person has Report and Block in its menu in Discover, reports are looked at within 24 hours, and we can remove pieces and stop authors. Rules: https://slowclaw.social/terms/
+
+Account deletion: Settings, Delete my account.
+
+Background audio is used only to keep a recording going when the screen locks. Background fetch lets the Feed look through older ideas now and then. Notifications and Face ID are off until someone turns them on in Settings. The share extension only takes audio files into the journal.
