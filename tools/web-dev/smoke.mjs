@@ -223,13 +223,14 @@ try {
   await cloud.addInitScript(() => self === top && localStorage.setItem('slowclaw.session.v2', JSON.stringify({ access: 'a', refresh: 'r', expires: Date.now() / 1000 + 9999, email: 'user_a@example.com' })));
   await cloud.goto(`http://localhost:${port}/#/feed`);
   await cloud.waitForSelector('.feed .clip');
+  check('website: the Feed starts with the published clips', (await cloud.locator('.clip-row video').count()) === 1 && (await cloud.locator('.clip-row a').innerText()) === 'Made on the phone');
   check('website: one block has a video, over its picture', (await cloud.locator('.feed .clip').count()) === 1 && (await cloud.locator('.feed .clip img').count()) === 1);
   await cloud.click('.feed .clip');
-  await cloud.waitForSelector('.feed video');
-  check('website: the video plays from a signed link', (await cloud.locator('.feed video').getAttribute('src')).endsWith('/storage/v1/object/sign/slowclaw-works/' + clip + '?token=t'));
+  await cloud.waitForSelector('#b-block_1 video');
+  check('website: the video plays from a signed link', (await cloud.locator('#b-block_1 video').getAttribute('src')).endsWith('/storage/v1/object/sign/slowclaw-works/' + clip + '?token=t'));
   await cloud.locator('.feed .block.card >> nth=0 >> button[title=Like]').click();
   await cloud.waitForSelector('.feed button.on[title=Like]');
-  check('website: a reaction keeps the player', (await cloud.locator('.feed video').count()) === 1 && signs === 1);
+  check('website: a reaction keeps the player', (await cloud.locator('#b-block_1 video').count()) === 1 && signs === 1);
 
   check('website: only a published block that was improved since offers an update', (await cloud.locator('button:text-is("Update")').count()) === 1);
   cloud.once('dialog', d => d.accept());

@@ -429,7 +429,7 @@ function shell() {
   side.append(
     h('div', { class: 'brand' }, 'SlowClaw', h('button', { class: 'icon', title: 'Refresh', 'aria-label': 'Refresh', onclick: loadAll }, '↻')),
     h('ul', { class: 'nav' },
-      cards().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
+      cards().length || phoneFilms().length ? navItem('Feed', '#/feed', newSinceLook() || '', r.view === 'feed' || r.view === 'work') : null,
       navItem('Journal', '#/journals', state.journals.length, r.view === 'journals'),
       navItem('To-dos', '#/todos', openTodos().length, r.view === 'todos'),
       state.works.works.some(w => !w.deleted) ? navItem('Projects', '#/projects', '', ['projects', 'singles', 'disliked'].includes(r.view)) : null,
@@ -1111,6 +1111,13 @@ function publishedLine(b) {
     h('span', {}, { queued: 'Publishing soon', updating: 'The update goes out soon' }[state] || 'Published ✓'), ' · ',
     h('button', { class: 'link', onclick: () => { workFilter = { id: null, filter: 'all' }; go('#/work/' + encodeURIComponent(homeOf(b)) + '/' + encodeURIComponent(b.id)); } }, 'See it in Projects'));
 }
+// The newest published clips, small and side by side: what was made on the iPhone has no card in this Feed.
+function publishedClips() {
+  const films = phoneFilms();
+  return films.length ? h('section', { class: 'clip-row' }, h('div', { class: 'clip-row-top' }, h('h2', {}, 'Clips you published'),
+    films.length > 3 ? h('button', { class: 'link small', onclick: () => { projectFilter = 'all'; go('#/singles/video'); } }, `All ${films.length}`) : null),
+    h('ul', {}, films.slice(0, 3).map(f => h('li', { id: 'film-' + f.id }, publicFilm(f.id, f.title), h('a', { href: commonsURL(f.id) }, f.title || 'Clip'))))) : null;
+}
 function feedView() {
   localStorage.setItem(LOOKED_KEY, new Date().toISOString());
   rememberLook();
@@ -1118,6 +1125,7 @@ function feedView() {
   return h('div', { class: 'feed' },
     h('h1', {}, 'Feed'),
     agentStatus(),
+    publishedClips(),
     list.length ? list.map(b => hasLeft(b) ? publishedLine(b) : blockCard(b, true))
       : cards().length ? h('p', { class: 'muted' }, 'Nothing new. What you published or disliked is in Projects.')
       : h('p', { class: 'muted' }, 'Nothing made yet. Keep journaling: when an entry turns into something real, like a scene, a passage or a picture, it appears here.'));
