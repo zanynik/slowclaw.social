@@ -300,6 +300,7 @@ struct BlockCard: View {
             if writer.rewriting.contains(block.id) {
                 HStack(spacing: 8) { ProgressView(); Text("Changing it…").font(.footnote).foregroundStyle(.secondary) }
             }
+            PublishNotice(block: block)
             ReactionBar(block: block)
         }
         .padding(inFeed ? 14 : 0)
@@ -413,6 +414,7 @@ struct ReactionBar: View {
     @EnvironmentObject private var works: WorksStore
     @ObservedObject private var clips = ClipStore.shared
     @ObservedObject private var voiceClips = VoiceClipStore.shared
+    @ObservedObject private var queue = PublishQueue.shared
     @Environment(\.openURL) private var openURL
     let block: Block
     @Environment(\.commenting) private var commenting
@@ -505,10 +507,20 @@ struct ReactionBar: View {
         }
     }
 
-    /// Always asks before anything goes out.
+    /// The one step that makes something public.
     @ViewBuilder private var publish: some View {
         let state = works.publishState(block)
-        if voiceClips.publishing.contains(block.id) {
+        if let job = queue.job(for: block) {
+            // Why it stopped, and what to do, stands above the buttons (`PublishNotice`).
+            if job.stop == nil {
+                Menu {
+                    Section(queue.online ? "It is checked first, then it goes out." : "It goes out when this iPhone is online again.") {
+                        Button(role: .destructive) { queue.takeBack(block.id) } label: { Label(block.isPublished ? "Don't update" : "Don't publish", systemImage: "xmark") }
+                    }
+                } label: { Label(queue.online ? "Publishing…" : "Waiting for internet", systemImage: "clock") }
+                .font(.callout)
+            }
+        } else if voiceClips.publishing.contains(block.id) {
             ProgressView()
         } else if block.isPublished {
             published(state)
@@ -521,9 +533,10 @@ struct ReactionBar: View {
         }
     }
 
-    /// It goes out right after the tap when the open model can read it first. Else the works agent sends it out on its next run.
+    /// It goes out right after the tap when the open model can read it first. Else the works agent sends it out on its next run,
+    /// and the phone asks each time.
     private func askToPublish() {
-        if PublishSheet.fits(block) { publishingOpen = true } else { confirmPublish = true }
+        if !PublishSheet.fits(block) { confirmPublish = true } else if PublishSheet.asks(block) { publishingOpen = true } else { queue.publish(block) }
     }
 
     @ViewBuilder private func published(_ state: PublishState) -> some View {

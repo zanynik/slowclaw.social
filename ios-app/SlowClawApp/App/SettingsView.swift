@@ -34,6 +34,8 @@ struct SettingsView: View {
             Form {
                 feedSection
                 if writer.mapsIdeas { DailyNoteSection() }
+                AppLockSection()
+                if cloud.signedIn { PublishSettings() }
                 if !cloud.phoneOnly { syncSection }
                 // The website and the local view are for journals that sync.
                 if cloud.syncs { browserSection }

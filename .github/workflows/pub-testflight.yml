@@ -65,11 +65,13 @@ jobs:
                   set -euo pipefail
                   DEVICE="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')"
                   echo "Testing on simulator ${DEVICE}"
+                  # Signed for this machine only: without a signature the simulator refuses the keychain.
                   xcodebuild test \
                     -project SlowClaw.xcodeproj \
                     -scheme SlowClaw \
                     -destination "id=${DEVICE}" \
-                    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+                    CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+                    DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
 
     build-and-upload:
         if: github.event_name != 'pull_request'
@@ -186,7 +188,6 @@ jobs:
                   SHARE_PROFILE_NAME="${SHARE_PROFILE_NAME}" \
                   SHARE_PROFILE_OUT_PATH="${SIGNING_DIR}/share.mobileprovision" \
                   SHARE_PROFILE_ID_OUT_PATH="${SIGNING_DIR}/share.id" \
-                  APP_GROUP=group.com.slowclaw.app \
                   node .github/workflows/scripts/asc-issue-cert-profile.js
 
                   # Import the cert + private key into a dedicated keychain.

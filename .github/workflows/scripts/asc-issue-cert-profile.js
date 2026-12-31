@@ -17,8 +17,6 @@
 //   PROFILE_NAME       — desired profile name
 //   SHARE_BUNDLE_ID, SHARE_PROFILE_NAME, SHARE_PROFILE_OUT_PATH, SHARE_PROFILE_ID_OUT_PATH
 //                      — the same for the share extension, signed with the same certificate
-//   APP_GROUP          — App Group both profiles must carry. Apple's API cannot assign it; that is
-//                        done once by hand under Identifiers at developer.apple.com
 
 const crypto = require("crypto");
 const fs = require("fs");
@@ -110,9 +108,15 @@ async function request(token, method, path, body) {
   }
 
   const shareId = process.env.SHARE_BUNDLE_ID;
-  const shareRecord = (await request(token, "GET", `/v1/bundleIds?filter[identifier]=${encodeURIComponent(shareId)}`))
+  let shareRecord = (await request(token, "GET", `/v1/bundleIds?filter[identifier]=${encodeURIComponent(shareId)}`))
     .data?.find((item) => item.attributes?.identifier === shareId);
-  if (!shareRecord) throw new Error(`Bundle ID ${shareId} was not found in App Store Connect.`);
+  if (!shareRecord) {
+    // Once, on the first release with the extension.
+    shareRecord = (await request(token, "POST", "/v1/bundleIds", {
+      data: { type: "bundleIds", attributes: { identifier: shareId, name: "SlowClaw Share", platform: "IOS" } }
+    })).data;
+    console.log(`Registered ${shareId}.`);
+  }
 
   // Recover prior SlowClaw CI assets. Keep the newest previous certificate
   // alive while Apple processes the current upload. Revoking the certificate
@@ -222,20 +226,15 @@ async function request(token, method, path, body) {
       }
     }
   };
-  const writeProfile = (record, path, bundle) => {
-    const content = Buffer.from(record.attributes.profileContent, "base64");
-    if (!content.includes(process.env.APP_GROUP)) {
-      throw new Error(`The App Group ${process.env.APP_GROUP} is not assigned to ${bundle}. Assign it under Identifiers at developer.apple.com.`);
-    }
-    fs.writeFileSync(path, content);
-  };
+  const writeProfile = (record, path) =>
+    fs.writeFileSync(path, Buffer.from(record.attributes.profileContent, "base64"));
 
   const profileRecord = await createProfile(process.env.PROFILE_NAME, bundleRecord.id);
   if (statePath) fs.writeFileSync(statePath, JSON.stringify({certificate: certRecord.id, profile: profileRecord.id}), {mode: 0o600});
   const shareProfile = await createProfile(process.env.SHARE_PROFILE_NAME, shareRecord.id);
   if (statePath) fs.writeFileSync(statePath, JSON.stringify({certificate: certRecord.id, profile: profileRecord.id, shareProfile: shareProfile.id}), {mode: 0o600});
-  writeProfile(profileRecord, process.env.PROFILE_OUT_PATH, bundleId);
-  writeProfile(shareProfile, process.env.SHARE_PROFILE_OUT_PATH, shareId);
+  writeProfile(profileRecord, process.env.PROFILE_OUT_PATH);
+  writeProfile(shareProfile, process.env.SHARE_PROFILE_OUT_PATH);
   fs.writeFileSync(process.env.SHARE_PROFILE_ID_OUT_PATH, shareProfile.attributes.uuid);
   fs.writeFileSync(process.env.PROFILE_NAME_OUT_PATH, profileRecord.attributes.name);
   fs.writeFileSync(process.env.PROFILE_ID_OUT_PATH, profileRecord.attributes.uuid);

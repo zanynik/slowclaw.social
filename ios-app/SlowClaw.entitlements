@@ -2,10 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- Shared by the app and its share extension (SharedInbox.swift). -->
-    <key>com.apple.security.application-groups</key>
+    <!-- The app's own group must stay first: new items (the owner's key, the session) go there. The second is shared with the share extension (SharedInbox.swift). -->
+    <key>keychain-access-groups</key>
     <array>
-        <string>group.com.slowclaw.app</string>
+        <string>$(AppIdentifierPrefix)com.slowclaw.app</string>
+        <string>$(AppIdentifierPrefix)com.slowclaw.shared</string>
     </array>
 </dict>
 </plist>

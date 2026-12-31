@@ -30,15 +30,20 @@ struct SlowClawApp: App {
                 .task {
                     LegacyImport.runIfNeeded(store: store)
                     Store.removeOldBook()
+                    store.removeLeftoverAudio()
                     atlas.onLocalChange = { CloudSync.shared.schedulePush() }
                     works.onLocalChange = { CloudSync.shared.schedulePush() }
                     discover.onLocalChange = { CloudSync.shared.schedulePush() }
                     AudioImport.importShared()
                     processor.start()
                     if local.enabled { local.start() }
+                    PublishQueue.shared.resume()
                     await cloud.sync()
                     OpenWriter.shared.kick()
                 }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            AppLock.shared.phaseChanged(phase, recorder: recorder)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -47,6 +52,7 @@ struct SlowClawApp: App {
                 AudioImport.importShared()
                 processor.kick()
                 if local.enabled { local.start() }
+                PublishQueue.shared.resume()
                 Task { await cloud.sync(); OpenWriter.shared.kick() }
             case .background:
                 store.saveNow()
@@ -82,6 +88,8 @@ enum BackgroundLook {
 
     static func run() async {
         plan()
+        // A tap on Publish that is still waiting goes first.
+        await PublishQueue.shared.workInBackground()
         await OpenWriter.shared.workInBackground()
         Store.shared.saveNow()
         AtlasStore.shared.saveNow()
@@ -104,6 +112,7 @@ struct RootView: View {
     @State private var recordAfterWelcome = false
     @ObservedObject private var recordRequest = RecordRequest.shared
     @ObservedObject private var note = DailyNote.shared
+    @ObservedObject private var lock = AppLock.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -122,8 +131,10 @@ struct RootView: View {
                 .badge(tab == .discover ? 0 : discover.newCount)
                 .tag(AppTab.discover)
         }
-        .fullScreenCover(isPresented: $showRecorder) {
-            RecordView()
+        // Until the lock's own window is there.
+        .overlay { if lock.locked { Color(.systemBackground).ignoresSafeArea() } }
+        .fullScreenCover(isPresented: $showRecorder, onDismiss: { recordRequest.question = nil }) {
+            RecordView(question: recordRequest.question)
         }
         .background {
             // A cover of its own: a view can only hold one at a time.
@@ -137,7 +148,7 @@ struct RootView: View {
             if let sample = SampleData.tab { tab = sample; return }
             #endif
             if note.openFeed { note.openFeed = false; tab = .feed }
-            if recordRequest.pending && !didAutoOpen {
+            if recordRequest.pending && !didAutoOpen && !lock.locked {
                 didAutoOpen = true
                 recordRequest.pending = false
                 showRecorder = true
@@ -147,7 +158,8 @@ struct RootView: View {
         }
         .onChange(of: recordRequest.pending) { _, pending in
             // Siri / Action Button / Shortcuts asked to record.
-            guard pending else { return }
+            // While locked, the lock screen takes it.
+            guard pending, !lock.locked else { return }
             recordRequest.pending = false
             tab = .journal
             showRecorder = true
@@ -158,6 +170,7 @@ struct RootView: View {
             note.openFeed = false
             tab = .feed
         }
+        .modifier(PublishAlert(busy: showRecorder || showWelcome))
         .alert("Storage problem", isPresented: Binding(
             get: { store.loadError != nil },
             set: { if !$0 { store.loadError = nil } })) {

@@ -82,6 +82,16 @@ final class MiniLMTests: XCTestCase {
 
 // MARK: - To-dos
 
+final class AppLockTests: XCTestCase {
+    func testLocksAfterAMinuteAway() {
+        let left = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertFalse(AppLock.shouldLock(leftAt: nil, now: left))
+        XCTAssertFalse(AppLock.shouldLock(leftAt: left, now: left.addingTimeInterval(20)))
+        XCTAssertTrue(AppLock.shouldLock(leftAt: left, now: left.addingTimeInterval(60)))
+        XCTAssertTrue(AppLock.shouldLock(leftAt: left, now: left.addingTimeInterval(-5)), "the clock was set back")
+    }
+}
+
 final class TodoTests: XCTestCase {
     func testOnlyPlainStatementsBecomeTodos() {
         XCTAssertEqual(BasicCleanup.todoSentences(in: "So I need to call user_a. Remember to buy bread! Yeah, and I still have to book the train."),
@@ -380,6 +390,31 @@ final class RetranscribeTests: XCTestCase {
         XCTAssertNil(Processor.replacingPart(1, of: edited, parts: 2, with: "x"))
         XCTAssertNil(Processor.replacingPart(3, of: "a\n\n— Continued now —\n\nb", parts: 2, with: "x"))
     }
+
+    func testTheCarefulTranscriptOnlyReplacesWhatItCanStandFor() {
+        XCTAssertTrue(Processor.canReplace("", with: "hello"))
+        XCTAssertTrue(Processor.canReplace("I went too the see", with: "I went to the sea."))
+        XCTAssertFalse(Processor.canReplace("one two three four five", with: "one two"))
+        XCTAssertFalse(Processor.canReplace("one", with: ""))
+        XCTAssertTrue(Processor.sameWords("One two.\nThree", " One two. Three "))
+    }
+
+    func testReplacesTheWordsHeardWhileRecording() {
+        XCTAssertEqual(Processor.replacingLast("\n\nb", in: "a\n\nb", with: "\n\nB"), "a\n\nB")
+        XCTAssertEqual(Processor.replacingLast("", in: "a", with: "\n\nB"), "a\n\nB")
+        XCTAssertEqual(Processor.replacingLast("\n\nb", in: "a, edited", with: "\n\nB"), "a, edited")
+    }
+
+    func testListensForTheLanguageOfTheIPhone() {
+        let supported = ["en_AU", "en_GB", "en_IN", "en_US", "de_AT", "de_DE", "pt_BR"].map { Locale(identifier: $0) }
+        func pick(_ preferred: String...) -> String? { Transcriber.locale(from: supported, preferred: preferred)?.identifier }
+        XCTAssertEqual(pick("en-IN", "en-TH"), "en_IN")
+        XCTAssertEqual(pick("en-TH"), "en_US")
+        XCTAssertEqual(pick("en-TH", "en-GB"), "en_GB")
+        XCTAssertEqual(pick("de-TH", "en-TH"), "de_DE")
+        XCTAssertEqual(pick("th-TH", "en-TH"), "en_US")
+        XCTAssertNil(pick("th-TH"))
+    }
 }
 
 final class ImportAndDiscoverTests: XCTestCase {
@@ -389,40 +424,97 @@ final class ImportAndDiscoverTests: XCTestCase {
         XCTAssertEqual(AudioImport.title(for: "Walk by the river"), "Walk by the river")
     }
 
+    /// Continued recordings and the files with the words used to stay behind.
+    @MainActor
+    func testDeletingAnEntryRemovesAllItsFiles() throws {
+        let store = Store.shared, fm = FileManager.default, id = "journal_" + UUID().uuidString
+        let dir = AudioRecorder.recordingsDirectory()
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let audio = [1, 2].map { dir.appendingPathComponent("\(id)-\($0).m4a") }
+        let files = audio + audio.map(TimedTranscriptStore.url(for:))
+        for f in files { try Data("x".utf8).write(to: f) }
+        defer { files.forEach { try? fm.removeItem(at: $0) } }
+        store.addJournal(title: "t", body: "b", audioPath: AudioRecorder.documentsRelativePath(for: audio[0]), id: id)
+        store.updateJournal(id) { $0.moreAudio = AudioRecorder.documentsRelativePath(for: audio[1]).map { [$0] } }
+        XCTAssertEqual(store.journal(id)?.audioPaths.count, 2)
+
+        store.deleteJournal(id)
+        XCTAssertEqual(files.filter { fm.fileExists(atPath: $0.path) }, [])
+        // A transcript that comes too late.
+        store.updateJournal(id) { $0.body = "late words" }
+        XCTAssertEqual(store.journal(id)?.body, "")
+
+        // What earlier versions left.
+        for f in files { try Data("x".utf8).write(to: f) }
+        store.removeLeftoverAudio()
+        XCTAssertEqual(files.filter { fm.fileExists(atPath: $0.path) }, [])
+    }
+
+    /// The open model reads entries of 12 words and more, and these are not entries.
+    @MainActor
+    func testPlaceholdersAreTooShortToBeRead() {
+        for text in [Processor.nothingHeard, Processor.speechOff] {
+            XCTAssertLessThan(text.split(whereSeparator: \.isWhitespace).count, 12)
+        }
+    }
+
     /// Every recording shared at once becomes an entry, also when two have the same name.
     @MainActor
-    func testSharingSeveralRecordingsSavesEachOnce() throws {
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let shared = root.appendingPathComponent("Shared", isDirectory: true)
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    func testSharingSeveralRecordingsSavesEachOnce() async throws {
         let before = Set(Store.shared.journals.map(\.id))
         defer {
             for j in Store.shared.journals where !before.contains(j.id) { Store.shared.deleteJournal(j.id) }
-            try? fm.removeItem(at: root)
+            SharedInbox.waiting().forEach { SharedInbox.remove($0.id) }
         }
-        let batch = UUID().uuidString
         let made = Date(timeIntervalSince1970: 1_700_000_000)
-        func share(_ name: String, _ words: String) throws {
-            let file = root.appendingPathComponent(name + ".m4a")
-            try Data("\(batch) \(words)".utf8).write(to: file)
-            try fm.setAttributes([.creationDate: made], ofItemAtPath: file.path)
-            try SharedInbox.add(file, to: shared)
+        // Longer than one part, and not a round number of parts.
+        func audio(_ parts: Int) -> Data { Data((0..<(SharedInbox.partSize * parts + 77)).map { _ in UInt8.random(in: 0...255) }) }
+        func share(_ name: String, _ data: Data) throws {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            try data.write(to: file)
+            try SharedInbox.add(file, name: name + ".m4a", recordedAt: made)
         }
-        try share("River", "one")
-        try share("River", "two")
-        try share("Hill", "three")
-        XCTAssertEqual(SharedInbox.waiting(in: shared).count, 3)
-        XCTAssertEqual(AudioImport.saveShared(in: shared), 3)
+        let hill = audio(4)
+        try share("River", audio(1))
+        try share("River", audio(2))
+        try share("Hill", hill)
+        XCTAssertEqual(SharedInbox.waiting().count, 3)
+        let first = await AudioImport.saveShared()
+        XCTAssertEqual(first, 3)
         let added = Store.shared.journals.filter { !before.contains($0.id) }
         XCTAssertEqual(added.map(\.title).sorted(), ["Hill", "River", "River"])
         XCTAssertTrue(added.allSatisfy { abs($0.createdAt.timeIntervalSince(made)) < 1 })
-        XCTAssertEqual(SharedInbox.waiting(in: shared), [])
+        let saved = try XCTUnwrap(AudioRecorder.absoluteURL(forMediaRelativePath: added.first { $0.title == "Hill" }?.audioPath))
+        XCTAssertEqual(try Data(contentsOf: saved), hill)
+        XCTAssertEqual(SharedInbox.waiting(), [])
 
         // Sharing one of them again adds nothing and leaves nothing behind.
-        try share("Hill", "three")
-        XCTAssertEqual(AudioImport.saveShared(in: shared), 0)
-        XCTAssertEqual(SharedInbox.waiting(in: shared), [])
+        try share("Hill", hill)
+        let again = await AudioImport.saveShared()
+        XCTAssertEqual(again, 0)
+        XCTAssertEqual(SharedInbox.waiting(), [])
+    }
+
+    /// Several long recordings at once: about 60 MB, two hours of voice memos.
+    func testLongRecordingsFitThroughTheHandOver() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let back = file.appendingPathExtension("back")
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: back)
+            SharedInbox.waiting().forEach { SharedInbox.remove($0.id) }
+        }
+        let data = Data(repeating: 7, count: 20_000_000)
+        try data.write(to: file)
+        for n in 1...3 { try SharedInbox.add(file, name: "Long \(n).m4a", recordedAt: .now) }
+        let waiting = SharedInbox.waiting()
+        XCTAssertEqual(waiting.count, 3)
+        for recording in waiting {
+            try? FileManager.default.removeItem(at: back)
+            try SharedInbox.write(recording, to: back)
+            XCTAssertEqual(try Data(contentsOf: back), data)
+        }
     }
 }
 
@@ -1354,6 +1446,16 @@ final class PhoneOnlyTests: XCTestCase {
         // Also when nothing was said since, and when no agent linked what was said.
         XCTAssertTrue(OpenDiscover.isDue(now: now, looked: now.addingTimeInterval(-day), tried: nil))
         XCTAssertFalse(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day / 2)))
+        // Every search of the day is listed, not only those of the last look.
+        func run(_ hours: Double, _ searches: [String], open: Bool = true) -> DiscoverRun {
+            DiscoverRun(id: (open ? Block.openPrefix : "") + "\(hours)", startedAt: now.addingTimeInterval(-hours * 3600), summary: "", searches: searches)
+        }
+        XCTAssertEqual(DiscoverStore.searches([run(1, ["a"]), run(5, ["b", "a"]), run(40, ["old"]), run(2, ["agent"], open: false)], open: true), ["a", "b"])
+        // After an entry: twice a day, and not twice in an hour.
+        XCTAssertTrue(OpenDiscover.mayAnswer(now: now, answered: [], tried: nil))
+        XCTAssertFalse(OpenDiscover.mayAnswer(now: now, answered: [], tried: now.addingTimeInterval(-600)))
+        XCTAssertTrue(OpenDiscover.mayAnswer(now: now, answered: [now.addingTimeInterval(-7200), now.addingTimeInterval(-day - 60)], tried: now.addingTimeInterval(-7200)))
+        XCTAssertFalse(OpenDiscover.mayAnswer(now: now, answered: [now.addingTimeInterval(-7200), now.addingTimeInterval(-9000)], tried: now.addingTimeInterval(-7200)))
         XCTAssertTrue(OpenDiscover.mayUseWeb(now: now, last: now.addingTimeInterval(-day)))
     }
 
@@ -1426,8 +1528,45 @@ final class PhoneOnlyTests: XCTestCase {
         let b = Block(id: "b", workID: "w", parentID: nil, position: 1, title: "", stage: .image, body: "Body", revisedAt: now, history: [], image: nil,
                       caption: "Cap", action: .none, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [], createdAt: now, updatedAt: now, deleted: false,
                       svg: "<svg>1</svg>", slides: ["<svg>2</svg>", "<svg>3</svg>"])
-        XCTAssertEqual(PublishSheet.words(b, title: "Work", about: .init(summary: "S", subjects: ["x", "y"], care: "never sent")),
+        XCTAssertEqual(PublishJob.words(b, title: "Work", about: .init(summary: "S", subjects: ["x", "y"], care: "never sent")),
                        ["Work", "Body", "<svg>1</svg>", "<svg>2</svg><svg>3</svg>", "Cap", "S", "x", "y"])
+        XCTAssertEqual(PublishJob.ownWords(b, title: "Work", about: .init(summary: "S", subjects: ["x"], care: "never sent")),
+                       ["Work", "Body", "<svg>1</svg>", "<svg>2</svg><svg>3</svg>", "S", "x"])
+    }
+
+    /// A tap on Publish is about the words that were on the screen.
+    func testATapCountsForWhatWasSeen() throws {
+        let now = Date()
+        var seen = Block(id: "open:b", workID: "w", parentID: nil, position: 1, title: "T", stage: .text, body: "Body", revisedAt: now, history: [], image: nil,
+                         caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [], createdAt: now, updatedAt: now, deleted: false)
+        var later = seen
+        later.svg = "<svg>1</svg>"
+        XCTAssertTrue(PublishJob.same(seen, later))
+        seen.svg = "<svg>0</svg>"
+        XCTAssertFalse(PublishJob.same(seen, later))
+        later = seen
+        later.body = "Other"
+        XCTAssertFalse(PublishJob.same(seen, later))
+        // It waits in a file while the app is closed.
+        var job = PublishJob(block: seen, name: "Name")
+        job.stop = .care("It names someone.")
+        let back = try JSONDecoder().decode(PublishJob.self, from: JSONEncoder().encode(job))
+        XCTAssertEqual(back.stop, job.stop)
+        XCTAssertTrue(PublishJob.same(back.block, seen))
+    }
+
+    func testWhatStopsPublishing() {
+        typealias E = CloudSync.CloudError
+        // A bad connection is tried again, but not forever.
+        XCTAssertNil(PublishJob.stop(for: URLError(.timedOut), tries: 1))
+        XCTAssertNil(PublishJob.stop(for: E(message: "x", code: "CHECK_FAILED"), tries: 4))
+        guard case .failed(let text)? = PublishJob.stop(for: E(message: "x", code: "CHECK_FAILED"), tries: 5) else { return XCTFail() }
+        XCTAssertFalse(text.contains("_"))
+        XCTAssertEqual(PublishJob.stop(for: E(message: "No.", code: E.refused), tries: 1), .refused("No."))
+        // The database's own words arrive as the message.
+        XCTAssertEqual(PublishJob.stop(for: E(message: "TOO_MANY"), tries: 1), .failed(PublishPrompt.explain("TOO_MANY")))
+        XCTAssertEqual(PublishJob.stop(for: OpenModel.Problem(message: "Limit", waits: true), tries: 1), .failed("Limit"))
+        XCTAssertNil(PublishJob.stop(for: OpenModel.Problem(message: "Busy"), tries: 1))
     }
 
     /// Only words that changed are checked again.

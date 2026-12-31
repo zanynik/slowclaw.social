@@ -41,6 +41,8 @@
     <string>SlowClaw needs microphone access when you record audio journal entries.</string>
     <key>NSCameraUsageDescription</key>
     <string>SlowClaw uses the camera to scan the sign-in code a browser shows.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>SlowClaw uses Face ID to open your journal when you turn on the lock.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>SlowClaw shows your journals to a browser on your Wi-Fi when you turn on the local view, without using the cloud.</string>
     <key>NSSpeechRecognitionUsageDescription</key>

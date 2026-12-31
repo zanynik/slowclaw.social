@@ -33,7 +33,7 @@ audio stays on the phone                      owner-only RLS                  st
 | Feed | What your journaling has produced: finished blocks such as a scene of a script, a passage, a storyboard frame, a short film of a scene, a **voice clip**, a **quote card**, a **picture story** or a **short post**, newest first, with one line on when it was last updated. A piece comes back to the top only when it was really rewritten, marked **Updated**, or when its film is ready. An updated card shows only the new sentences, marked, with the comment or journal that led to them; the whole piece is one tap away. The comparison is with the version you published, or else the one you last saw. Open a work to read it whole, with every earlier version. Every card has the same buttons, whatever it is: a heart (or a double tap), which means more like this, 👎, which takes it out of the Feed and into **Disliked** in Projects and offers one tap to say why, a comment that says what to change, typed or spoken, in a low panel that leaves the card in view (the audio of a comment is deleted once it is written out); **Share** uses the share sheet (or your own mail app for an email), and **Publish** asks first, then puts the piece in the commons at once (without the open model, or from the website, on the works agent's next run). The card then shrinks to a line that leads to Projects, and is gone the next time the Feed is opened. Now and then a **clip idea** appears: tap **Make clip** and the film is made on the next run; without a tap none is made. In the same way a **book idea** appears when several pieces belong together: **Make book** puts them in order under a cover. See `docs/works-agent.md`. |
 | Discover | Articles, news and videos from the outside world, the most important on top, each chosen for one of your ideas: **Fill a gap**, **Go further** or **Think again**. Each says what it is, why it matters to that idea, and leaves you a question to record a journal about. The cards work like those in the Feed: a picture, a hook, like, dislike, comment and share. Long reads have their main points as slides, YouTube plays inside the card, and after the new ones you are caught up. **Reply** answers a card with a journal entry that keeps the card as its context. The open model reads all this before it looks again. Every search it sent is listed. See `docs/discover.md`. |
 | Projects | What your journals have grown into. First your **collections** as covers (a book, a script, a series of essays), then the **single pieces** by kind. **+** makes a book of pieces you have; **Edit** in a collection changes its title, order and pieces. **All / Drafts / Published** shows only what is still yours or what is out, and **My public page** opens your page in the commons. Then the **Idea atlas**. |
-| Settings (gear on Journal) | Sync (with this iPhone's key or email), sign a browser in by QR, the local view, a backup of your key, export, and a daily notification at a time you choose: off until you turn it on, one a day at most, only when a new card or an open question waits, and without words from your journals. |
+| Settings (gear on Journal) | Sync (with this iPhone's key or email), sign a browser in by QR, the local view, a lock with Face ID or your passcode (off until you turn it on; recording works without unlocking), a backup of your key, export, and a daily notification at a time you choose: off until you turn it on, one a day at most, only when a new card or an open question waits, and without words from your journals. |
 
 Say "Record a journal in SlowClaw" to Siri, or put the **Record journal** shortcut on the Action
 Button or Lock Screen, to start recording without tapping through the app. Leaving a recording
@@ -43,7 +43,8 @@ The website has the same To-dos page, and journal edits there save automatically
 to-do to edit it; checking off or removing one offers Undo. `/` jumps to
 search and `n` starts a new entry.
 
-Continue any entry with **Continue recording**: the new words are added to the same entry.
+Continue any entry with **Continue recording**: the new words are added to the same entry. Deleting an entry removes all its recordings.
+Without permission for speech recognition the app still records, and writes the words out once it is allowed.
 
 ### The feed and the works agent
 
@@ -78,6 +79,9 @@ The open model makes them too, straight from a journal idea and without a script
 **Projects** shows each collection as a cover with its title, the most recently worked on first, and the
 single pieces by kind. The top of the Feed shows when the agent last ran.
 
+While you talk, the iPhone writes along in a fast mode. After Stop it goes over the recording again in a slower, more accurate one, on the phone too, and that text
+takes the place of the first before anything else reads the entry. It listens for the first language in the iPhone's settings, in the variety set there (for example English (India)).
+
 Each recording in an entry has a **re-transcribe** button: the phone transcribes that audio again
 and shows the new text to check before it replaces just that recording's part of the entry.
 
@@ -102,9 +106,10 @@ phone's own key, and **that account never syncs**: journals, ideas, the Feed and
 
 1. A new entry first updates the ideas (`IdeaPrompt`): links, sometimes a new idea, where the thinking stands, and one
    question to carry on from. Then it looks whether an older piece on these ideas has to change, and new pieces are written from the entry and only the ideas it touches (`OpenWriter`).
-2. Discover (`OpenDiscover`) reads the whole public list of the commons and the finds and matches it here. A find comes with its picture and slides; only why it matters and the question are written for this reader. Once a day it also searches
+2. Discover (`OpenDiscover`) reads the whole public list of the commons and the finds and matches it here. A find comes with its picture and slides; only why it matters and the question are written for this reader. Once a day, and soon after a new entry that moves an idea (at most twice a day), it also searches
    the web. The request that searches holds only general subjects, never an entry or an idea, and every search is shown.
-3. Publish shows what becomes public, warns about private details, and sends only that piece. `commons-check` first reads the exact words and leaves a pass in
+3. Publish asks once, with "Don't show again", and then one tap is enough (`PublishQueue`). In the background the open model writes the public line and looks for
+   private details, and the person is asked only when it finds some. Then `commons-check` reads the exact words and leaves a pass in
    `commons_checks`; triggers on `commons_pieces` and `commons_authors` refuse words from a phone without a fresh pass.
 4. The website and the local view are not part of these accounts. An account that syncs (the owner's) works the same way, but its journals and ideas are also on the server.
 
@@ -181,7 +186,7 @@ the old database and recordings are left in place).
 | `tools/web-dev/` | Work on the website without an iPhone: a sample-data server and a browser smoke test. |
 | `tools/commons/` | Builds the public pages, RSS feeds and sitemap of the commons. |
 | `tools/safety/` | `test.mjs` tries the rules for what the open model does not make (`OpenSafety.swift`) with the material in `cases.json`. Run it after a change to those rules or to the model. |
-| `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). `listing.mjs` sets version, description and build there, or says how things stand (workflow "App Store listing"), and `submit.mjs` sends it to review. `review/` holds recordings that Apple asked for; the website serves them at `/review/`. `friends.mjs` sends the newest build to TestFlight testers outside the team (workflow "TestFlight for friends"). |
+| `tools/store/` | The App Store pictures: `pictures.mjs` puts words above the screenshots, `upload.mjs` puts them into the listing (workflow "App Store pictures"). `listing.mjs` sets version, description and build there, or says how things stand (workflow "App Store listing"), and `submit.mjs` sends it to review. `review/` holds recordings that Apple asked for; the website serves them at `/review/`. `friends.mjs` sends a chosen or the newest build to TestFlight testers outside the team (workflow "TestFlight for friends"). |
 | `tools/prototype/` | The sentence model in Python: exports the app's weights and checks them. |
 | `docs/` | How Discover works; the instructions of the nightly and works agents. |
 | `supabase/migrations/` | Database history. `20261103094822_simple_journal_sync.sql` defines the journal and to-do tables; `20261220090000_atlas.sql` adds the idea atlas (`atlas_domains`, `atlas_pages`, `atlas_snippets`), and `20261225080000_atlas_agent.sql` the works agent's part in it; `20261220120000_works.sql` and the two after it add works, blocks, reactions and the agent's run log; `20261223130000_works_videos.sql` adds private storage for the agent's short films; `20261224140000_works_film_publishing.sql` lets the agent fetch a film you published; `20261223160000_discover_finds.sql` adds Discover's finds, reactions and run log; `20261225030000_commons.sql` adds the commons; `20261226090000_books.sql` adds books; `20261225100000_sealed_ai.sql` counts the use of the open model. |

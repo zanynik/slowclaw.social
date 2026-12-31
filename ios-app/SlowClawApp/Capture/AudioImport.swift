@@ -19,18 +19,39 @@ enum AudioImport {
 
     /// Imports everything "Share → SlowClaw" left for the app (the SlowClawShare extension).
     static func importShared() {
-        // While the store can't be saved, leave the files where they are.
-        guard Store.shared.canSave, let folder = SharedInbox.folder else { return }
-        if saveShared(in: folder) > 0 { Processor.shared.kick() }
-    }
-
-    /// Makes entries of the waiting files and clears them away once each is in the journal.
-    static func saveShared(in folder: URL) -> Int {
-        var added = 0
-        for file in SharedInbox.waiting(in: folder) {
-            if importFile(file) { added += 1 } else if !isInJournal(file) { continue }
-            SharedInbox.remove(file)
+        // While the store can't be saved, leave the recordings where they are.
+        guard Store.shared.canSave, !importingShared else { return }
+        importingShared = true
+        Task {
+            let added = await saveShared()
+            importingShared = false
+            if added > 0 { Processor.shared.kick() }
         }
+    }
+    private static var importingShared = false
+
+    /// Makes entries of the waiting recordings and clears each away once it is in the journal.
+    static func saveShared() async -> Int {
+        var added = 0
+        for recording in await Task.detached(operation: { SharedInbox.waiting() }).value {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(recording.id, isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            // The file gets its own name and date back, which importFile reads. Long recordings take
+            // a moment, so this happens off the main thread.
+            let file = folder.appendingPathComponent((recording.name as NSString).lastPathComponent)
+            let ready = await Task.detached {
+                do {
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try SharedInbox.write(recording, to: file)
+                    try FileManager.default.setAttributes([.creationDate: recording.recordedAt], ofItemAtPath: file.path)
+                    return true
+                } catch { return false }
+            }.value
+            guard ready else { continue }
+            if importFile(file) { added += 1 } else if !isInJournal(file) { continue }
+            SharedInbox.remove(recording.id)
+        }
+        await Task.detached { SharedInbox.removeUnfinished() }.value
         return added
     }
 
@@ -64,7 +85,7 @@ enum AudioImport {
         func size(_ path: String) -> Int? { (try? fm.attributesOfItem(atPath: path))?[.size] as? Int }
         guard let wanted = size(url.path) else { return false }
         return Store.shared.visibleJournals.contains { j in
-            ([j.audioPath].compactMap { $0 } + (j.moreAudio ?? [])).contains { rel in
+            j.audioPaths.contains { rel in
                 guard let saved = AudioRecorder.absoluteURL(forMediaRelativePath: rel),
                       size(saved.path) == wanted else { return false }
                 return fm.contentsEqual(atPath: saved.path, andPath: url.path)

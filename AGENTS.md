@@ -39,11 +39,12 @@ Read `README.md` first.
   - `App/` — `SlowClawApp.swift` (entry, tabs), `Models.swift`, `Store.swift` (the JSON store in
     Application Support), `SettingsView.swift`, `WelcomeView.swift` (first screens, invite code, Feed status), `Shortcuts.swift` ("Record a journal" App Intent),
     `DailyNote.swift` (the one local notification a day, off until turned on; fixed words only, never text of the person; call `plan()` after background work),
+    `AppLock.swift` (the lock, a window above everything; recording must keep working while it is locked),
     `LegacyImport.swift` (one-time read-only import from the old `slowclaw.sqlite`).
   - `Capture/` — `RecordView.swift`, `Processor.swift` (transcribe → clean → title and to-dos),
     `OnDeviceAI.swift` (Foundation Models prompts and fallbacks), and the proven capture code:
     `AudioRecorder.swift`, `SpeechTranscriber.swift`, `TimedTranscript.swift`,
-    `RecordingSilence.swift` — change with care. `SpokenNote.swift` is the comment panel of Feed and
+    `RecordingSilence.swift` — change with care. The words of the fast live mode are only a first version: `Processor.writeOut` hears the saved file again, and only then are quiet gaps cut. `SpokenNote.swift` is the comment panel of Feed and
     Discover (`CommentPanel`, `CardScroll`) and its mic: same recorder, but the audio is deleted and no journal entry is made.
   - `Journal/` — `JournalViews.swift`, `TodosView.swift` (one list; rows live in `space_items`, whose
     `space_id` and other kinds are leftovers of the journal spaces removed in 0.11).
@@ -71,8 +72,9 @@ Read `README.md` first.
     `OpenTitle.swift` names entries that have no title after the phone read them. `OpenTodos.swift` finds the to-dos where Apple Intelligence is missing.
     `OpenQuiet.swift` looks back at older ideas without a new entry: when, whose turn, the rules and the answer. Nobody asked for these, so failures and refusals are silent.
     `BackgroundLook` (`App/SlowClawApp.swift`) does the same work when iOS wakes the app, for about half a minute.
-    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve every account. `PublishSheet.swift` publishes right after the tap, also pieces of the
-    works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares.
+    `IdeaPrompt.swift` (an entry's effect on the ideas), `OpenDiscover.swift` (commons and web) serve every account. `PublishQueue.swift` publishes in the background after the tap, also pieces of the
+    works agent (`commons_publish_now`) when the open model is on; its words must be in the order the database compares. It sends only what was on the screen at the tap, stops for
+    a private detail, and goes on after the app was closed. `PublishSheet.swift` has the question before it, the notices when it stops, and the rules for the model.
     `OpenBook.swift` proposes books, puts new pieces into them, draws covers and tells the commons about a published one (`commons_book_mine`).
     The prompts were tried on real entries first (rule 7); try a change there again before shipping it.
   - `Discover/` — `Discover.swift` (finds, reactions, the agent's runs; sync rows),
@@ -83,8 +85,9 @@ Read `README.md` first.
   - `Sync/` — `CloudSync.swift` (Supabase auth + PostgREST pull/push, dirty flags, server cursor),
     `LocalServer.swift` (Wi-Fi web server + JSON API for the local view), `QRScanner.swift`
     (browser codes), `Nostr.swift` (Keychain key, BIP-340 signing, NIP-19/NIP-98).
-- `ios-app/SlowClawShare/` — the share extension ("Share → SlowClaw" for any number of recordings). It only copies
-  files into the App Group folder (`Capture/SharedInbox.swift`); `AudioImport.importShared` makes the entries.
+- `ios-app/SlowClawShare/` — the share extension ("Share → SlowClaw" for any number of recordings). It hands them
+  over through a shared keychain group (`Capture/SharedInbox.swift`, which says why); `AudioImport.importShared` makes
+  the entries when the app opens. In `SlowClaw.entitlements` the app's own group stays first: new keychain items go there.
 - `ios-app/Tests/` — unit tests; the PR check runs them on the simulator.
 - `web/` — static site, plain JS. Set text with `textContent` only (the `h()` helper does this).
   `slides.js` turns slideshows, here and in the commons. The front page is plain HTML in `index.html`, shown when nobody is

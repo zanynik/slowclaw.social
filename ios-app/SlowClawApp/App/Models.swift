@@ -65,6 +65,9 @@ struct Journal: Codable, Identifiable, Hashable {
     /// Set when the entry answers a card in Discover.
     var about: JournalContext? = nil
 
+    /// Every recording of this entry, first to last.
+    var audioPaths: [String] { [audioPath].compactMap { $0 } + (moreAudio ?? []) }
+
     /// A recording made elsewhere and added here (`AudioImport` names its files so). It keeps the date it was recorded on, however long
     /// ago, and is still new to the app: whatever only reads entries from some day on takes it as well.
     var isImported: Bool { audioPath.map { ($0 as NSString).lastPathComponent.hasPrefix(Self.importPrefix) } ?? false }
@@ -77,9 +80,9 @@ struct Journal: Codable, Identifiable, Hashable {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty { return t }
         switch status {
-        case .transcribing: return "New recording"
-        case .cleaning: return "Cleaning up…"
-        case .ready:
+        case .transcribing where body.isEmpty: return "New recording"
+        case .cleaning where body.isEmpty: return "Cleaning up…"
+        default:
             let first = body.split(separator: "\n").first.map(String.init) ?? ""
             return first.isEmpty ? "Untitled" : String(first.prefix(60))
         }

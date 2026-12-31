@@ -137,8 +137,9 @@ final class Store: ObservableObject {
         return j
     }
 
+    /// Does nothing to a deleted entry: a transcript that is ready only after the delete must not bring its words back.
     func updateJournal(_ id: String, _ mutate: (inout Journal) -> Void) {
-        guard let i = journals.firstIndex(where: { $0.id == id }) else { return }
+        guard let i = journals.firstIndex(where: { $0.id == id && !$0.deleted }) else { return }
         var j = journals[i]
         mutate(&j)
         guard j != journals[i] else { return }
@@ -154,11 +155,24 @@ final class Store: ObservableObject {
         for item in items where item.journalID == id && !item.deleted {
             updateItem(item.id) { $0.deleted = true }
         }
-        if let path = journal(id)?.audioPath, let url = AudioRecorder.absoluteURL(forMediaRelativePath: path) {
-            try? FileManager.default.removeItem(at: url)
-        }
+        if let j = journal(id) { removeAudio(of: j) }
         AtlasStore.shared.journalDeleted(id)
         VoiceClipStore.shared.journalDeleted(id)
+    }
+
+    /// All recordings of an entry, and the files that hold their words with the time of each.
+    private func removeAudio(of j: Journal) {
+        let used = Set(journals.lazy.filter { !$0.deleted }.flatMap(\.audioPaths))
+        for path in j.audioPaths where !used.contains(path) {
+            guard let url = AudioRecorder.absoluteURL(forMediaRelativePath: path) else { continue }
+            try? FileManager.default.removeItem(at: url)
+            TimedTranscriptStore.remove(for: url)
+        }
+    }
+
+    /// Up to 1.0.13 a deleted entry left its continued recordings and the files with its words behind.
+    func removeLeftoverAudio() {
+        for j in journals where j.deleted && !j.audioPaths.isEmpty { removeAudio(of: j) }
     }
 
     /// Bulk insert used by the one-time legacy import. Skips IDs already present.
@@ -228,8 +242,12 @@ final class Store: ObservableObject {
             var merged = local
             merged.title = r.title; merged.body = r.body; merged.about = r.about
             merged.deleted = r.deleted; merged.updatedAt = r.updatedAt; merged.dirty = false
+            if r.deleted { merged.transcript = nil }
             journals[i] = merged
-            if r.deleted { VoiceClipStore.shared.journalDeleted(r.id) }
+            if r.deleted {
+                removeAudio(of: merged)
+                VoiceClipStore.shared.journalDeleted(r.id)
+            }
         } else {
             journals.append(r)
         }
