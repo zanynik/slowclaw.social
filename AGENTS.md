@@ -68,7 +68,9 @@ Read `README.md` first.
     entry once (ideas, then an older piece that has to change, then decide and write) and rewrites after a note; `OpenRenewal.swift` has the rules for older pieces; `OpenPiece.swift` has the
     rules, the answers and the card drawing; `OpenModel.swift` asks the model and says what the app promises; `SealedAI.swift` is the sealed route. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
-    `OpenDraw.swift` has the picture rules and checks each drawing. `OpenStory.swift` makes picture stories, one drawing after the other; unfinished ones wait in a file of their own.
+    `OpenDraw.swift` has the picture rules and checks each drawing. `OpenStory.swift` makes picture stories, one picture after the other, and the clips "said back to you" (`OpenKind.told`); unfinished ones wait in a file of their own.
+    With the hosted route an image model paints them in a look from `PictureLook.swift`; with Private AI they are drawn, and there are no told clips: never send either to the painter or the voice then.
+    `MadeFiles.swift` keeps painted pictures and spoken lines as files (folder `made`); a piece only names a picture by its SHA-256 (`<image href="picture:…"/>`), which `SVGCheck`, the migration `painted_pictures` and `tools/commons/painted.mjs` allow in exactly this form.
     `OpenTitle.swift` names entries that have no title after the phone read them. `OpenTodos.swift` finds the to-dos where Apple Intelligence is missing.
     `OpenQuiet.swift` looks back at older ideas without a new entry: when, whose turn, the rules and the answer. Nobody asked for these, so failures and refusals are silent.
     `BackgroundLook` (`App/SlowClawApp.swift`) does the same work when iOS wakes the app, for about half a minute.
@@ -98,7 +100,7 @@ Read `README.md` first.
   write what it prints, so pass every value through `esc`. `check.mjs` tests it on `sample.json`.
 - `tools/films/` — draws the works agent's flat clips (five styles, `docs/clip-styles.md`): `kit.js` is the stage, `render.mjs` makes
   the pictures and the mp4, `examples/` has one film per style. Voice and music come from the owner's `idea-to-video` skill.
-- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `commons-check`, `sealed-ai`, `open-model`, `account-delete`). `open-model` needs the secret `OPENROUTER_API_KEY` and `sealed-ai` `TINFOIL_API_KEY`; both need a row in
+- `supabase/functions/` — redeploy after editing (`cloud-login`, `cloud-qr`, `works-video`, `commons-film`, `commons-picture`, `commons-check`, `sealed-ai`, `open-model`, `account-delete`). `open-model` needs the secret `OPENROUTER_API_KEY` and `sealed-ai` `TINFOIL_API_KEY`; both need a row in
   `sealed_ai_access` for each person who may use it, which `sealed_ai_join` makes for anyone within the limits in `open_ai_settings`; an invite code (`sealed_ai_invites`) gives other limits. Never write a code into the repository.
 - `supabase/migrations/` — never edit an applied migration; add a new one.
 

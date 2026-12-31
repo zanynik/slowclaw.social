@@ -1096,6 +1096,160 @@ final class OpenModelTests: XCTestCase {
         XCTAssertTrue(card.contains("&lt;for&gt;"))
     }
 
+    // MARK: - Painted pictures and thoughts told back
+
+    func testLooksTakeTurns() {
+        XCTAssertEqual(PictureLook.offer(after: []), PictureLook.allCases)
+        XCTAssertEqual(PictureLook.offer(after: [("ink", false), ("clay", false), ("lino", false), ("paper", true)]), [.painted, .lino, .photo])
+        // When most of them were disliked, only the last one rests.
+        let all = PictureLook.allCases.map { (look: $0.rawValue, disliked: true) }
+        XCTAssertEqual(PictureLook.offer(after: all), [.ink, .lino, .paper, .clay, .photo])
+        let rules = OpenPrompt.write(.story, looks: [.ink, .photo])
+        XCTAssertTrue(rules.contains("ink (") && rules.contains("photo (") && !rules.contains("clay ("))
+        XCTAssertFalse(OpenPrompt.write(.story).contains("\"look\""), "Without a painter there is no look to choose")
+        for kind in OpenKind.allCases { XCTAssertTrue(OpenPrompt.write(kind, looks: [.ink]).contains("Answer with JSON only"), kind.rawValue) }
+    }
+
+    func testOnlyTheExactPaintedPictureIsAllowed() {
+        let name = String(repeating: "a1", count: 32), good = MadeFiles.frame(name)
+        XCTAssertEqual(MadeFiles.names(in: good), [name])
+        XCTAssertTrue(SVGCheck.isSafe(good))
+        for bad in [good.replacingOccurrences(of: "picture:", with: "https://example.com/"), good.replacingOccurrences(of: name, with: "a1"),
+                    good.replacingOccurrences(of: " width", with: " onload=\"x\" width"), good.replacingOccurrences(of: "picture:" + name, with: "data:image/jpeg;base64,AA")] {
+            XCTAssertFalse(SVGCheck.isSafe(bad), bad)
+        }
+        // A picture that is not here leaves a dark ground.
+        XCTAssertFalse(MadeFiles.filled(good).contains("<image"))
+        XCTAssertTrue(MadeFiles.filled(good).contains("<rect"))
+    }
+
+    @MainActor func testAPaintedPictureIsKeptAndDrawn() async throws {
+        let red = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 400)).image { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 300, height: 400)) }
+        let small = try XCTUnwrap(MadeFiles.portrait(try XCTUnwrap(red.jpegData(compressionQuality: 0.9))))
+        let size = try XCTUnwrap(UIImage(data: small)).size
+        XCTAssertEqual(size, CGSize(width: 880, height: 1100))
+        XCTAssertNil(MadeFiles.portrait(Data("no".utf8)))
+        let name = try MadeFiles.save(small, .picture)
+        let file = try XCTUnwrap(MadeFiles.url(name, .picture))
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(MadeFiles.name(small), name)
+
+        let rendered = await SVGRaster.render(MadeFiles.frame(name))
+        let image = try XCTUnwrap(rendered?.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertGreaterThan(pixel[0], 200); XCTAssertLessThan(pixel[1], 60)
+
+        // A new file stays; a day later it goes when nothing uses it.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for x in ["used", "left"] { try Data([1]).write(to: folder.appendingPathComponent(x + ".jpg")) }
+        MadeFiles.tidy(keeping: ["used"], in: folder)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2)
+        MadeFiles.tidy(keeping: ["used"], in: folder, now: Date().addingTimeInterval(90_000))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["used.jpg"])
+    }
+
+    func testAStoryIsPainted() throws {
+        let name = String(repeating: "b2", count: 32)
+        var s = OpenStory(id: "open:s", workID: OpenKind.story.workID, idea: nil, journalID: "j", title: "Benches", words: ["One bench", "Two benches", "No bench"], mood: .warm,
+                          world: "A park at dusk", scenes: ["A bench", "Two benches in rain", "Grass"], look: "ink")
+        XCTAssertTrue(s.painting.hasPrefix(PictureLook.ink.style) && s.painting.contains("A bench") && s.painting.contains("A park at dusk"))
+        XCTAssertFalse(s.painting.contains("One bench"), "The painter does not get the words")
+        XCTAssertNil(s.example)
+        var none = s
+        none.notPainted(giveUp: true)
+        XCTAssertNil(none.look, "Without a painter it is drawn")
+        s.painted(name)
+        XCTAssertEqual(s.example, name)
+        XCTAssertTrue(s.painting.contains("reference picture") && s.painting.contains("Two benches in rain"))
+        s.notPainted(giveUp: false)
+        XCTAssertEqual(s.drawn.count, 1)
+        s.notPainted(giveUp: false)
+        XCTAssertEqual(s.drawn, [MadeFiles.frame(name), MadeFiles.frame(name)])
+        s.painted(name)
+        let all = try XCTUnwrap(s.pictures)
+        XCTAssertTrue(all.allSatisfy { SVGCheck.isSafe($0) && MadeFiles.names(in: $0) == [name] })
+        XCTAssertEqual(SVGCheck.words(all[0]), "One bench")
+        XCTAssertEqual(try JSONDecoder().decode(OpenStory.self, from: JSONEncoder().encode(s)), s)
+        // One that was waiting before the update.
+        let old = #"{"id":"open:o","workID":"open:story","journalID":"j","title":"T","words":["a"],"mood":"calm","world":"w","scenes":["s"],"drawn":[],"tries":0}"#
+        XCTAssertNil(try JSONDecoder().decode(OpenStory.self, from: Data(old.utf8)).look)
+    }
+
+    func testAThoughtToldBack() throws {
+        func answer(_ say: String, _ n: Int = 5) -> String {
+            let slides = (0..<n).map { _ in ["say": say, "picture": "A bench"] }
+            return String(decoding: try! JSONSerialization.data(withJSONObject: ["title": "Benches", "look": "clay", "world": "A park", "slides": slides, "mood": "calm"] as [String: Any]), as: UTF8.self)
+        }
+        let line = "You sat down on a bench, and it held you without asking anything at all. Why?"
+        let d = try XCTUnwrap(OpenPrompt.draft(answer(line), kind: .told, entry: "")), plan = try XCTUnwrap(d.plan)
+        XCTAssertEqual(plan.look, "clay")
+        XCTAssertNil(OpenPrompt.draft(answer("Too short here."), kind: .told, entry: ""))
+        XCTAssertNil(OpenPrompt.draft(answer(line, 7), kind: .told, entry: ""))
+        var s = OpenStory(id: "open:t", workID: OpenKind.told.workID, idea: nil, journalID: "j", title: d.title, words: d.quotes, mood: d.mood, world: plan.world, scenes: plan.scenes, look: "clay")
+        XCTAssertTrue(s.isTold)
+        for _ in 0..<5 { s.painted(String(repeating: "c3", count: 32)) }
+        XCTAssertTrue(s.isDrawn && !s.isDone, "It still has to be spoken")
+        s.spoken = ["a", "b", "c", "d", "e"]
+        XCTAssertTrue(s.isDone)
+        XCTAssertEqual(try XCTUnwrap(s.pictures).map(SVGCheck.words), ["", "", "", "", ""])
+
+        XCTAssertEqual(OpenModel.voice(for: "I walked along the river and thought about what we owe each other."), "af_heart")
+        XCTAssertEqual(OpenModel.voice(for: "Hoy caminé junto al río y pensé en lo que nos debemos unos a otros."), "ef_dora")
+        XCTAssertNil(OpenModel.voice(for: "Heute bin ich am Fluss entlanggegangen und habe über meine Arbeit nachgedacht."))
+    }
+
+    func testWordsOfAComputerVoiceFallIntoPlace() {
+        let words = ClipPlan.spread("Stay a while, and stay long.", from: 2, to: 6)
+        XCTAssertEqual(words.map(\.text), ["Stay", "a", "while,", "and", "stay", "long."])
+        XCTAssertEqual(words.first?.start, 2)
+        XCTAssertEqual(words.map(\.start), words.map(\.start).sorted())
+        XCTAssertLessThan(words.last!.start, 6)
+        XCTAssertTrue(ClipPlan.spread("", from: 0, to: 1).isEmpty)
+        XCTAssertEqual(ClipPlan.reading("One"), 3.2)
+        XCTAssertEqual(ClipPlan.reading(String(repeating: "word ", count: 40)), 8)
+
+        let second = Int(ClipAudio.rate), tone = (0..<second).map { Float(sin(Double($0) * 0.05)) * 0.3 }
+        let quiet = [Float](repeating: 0, count: second)
+        let (voice, times) = ClipAudio.line(up: [quiet + tone + quiet, tone])
+        XCTAssertEqual(times.count, 2)
+        XCTAssertEqual(times[0].end, 1.1, accuracy: 0.2)
+        XCTAssertEqual(times[1].start - times[0].end, ClipAudio.breath, accuracy: 0.01)
+        XCTAssertEqual(Double(voice.count) / ClipAudio.rate, times[1].end, accuracy: 0.01)
+    }
+
+    /// The video of a picture story: whole pictures, one after the other, and nothing else.
+    func testAStoryAsAVideoShowsItsPictures() throws {
+        func plain(_ color: UIColor) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: 108, height: 135)).image { color.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 108, height: 135)) }
+        }
+        let sound = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+        defer { try? FileManager.default.removeItem(at: sound) }
+        let score = try ClipRenderer.silent(title: "Benches", texts: ["One", "Two"], images: [plain(.red), plain(.blue)], mood: .calm, sound: sound)
+        XCTAssertEqual(score.length, 7.4, accuracy: 0.01)
+        let picture = try XCTUnwrap(ClipPicture(score, scale: 0.25))
+        func middle(at time: Double) throws -> [UInt8] {
+            let canvas = try XCTUnwrap(ClipPicture.canvas(scale: 0.25))
+            picture.draw(at: time, in: canvas)
+            let data = try XCTUnwrap(canvas.data).assumingMemoryBound(to: UInt8.self), at = canvas.height / 2 * canvas.bytesPerRow + canvas.width / 2 * 4
+            return [data[at], data[at + 1], data[at + 2]].sorted()
+        }
+        let first = try middle(at: 1), second = try middle(at: 5)
+        for x in [first, second] { XCTAssertGreaterThan(x[2], 200); XCTAssertLessThan(x[1], 60) }
+    }
+
+    func testThePainterSaysNo() throws {
+        func result(_ text: String, _ status: Int) throws -> [String: Any] { try OpenModel.result(Data(text.utf8), status: status) }
+        XCTAssertEqual(try result(#"{"image":"QQ=="}"#, 200)["image"] as? String, "QQ==")
+        XCTAssertThrowsError(try result(#"{"error":"REFUSED"}"#, 422)) { XCTAssertEqual($0 as? OpenModel.Cannot, .refused) }
+        XCTAssertThrowsError(try result(#"{"error":"NOT_FOUND"}"#, 404)) { XCTAssertEqual($0 as? OpenModel.Cannot, .notHere) }
+        XCTAssertThrowsError(try result(#"{"error":"KEY_MISSING"}"#, 503)) { XCTAssertEqual(($0 as? OpenModel.Problem)?.waits, true) }
+    }
+
     func testRelayRefusalsAreExplained() throws {
         XCTAssertThrowsError(try OpenModel.answer(Data(#"{"error":"KEY_MISSING"}"#.utf8), status: 503)) { XCTAssertEqual(($0 as? OpenModel.Problem)?.waits, true) }
         XCTAssertThrowsError(try OpenModel.answer(Data(), status: 502)) { XCTAssertEqual(($0 as? OpenModel.Problem)?.waits, false) }

@@ -495,6 +495,21 @@ final class CloudSync: ObservableObject {
         return max(Date(), server.addingTimeInterval(2))
     }
 
+    /// One painted picture of a piece that is about to be published. The server names it by its content, as this iPhone does.
+    func uploadPicture(_ data: Data, name: String) async throws {
+        var r = URLRequest(url: URL(string: Self.projectURL + "/functions/v1/commons-picture")!)
+        r.httpMethod = "POST"
+        r.timeoutInterval = 60
+        r.setValue(Self.publishableKey, forHTTPHeaderField: "apikey")
+        r.setValue("Bearer " + (try await accessToken()), forHTTPHeaderField: "Authorization")
+        r.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        let (answer, response) = try await http.upload(for: r, from: data)
+        let v = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any]
+        guard (response as? HTTPURLResponse)?.statusCode == 200, v?["hash"] as? String == name else {
+            throw CloudError(message: "A picture could not be uploaded. Try again.", code: v?["error"] as? String)
+        }
+    }
+
     private func pull(_ table: String, pageSize: Int = 500, apply: ([[String: Any]]) -> Void) async throws {
         var firstPage = true
         while true {

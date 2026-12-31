@@ -352,6 +352,7 @@ extension BlockCard {
                 ClipView(path: video) { picture }
             } else if block.isSlideshow {
                 SlidesView(block: block)
+                SlidesVideoButton(block: block)
             } else if works.hasPicture(block) {
                 picture
             }
@@ -406,6 +407,33 @@ private struct ShareSheet: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// Makes a picture story into a video, for apps that want one. Only when it is asked for, because it takes a moment.
+private struct SlidesVideoButton: View {
+    @ObservedObject private var voiceClips = VoiceClipStore.shared
+    let block: Block
+    @State private var video: SharedClip?
+    @State private var problem: String?
+
+    var body: some View {
+        Button {
+            Task {
+                do { video = SharedClip(url: try await voiceClips.film(slideshow: block)) } catch is CancellationError {} catch {
+                    problem = UIApplication.shared.applicationState == .active ? error.localizedDescription : "Keep SlowClaw open while the video is made."
+                }
+            }
+        } label: {
+            if let part = voiceClips.filming[block.id] {
+                HStack(spacing: 8) { ProgressView(); Text("Making the video… \(Int(part * 100)) %").monospacedDigit() }
+            } else { Label("Make video", systemImage: "film") }
+        }
+        .buttonStyle(.bordered).font(.callout)
+        .disabled(voiceClips.filming[block.id] != nil)
+        .accessibilityHint("Makes a video of the pictures with music, to share or save")
+        .sheet(item: $video) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
+        .alert("No video", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
+    }
 }
 
 /// The same row under every card, whatever it is: like, dislike, comment, share, and on the right the one step
@@ -463,7 +491,7 @@ struct ReactionBar: View {
                 if block.clip == nil { works.approve(block) } else { voiceClips.publish(block) }
             }
         } message: {
-            Text(block.clip != nil
+            Text(block.clip != nil && block.clip?.spoken == nil
                 ? "This clip, with your voice, is uploaded now. It goes to the commons on slowclaw.social, where anyone can play it, on the next run of your works agent. The rest of the recording stays on this iPhone."
                 : block.isPublished
                 ? "It was improved since you published it. On the next run of your works agent, this version takes the place of the public one."

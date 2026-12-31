@@ -82,6 +82,7 @@ enum OpenQuiet {
         case .post: return "post, 30 to 120 words that stand alone"
         case .card: return "card, one line of 5 to 25 words, theirs, that a stranger understands"
         case .story: return "story, a thought with a turn that 4 to 6 simple pictures can tell"
+        case .told: return "told, a thought told back to the person by a calm voice with pictures and one comparison, for one they circle around"
         case .clip: return ""
         }
     }

@@ -37,6 +37,8 @@
     </array>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>SlowClaw saves a picture or video to your Photos when you choose that in the share sheet.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>SlowClaw needs microphone access when you record audio journal entries.</string>
     <key>NSCameraUsageDescription</key>

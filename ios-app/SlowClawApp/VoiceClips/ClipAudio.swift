@@ -99,6 +99,45 @@ enum ClipAudio {
         }
     }
 
+    /// A spoken line without the silence around it.
+    static func trim(_ x: [Float]) -> [Float] {
+        let step = Int(rate / 50), all = levels(x, step: step), limit = speechLevel(all) * 0.05
+        guard limit > 0, let first = all.firstIndex(where: { $0 > limit }), let last = all.lastIndex(where: { $0 > limit }) else { return x }
+        return Array(x[max(0, (first - 2) * step)..<min(x.count, (last + 7) * step)])
+    }
+
+    /// The pause between two lines of a computer voice.
+    static let breath = 0.45
+
+    /// Lines one after the other, and where each begins and ends in seconds.
+    static func line(up lines: [[Float]]) -> (voice: [Float], times: [ClipPlan.Cut]) {
+        var voice: [Float] = [], times: [ClipPlan.Cut] = []
+        for (k, x) in lines.enumerated() {
+            if k > 0 { voice += [Float](repeating: 0, count: Int(breath * rate)) }
+            let start = Double(voice.count) / rate
+            voice += join([trim(x)])
+            times.append(.init(start: start, end: Double(voice.count) / rate))
+        }
+        return (voice, times)
+    }
+
+    /// Music alone, for pictures that nobody speaks over.
+    static func tune(_ music: [[Float]]?, length: Double) -> Mix {
+        let n = Int(length * rate), silence = [Float](repeating: 0, count: n)
+        guard let music, music.count == 2 else { return Mix(left: silence, right: silence, voice: silence) }
+        let loud = speechLevel(levels(music[0])), gain: Float = loud > 0 ? 0.1 / loud : 0
+        let fadeIn = Float(rate * 0.5), fadeOut = Float(rate * 1.6)
+        let sides = music.map { side -> [Float] in
+            var out = loop(side, length: n)
+            for i in 0..<n {
+                let ends: Float = min(1, Float(i) / fadeIn, Float(n - i) / fadeOut)
+                out[i] = soft(out[i] * gain * ends)
+            }
+            return out
+        }
+        return Mix(left: sides[0], right: sides[1], voice: silence)
+    }
+
     /// Repeats a music file for as long as needed, blending the end of each round into the next.
     static func loop(_ x: [Float], length: Int) -> [Float] {
         let tail = Int(loopTail * rate), round = x.count - tail
