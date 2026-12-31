@@ -904,6 +904,28 @@ final class VoiceClipTests: XCTestCase {
         XCTAssertGreaterThan(second[2], 200); XCTAssertLessThan(second[0], 60)
     }
 
+    /// From a real clip: "cannot move." was missing on the screen, because the third line did not count.
+    func testEveryLineOfAPageIsShown() throws {
+        let said = "A lid sits stuck on a jar, and everyone there explains why it cannot move."
+        let words = said.split(separator: " ").enumerated().map { ClipPlan.Word(text: String($1), start: Double($0) * 0.1) }
+        XCTAssertEqual(ClipPlan.pages(words).count, 1)
+        let ground = UIGraphicsImageRenderer(size: CGSize(width: 108, height: 135)).image { UIColor.black.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 108, height: 135)) }
+        let picture = try XCTUnwrap(ClipPicture(title: "Lid", words: words, voice: [Float](repeating: 0.1, count: 48_000 * 5), length: 6, mood: .calm,
+                                                slides: ClipSlides(images: [ground], cues: [])))
+        let canvas = try XCTUnwrap(ClipPicture.canvas(scale: 1))
+        picture.draw(at: 4, in: canvas)
+        let data = try XCTUnwrap(canvas.data).assumingMemoryBound(to: UInt8.self)
+        // Rows with white letters, counted as lines of text between the picture and the sound wave.
+        var lines = 0, inside = false
+        for y in 1375..<1692 {
+            let row = y * canvas.bytesPerRow
+            let white = (0..<canvas.width).filter { x in (0..<3).allSatisfy { data[row + x * 4 + $0] > 245 } }.count > 3
+            if white, !inside { lines += 1 }
+            inside = white
+        }
+        XCTAssertEqual(lines, 3)
+    }
+
     /// Frames are only drawn again when something in them moved.
     func testAFrameIsDrawnAgainOnlyWhenItChanged() throws {
         let words = ["One", "two", "three", "four"].enumerated().map { ClipPlan.Word(text: $1, start: Double($0) + 1) }

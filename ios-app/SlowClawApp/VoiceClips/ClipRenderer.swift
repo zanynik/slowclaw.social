@@ -257,16 +257,17 @@ final class ClipPicture: @unchecked Sendable {
             _ = set(fit.points)
             frame = fit.frame
         } else {
-            // The largest size that fits.
+            // The largest size that fits. Measured without a limit: with one, only the lines inside it are counted, and the rest is lost.
+            let endless = CGSize(width: box.width, height: .greatestFiniteMagnitude)
             for points in stride(from: largest, through: smallest, by: -8) {
                 let font = set(points)
-                frame = text.boundingRect(with: box, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+                frame = text.boundingRect(with: endless, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
                 fits[index] = (points, frame)
                 let longest = page.map { ($0.text as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
                 if frame.height <= box.height, longest <= box.width { break }
             }
         }
-        text.draw(with: CGRect(x: Self.edge, y: middle - frame.height / 2, width: box.width, height: ceil(frame.height) + 4),
+        text.draw(with: CGRect(x: Self.edge, y: middle - frame.height / 2, width: box.width, height: ceil(frame.height) + 40),
                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
     }
 

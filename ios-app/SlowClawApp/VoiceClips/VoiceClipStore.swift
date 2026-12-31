@@ -43,8 +43,8 @@ final class VoiceClipStore: ObservableObject {
 
     static func key(for b: Block) -> String? {
         guard let clip = b.clip else { return nil }
-        // Clips without pictures keep the key they had.
-        return hash(([String(version), b.id, b.title, clip.journalID, clip.mood.rawValue] + clip.quotes + b.pictures + (b.pictures.isEmpty ? [] : clip.cues ?? []) + (clip.spoken.map { $0 + ["2"] } ?? [])).joined(separator: "\u{1F}"))
+        // Clips without pictures keep the key they had. "2": those with pictures are made again, because lines of their words were missing.
+        return hash(([String(version), b.id, b.title, clip.journalID, clip.mood.rawValue] + clip.quotes + b.pictures + (b.pictures.isEmpty ? [] : (clip.cues ?? []) + ["2"]) + (clip.spoken ?? [])).joined(separator: "\u{1F}"))
     }
 
     func state(of b: Block) -> State? { Self.key(for: b).flatMap { states[$0] } }
