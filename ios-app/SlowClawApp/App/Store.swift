@@ -64,6 +64,12 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Whether this is a file that it can load (`Backup`).
+    static func reads(_ data: Data) -> Bool {
+        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
+        return (try? d.decode(Snapshot.self, from: data)) != nil
+    }
+
     /// The automatic book was removed in 0.11; its file on this phone goes too.
     static func removeOldBook() {
         try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent().appendingPathComponent("book.json"))

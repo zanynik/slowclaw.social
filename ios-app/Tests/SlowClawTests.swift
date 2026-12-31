@@ -82,6 +82,65 @@ final class MiniLMTests: XCTestCase {
 
 // MARK: - To-dos
 
+final class BackupTests: XCTestCase {
+    private func journal(_ id: String, _ body: String, at: Double, deleted: Bool = false) -> [String: Any] {
+        ["id": id, "title": "", "body": body, "createdAt": 1.0, "updatedAt": at, "status": "ready", "organized": true, "deleted": deleted, "dirty": false]
+    }
+
+    func testJoiningKeepsTheNewerVersionAndDeletions() throws {
+        let here: [String: Any] = ["version": 1, "journals": [journal("a", "new", at: 5), journal("b", "", at: 5, deleted: true)], "mapped": ["a": 1]]
+        let old: [String: Any] = ["version": 0, "journals": [journal("a", "old", at: 2), journal("b", "back", at: 2), journal("c", "only there", at: 2)], "mapped": ["a": 0, "c": 1]]
+        let all = try XCTUnwrap(Backup.merged(here, old) as? [String: Any])
+        let rows = try XCTUnwrap(all["journals"] as? [[String: Any]])
+        XCTAssertEqual(rows.map { $0["body"] as? String }, ["new", "", "only there"])
+        XCTAssertEqual(all["version"] as? Int, 1)
+        XCTAssertEqual(all["mapped"] as? [String: Int], ["a": 1, "c": 1])
+    }
+
+    func testNoConsentOrSignInIsCarriedOver() {
+        XCTAssertTrue(Backup.keeps("slowclaw.open.read"))
+        for key in ["slowclaw.open.enabled", "slowclaw.open.private", "slowclaw.local.tokens", "slowclaw.nostr.linked-account", "slowclaw.lock", "AppleLanguages"] {
+            XCTAssertFalse(Backup.keeps(key), key)
+        }
+    }
+
+    /// Made on one iPhone, restored on an empty one, with everything in it.
+    @MainActor
+    func testABackupComesBackWhole() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let old = root.appendingPathComponent("old"), sound = root.appendingPathComponent("sound"), new = root.appendingPathComponent("new"), newSound = root.appendingPathComponent("newSound")
+        for f in [old, sound] { try fm.createDirectory(at: f, withIntermediateDirectories: true) }
+        let store = try JSONSerialization.data(withJSONObject: ["version": 1, "journals": [journal("a", "Hello", at: 5)], "items": [Any]()])
+        XCTAssertTrue(Store.reads(store))
+        try store.write(to: old.appendingPathComponent("store.json"))
+        let audio = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try audio.write(to: sound.appendingPathComponent("journal_1.m4a"))
+
+        let file = try Backup.make(data: old, recordings: sound, settings: ["slowclaw.open.read": ["a": 1], "slowclaw.lock": true], entries: 1, version: "1", into: root)
+        let opened = try Backup.open(file)
+        XCTAssertEqual(opened.manifest.entries, 1)
+        XCTAssertEqual(opened.manifest.recordings, 1)
+        let suite = "backup-test-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite); Backup.discard(opened.folder) }
+        Backup.add(opened.folder, data: new, recordings: newSound, defaults: defaults)
+        XCTAssertEqual(try Data(contentsOf: newSound.appendingPathComponent("journal_1.m4a")), audio)
+        let back = try JSONSerialization.jsonObject(with: Data(contentsOf: new.appendingPathComponent("store.json"))) as? [String: Any]
+        XCTAssertEqual((back?["journals"] as? [[String: Any]])?.first?["body"] as? String, "Hello")
+        XCTAssertEqual(defaults.dictionary(forKey: "slowclaw.open.read") as? [String: Int], ["a": 1])
+        XCTAssertNil(defaults.persistentDomain(forName: suite)?["slowclaw.lock"])
+    }
+
+    func testAnotherFileIsRefused() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".aar")
+        try Data("not a backup".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertThrowsError(try Backup.open(file))
+    }
+}
+
 final class AppLockTests: XCTestCase {
     func testLocksAfterAMinuteAway() {
         let left = Date(timeIntervalSince1970: 1_000_000)

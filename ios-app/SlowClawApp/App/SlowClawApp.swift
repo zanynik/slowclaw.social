@@ -14,7 +14,11 @@ struct SlowClawApp: App {
     @StateObject private var local = LocalServer.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    init() { DailyNote.shared.start() }
+    init() {
+        // Before any store reads its file.
+        Backup.finishRestore()
+        DailyNote.shared.start()
+    }
 
     var body: some Scene {
         WindowGroup {

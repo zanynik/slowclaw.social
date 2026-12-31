@@ -43,6 +43,7 @@ struct SettingsView: View {
                 if let reason = OnDeviceAI.unavailableReason {
                     Section("Apple Intelligence") { Text(writer.enabled ? reason + " The open model finds the titles." : reason).font(.footnote).foregroundStyle(.orange) }
                 }
+                BackupSection()
                 Section {
                     ShareLink(item: exportText()) {
                         Label("Export all journals as text", systemImage: "square.and.arrow.up")
@@ -97,7 +98,7 @@ struct SettingsView: View {
         } header: {
             Text("Your Feed")
         } footer: {
-            Text((cloud.syncs ? "Your Feed is made on this iPhone and stays on it. Journals and ideas sync. " : "Your journals, ideas and Feed stay on this iPhone. ") + "To make a piece, or a title and to-dos when the iPhone cannot find them, it sends the entry and what belongs to it, and every few hours some older ideas and entries, \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and \(cloud.syncs ? "your Feed is" : "they are") gone, unless this iPhone has an iCloud backup.")
+            Text((cloud.syncs ? "Your Feed is made on this iPhone and stays on it. Journals and ideas sync. " : "Your journals, ideas and Feed stay on this iPhone. ") + "To make a piece, or a title and to-dos when the iPhone cannot find them, it sends the entry and what belongs to it, and every few hours some older ideas and entries, \(OpenModel.handling(privateAI ? .sealed : .hosted)) Delete the app and \(cloud.syncs ? "your Feed is" : "they are") gone, unless you made a backup or this iPhone has an iCloud backup.")
         }
     }
 
