@@ -53,7 +53,7 @@ struct PublishJob: Codable, Identifiable {
         if let cloud = error as? CloudSync.CloudError {
             let code = cloud.code ?? cloud.message
             if code == CloudSync.CloudError.refused { return .refused(cloud.message) }
-            if ["NOT_INVITED", "NAME_MISSING", "NAME_INVALID", "HELD", "TOO_MANY", "BANNED", "INVALID"].contains(code) { return .failed(PublishPrompt.explain(code)) }
+            if ["NOT_INVITED", "NAME_MISSING", "NAME_INVALID", "HELD", "TOO_MANY", "BANNED", "INVALID", "PICTURE_REFUSED"].contains(code) { return .failed(PublishPrompt.explain(code)) }
         }
         guard tries >= 5 else { return nil }
         return .failed(PublishPrompt.explain((error as? CloudSync.CloudError)?.code ?? error.localizedDescription))

@@ -14,6 +14,12 @@ enum OpenModel {
     nonisolated static let privateKey = "slowclaw.open.private"
     nonisolated static var route: Route { UserDefaults.standard.bool(forKey: privateKey) ? .sealed : .hosted }
     nonisolated static let name = "DeepSeek V4.1 Flash"
+    /// The painter and the computer voice came later than the Feed, at two more companies. Whoever agreed to the Feed before is
+    /// asked once more. No value: not asked yet. Until there is a yes, stories are drawn, nothing is read aloud, and nothing goes there.
+    nonisolated static let makersKey = "slowclaw.open.makers"
+    nonisolated static var makersAllowed: Bool { UserDefaults.standard.bool(forKey: makersKey) }
+    nonisolated static var mayPaint: Bool { route == .hosted && makersAllowed }
+    nonisolated static let makers = "SlowClaw can now paint your picture stories, and now and then tell a thought back to you in a computer voice. For that, a description of each picture goes to Microsoft Azure, and the lines that are read aloud go to a company called Together. Both go over our server and OpenRouter, and both companies promise to keep nothing and not to train on it. Your entry itself does not go to them."
 
     /// Before someone turns the Feed on.
     nonisolated static func welcome(_ route: Route) -> String {
@@ -88,10 +94,10 @@ enum OpenModel {
     }
 
     private static func made(_ path: String, _ body: [String: Any]) async throws -> [String: Any] {
-        guard route == .hosted else { throw Cannot.notHere }
+        guard mayPaint else { throw Cannot.notHere }
         let token = try await CloudSync.shared.accessToken()
         // The switch may have been turned while the session was renewed.
-        guard route == .hosted else { throw Cannot.notHere }
+        guard mayPaint else { throw Cannot.notHere }
         let (data, status) = try await post(path, body, token: token)
         return try result(data, status: status)
     }

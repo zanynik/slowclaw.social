@@ -499,7 +499,8 @@ final class CloudSync: ObservableObject {
     func uploadPicture(_ data: Data, name: String) async throws {
         var r = URLRequest(url: URL(string: Self.projectURL + "/functions/v1/commons-picture")!)
         r.httpMethod = "POST"
-        r.timeoutInterval = 60
+        // The server looks at the picture first.
+        r.timeoutInterval = 100
         r.setValue(Self.publishableKey, forHTTPHeaderField: "apikey")
         r.setValue("Bearer " + (try await accessToken()), forHTTPHeaderField: "Authorization")
         r.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")

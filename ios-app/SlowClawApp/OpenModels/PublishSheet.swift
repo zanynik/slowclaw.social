@@ -229,8 +229,9 @@ enum PublishPrompt {
         case "TOO_MANY": return "That is enough for one day. Try again tomorrow."
         case "NO_CLIP": return "The clip did not arrive. Try again."
         case "NO_PICTURE": return "One of its pictures is missing. Write a comment on it to have new ones made."
+        case "PICTURE_REFUSED": return "One of its pictures does not fit the rules, so nothing was published. Write a comment on it to have new ones made."
         case "NOT_CHECKED": return "The words changed since they were checked. Try again."
-        case "CHECK_FAILED": return "The words could not be checked just now, so nothing was published. Try again in a moment."
+        case "CHECK_FAILED": return "It could not be checked just now, so nothing was published. Try again in a moment."
         case "BANNED": return "This account can no longer publish, because its pieces broke the rules. Write to \(SettingsView.contact) if you think that is a mistake."
         case "INVALID": return "This piece cannot be published as it is."
         default: return code

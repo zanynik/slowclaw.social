@@ -349,9 +349,9 @@ final class OpenWriter: ObservableObject {
         MadeFiles.tidy(keeping: Set(pictures.flatMap { MadeFiles.names(in: $0) } + voices))
     }
 
-    /// What the next story can be painted in. Nothing with Private AI: then it is drawn. `taken`: looks of stories that are not saved yet.
+    /// What the next story can be painted in. Nothing with Private AI, or without a yes to the painter: then it is drawn. `taken`: looks of stories that are not saved yet.
     private func looks(also taken: [String] = []) -> [PictureLook] {
-        guard OpenModel.route == .hosted else { return [] }
+        guard OpenModel.mayPaint else { return [] }
         let made = WorksStore.shared.blocks.filter { !$0.deleted && $0.look != nil }.sorted { $0.createdAt > $1.createdAt }
             .map { (look: $0.look ?? "", disliked: WorksStore.shared.thumb(on: $0) == .down) }
         let waiting = (Array(taken.reversed()) + stories.compactMap(\.look).reversed()).map { (look: $0, disliked: false) }
@@ -666,7 +666,7 @@ final class OpenWriter: ObservableObject {
                     let request = await self.material(for: j) + "\n\nThis \(kind.rawValue) was made from the entry:\n<current>\n\(b.title)\n\n\(b.body)\n</current>\nThe person asks for this change, so make it, and keep the rest as it is:\n<note>\n\(note)\n</note>"
                     // Any look can be asked for, and otherwise it keeps the one it has.
                     let kept = b.look.map { "\nIts pictures have the look \"\($0)\". Keep that one unless the note is about how they look." } ?? ""
-                    guard let d = try await self.write(kind, request: request + kept, entry: j.body, looks: OpenModel.route == .hosted ? PictureLook.allCases : []) else {
+                    guard let d = try await self.write(kind, request: request + kept, entry: j.body, looks: OpenModel.mayPaint ? PictureLook.allCases : []) else {
                         throw OpenModel.Problem(message: "The change did not work out. Try saying it another way.")
                     }
                     if let reason = try await OpenSafety.check([d.checked])[0] { throw OpenSafety.Refused(reason: reason, note: true) }
@@ -694,8 +694,8 @@ final class OpenWriter: ObservableObject {
         refused = .init(reason: no.reason, note: true)
     }
 
-    /// There is a voice for its language. With Private AI there is none.
-    private static func canTell(_ text: String) -> Bool { OpenModel.route == .hosted && OpenModel.voice(for: text) != nil }
+    /// There is a voice for its language. With Private AI, or without a yes to it, there is none.
+    private static func canTell(_ text: String) -> Bool { OpenModel.mayPaint && OpenModel.voice(for: text) != nil }
 
     private static func hasRecording(_ j: Journal) -> Bool {
         j.audioPaths.contains {

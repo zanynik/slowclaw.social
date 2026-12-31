@@ -99,9 +99,26 @@ final class BackupTests: XCTestCase {
 
     func testNoConsentOrSignInIsCarriedOver() {
         XCTAssertTrue(Backup.keeps("slowclaw.open.read"))
-        for key in ["slowclaw.open.enabled", "slowclaw.open.private", "slowclaw.local.tokens", "slowclaw.nostr.linked-account", "slowclaw.lock", "AppleLanguages"] {
+        for key in ["slowclaw.open.enabled", "slowclaw.open.private", "slowclaw.open.makers", "slowclaw.local.tokens", "slowclaw.nostr.linked-account", "slowclaw.lock", "AppleLanguages"] {
             XCTAssertFalse(Backup.keeps(key), key)
         }
+    }
+
+    /// Whoever turned the Feed on before there was a painter is asked first, and Private AI wins over a yes.
+    @MainActor
+    func testNothingIsPaintedWithoutAYes() async {
+        let d = UserDefaults.standard
+        let before = [OpenModel.makersKey, OpenModel.privateKey].map { ($0, d.object(forKey: $0)) }
+        defer { before.forEach { d.set($0.1, forKey: $0.0) } }
+        d.removeObject(forKey: OpenModel.makersKey)
+        d.set(false, forKey: OpenModel.privateKey)
+        XCTAssertFalse(OpenModel.mayPaint)
+        do { _ = try await OpenModel.paint("A bench", like: nil); XCTFail("painted without a yes") } catch { XCTAssertEqual(error as? OpenModel.Cannot, .notHere) }
+        do { _ = try await OpenModel.speak(["Hello"], voice: "af_heart"); XCTFail("spoken without a yes") } catch { XCTAssertEqual(error as? OpenModel.Cannot, .notHere) }
+        d.set(true, forKey: OpenModel.makersKey)
+        XCTAssertTrue(OpenModel.mayPaint)
+        d.set(true, forKey: OpenModel.privateKey)
+        XCTAssertFalse(OpenModel.mayPaint)
     }
 
     /// Made on one iPhone, restored on an empty one, with everything in it.
