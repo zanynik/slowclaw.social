@@ -463,10 +463,13 @@ final class WorksStore: ObservableObject {
         if let r = b.title.range(of: #"^((Chapter|Scene|Part|Act|Episode) \d+|(Prologue|Epilogue|Foreword|Afterword|Preface|Introduction)\b)"#, options: [.regularExpression, .caseInsensitive]) {
             return (w, String(b.title[r]))
         }
-        guard ["book", "script"].contains(w.kind) else { return (w, b.label(workKind: w.kind)) }
+        // A card, a picture story or a clip in a book is no chapter.
+        func isChapter(_ x: Block) -> Bool { x.clip == nil && !["card", "video"].contains(work(x.workID)?.kind) }
+        guard isChapter(b) else { return (w, b.label(workKind: work(b.workID)?.kind)) }
+        guard ["book", "script"].contains(w.kind) else { return (w, b.label(workKind: work(b.workID)?.kind == "post" ? "post" : w.kind)) }
         // Counts on from the last piece that says its own number.
         var n = 0
-        for x in blocks(in: w.id) {
+        for x in blocks(in: w.id) where isChapter(x) {
             let said = x.title.range(of: #"^(Chapter|Scene) \d+"#, options: [.regularExpression, .caseInsensitive]).flatMap { Int(x.title[$0].split(separator: " ")[1]) }
             n = said ?? n + 1
             if x.id == b.id { break }

@@ -1946,7 +1946,8 @@ final class BookTests: XCTestCase {
         XCTAssertEqual(store.blocks(in: book).map(\.id), [card, one])
         XCTAssertEqual(store.blocks(in: "essays" + name).map(\.id), [two])
         XCTAssertFalse(store.feed.contains { $0.id == idea.id })
-        XCTAssertEqual(store.blocks.first { $0.id == card }.flatMap { store.placement(of: $0)?.part }, "Chapter 1")
+        XCTAssertEqual(store.blocks.first { $0.id == card }.flatMap { store.placement(of: $0)?.part }, "Quote card")
+        XCTAssertEqual(store.blocks.first { $0.id == one }.flatMap { store.placement(of: $0)?.part }, "Chapter 1")
 
         store.gather([one, two], into: book, title: "Four Chairs", at: Date())
         XCTAssertEqual(store.blocks(in: book).map(\.id), [one, two])
@@ -1955,6 +1956,20 @@ final class BookTests: XCTestCase {
         store.gather([], into: book, title: "Four Chairs", at: Date())
         XCTAssertNil(store.work(book))
         XCTAssertEqual(store.blocks(in: "essays" + name).map(\.id), [one, two])
+    }
+
+    @MainActor func testOnlyUnpublishedSinglesArePlaced() throws {
+        let card = try block("open:card-1", OpenKind.card.workID, 10), piece = try block("open:piece-1", OpenKind.piece.workID, 10)
+        var out = card
+        out.commonsID = "card-1"
+        XCTAssertTrue(BookShelf.mayPlace(card, placed: [], publishing: []))
+        XCTAssertFalse(BookShelf.mayPlace(card, placed: [card.id], publishing: []), "taken out by hand, it stays out")
+        XCTAssertFalse(BookShelf.mayPlace(card, placed: [], publishing: [card.id]))
+        XCTAssertFalse(BookShelf.mayPlace(out, placed: [], publishing: []), "nothing moves in public by itself")
+        XCTAssertFalse(BookShelf.mayPlace(piece, placed: [], publishing: []), "a chapter is chosen with more care")
+        XCTAssertEqual(PlacePrompt.answer(#"{"places": [{"piece": 2, "book": 1}, {"piece": 2, "book": 2}, {"piece": 9, "book": 1}]}"#, pieces: 3, books: 2), [1: 0])
+        XCTAssertEqual(PlacePrompt.answer(#"{"places": []}"#, pieces: 3, books: 2), [:])
+        XCTAssertNil(PlacePrompt.answer("no", pieces: 3, books: 2))
     }
 
     /// A book of the works agent goes on with pieces that are only on this phone.
