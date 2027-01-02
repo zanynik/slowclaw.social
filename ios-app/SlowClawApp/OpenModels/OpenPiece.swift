@@ -179,7 +179,7 @@ enum OpenPrompt {
     struct Plan: Equatable { var kind: OpenKind; var point: String; var about = ""
 
         /// What the writing request says about it.
-        var wish: String { "Make this: \(kind.rawValue). The thought: \(point)" + (about.isEmpty ? "" : " It was said about: \(about). Let the reader know that.") }
+        var wish: String { "Make this: \(kind.rawValue). The thought: \(point) Only this one: leave out what else the entry talks about." + (about.isEmpty ? "" : " It was said about: \(about). Let the reader know that.") }
     }
 
     /// How many things one entry may bring. Only a long one can hold a third strong thought.

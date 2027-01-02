@@ -51,6 +51,8 @@ Without permission for speech recognition the app still records, and writes the 
 You journal; things get made. While the app is open, an **open model** (see below) reads each new entry on the phone's behalf and makes **pieces**: a
 passage, a short post, a quote card, a picture story, a voice clip. It is the same for everyone. Nothing is ever sent or posted by itself: Share and
 Send happen from your phone, and Publish waits for your tap, then puts the piece in the commons.
+It starts from the strongest thought of the entry and makes at most two things from it, three from a long one; most entries give none. A second request reads each piece as a strict editor
+(`OpenEditor`): a weak one is rewritten once or left out.
 
 A new entry can also change an older piece, when the thinking behind it has really moved (`OpenRenewal`). The new version comes back to the Feed, marked
 **Updated**, with the new sentences highlighted; the old text stays in its history, and a published piece stays public as it was until you tap **Update**.
