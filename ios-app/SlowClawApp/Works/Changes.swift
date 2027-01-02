@@ -83,37 +83,14 @@ extension WorksStore {
         let tap = reactions(for: b.id).filter { $0.kind == .approve }.map(\.updatedAt).max()
         return (tap ?? b.doneAt).flatMap { PieceChanges.base(of: b.versions, publishedAt: $0, looks: []) }
     }
-
-    /// What led to the new version, as far as it is known.
-    func reason(for b: Block) -> String? {
-        guard let base = base(of: b) else { return nil }
-        let said = reactions(for: b.id).filter { $0.createdAt > base.at && $0.createdAt <= b.revisedAt }
-        if let note = said.last(where: { $0.kind == .note })?.note {
-            return "After your comment: “\(note.count > 120 ? String(note.prefix(120)) + "…" : note)”"
-        }
-        let entries = b.journalIDs.compactMap { Store.shared.journal($0) }.filter { !$0.deleted && $0.createdAt > base.at }
-        if let entry = entries.max(by: { $0.createdAt < $1.createdAt }) {
-            return "After your journal on " + entry.createdAt.formatted(.dateTime.day().month(.wide))
-        }
-        return nil
-    }
 }
 
-/// Above a changed text: since when, and why.
+/// Above a changed text.
 struct ChangesHeader: View {
-    @EnvironmentObject private var works: WorksStore
-    let block: Block
     let changes: PieceChanges
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Label((changes.isRewrite ? "Mostly rewritten" : changes.hasNew ? "What changed" : "Shortened") + (block.isPublished ? " since you published it" : " since you last saw it"),
-                  systemImage: "pencil.line")
-                .font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
-            if let reason = works.reason(for: block) { Text(reason).font(.caption).foregroundStyle(.secondary) }
-            if changes.removed > 0, !changes.isRewrite {
-                Text(changes.removed == 1 ? "One sentence was taken out." : "\(changes.removed) sentences were taken out.").font(.caption).foregroundStyle(.secondary)
-            }
-        }
+        Label(changes.isRewrite ? "Mostly rewritten" : changes.hasNew ? "What changed" : "Shortened", systemImage: "pencil.line")
+            .font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
     }
 }

@@ -12,12 +12,6 @@ struct ProjectsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    if let page = Commons.authorPage(works.authorID) {
-                        Link(destination: page) {
-                            ProjectsLinkRow(title: "My public page", subtitle: "What others see of you in the commons", symbol: "globe", mark: "arrow.up.right")
-                        }
-                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
-                    }
                     let everything = works.collections().count + works.singles().count
                     if everything == 0 {
                         ContentUnavailableView {
@@ -35,23 +29,25 @@ struct ProjectsView: View {
                                 Text("Single pieces").font(.headline)
                                 ForEach(singles, id: \.kind) { group in
                                     NavigationLink { SinglesView(kind: group.kind, filter: filter) } label: {
-                                        ProjectsLinkRow(title: SinglesView.name(group.kind), subtitle: filter.count(group.pieces.count), symbol: SinglesView.symbol(group.kind))
+                                        ProjectsLinkRow(title: SinglesView.name(group.kind), count: group.pieces.count, symbol: SinglesView.symbol(group.kind))
                                     }
                                     .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
                                 }
                             }
                         }
                     }
-                    if !works.disliked.isEmpty {
-                        NavigationLink { DislikedView() } label: {
-                            ProjectsLinkRow(title: "Disliked", subtitle: "Taken out of your Feed: \(works.disliked.count)", symbol: "hand.thumbsdown")
+                    VStack(spacing: 8) {
+                        NavigationLink { AtlasView() } label: { ProjectsLinkRow(title: "Idea atlas", count: atlas.visiblePages.count, symbol: "sparkles") }
+                            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                        if let page = Commons.authorPage(works.authorID) {
+                            Link(destination: page) { ProjectsLinkRow(title: "My public page", symbol: "globe", mark: "arrow.up.right") }
+                                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
                         }
-                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                        if !works.disliked.isEmpty {
+                            NavigationLink { DislikedView() } label: { ProjectsLinkRow(title: "Disliked", count: works.disliked.count, symbol: "hand.thumbsdown") }
+                                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                        }
                     }
-                    NavigationLink { AtlasView() } label: {
-                        ProjectsLinkRow(title: "Idea atlas", subtitle: "\(atlas.visiblePages.count) ideas and every step on them", symbol: "sparkles")
-                    }
-                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .padding()
             }
@@ -76,9 +72,7 @@ struct DislikedView: View {
     var body: some View {
         BlockScroll {
             LazyVStack(spacing: 14) {
-                Text(works.disliked.isEmpty ? "Nothing here. A piece you dislike moves here from the Feed." : "Tap the filled thumb again to bring a piece back to the Feed, or comment to ask for another version.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if works.disliked.isEmpty { ContentUnavailableView("Nothing disliked", systemImage: "hand.thumbsdown") }
                 ForEach(works.disliked) { BlockCard(block: $0, inFeed: true) }
             }
             .padding()
@@ -112,18 +106,16 @@ struct NothingFiltered: View {
 
 struct ProjectsLinkRow: View {
     let title: String
-    let subtitle: String
+    var count: Int?
     let symbol: String
     var mark = "chevron.right"
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.title3).foregroundStyle(Color.accentColor).frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body).foregroundStyle(.primary)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            Text(title).foregroundStyle(.primary)
             Spacer()
+            if let count { Text("\(count)").foregroundStyle(.secondary) }
             Image(systemName: mark).font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .padding(12)

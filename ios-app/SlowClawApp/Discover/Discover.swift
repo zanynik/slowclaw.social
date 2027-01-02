@@ -372,7 +372,7 @@ final class DiscoverStore: ObservableObject {
         try await CloudSync.shared.call("commons_report", ["p_piece": piece, "p_reason": reason.rawValue])
         if !has(.down, f.id) { toggle(.down, f) }
         justPutAway = nil
-        confirmed = "Thank you for the report. We look at it within 24 hours. The piece is hidden for you."
+        confirmed = "Reported and hidden. We look at it within 24 hours."
     }
 
     /// Nothing more from the author of this piece. The server removes their other finds too.
@@ -386,7 +386,7 @@ final class DiscoverStore: ObservableObject {
             for i in finds.indices where finds[i].commonsID != nil && finds[i].author == f.author { finds[i].deleted = true }
         }
         scheduleSave()
-        confirmed = "\(f.author.isEmpty ? "The author" : f.author) is blocked. You will not see their pieces in Discover again."
+        confirmed = "\(f.author.isEmpty ? "The author" : f.author) is blocked."
         await CloudSync.shared.sync()
     }
 

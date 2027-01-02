@@ -259,10 +259,8 @@ struct BackupSection: View {
             Button { picking = true } label: { Label("Restore a backup", systemImage: "arrow.counterclockwise") }
             if let working { HStack(spacing: 10) { ProgressView(); Text(working).foregroundStyle(.secondary) } }
             if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-        } header: {
-            Text("Backup")
         } footer: {
-            Text("One file with your journals, to-dos, ideas, Feed and Discover. Save it outside this iPhone, for example in iCloud Drive. It is not locked: anyone who has it can read it. A restored backup is added to what is here.")
+            Text("One file with everything. Save it outside this iPhone, for example in iCloud Drive. Anyone who has the file can read it.")
         }
         .disabled(working != nil)
         .task { audioSize = await Task.detached { [folder = AudioRecorder.recordingsDirectory()] in Backup.audioSize(in: folder) }.value }

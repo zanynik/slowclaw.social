@@ -140,10 +140,8 @@ struct DailyNoteSection: View {
                 Text("Notifications are off for SlowClaw in iOS Settings.").font(.footnote).foregroundStyle(.orange)
                 Link("Open iOS Settings", destination: URL(string: UIApplication.openNotificationSettingsURLString)!)
             }
-        } header: {
-            Text("Notifications")
         } footer: {
-            Text("One a day at most, without a sound, and only when a new card or an open question is waiting. It never shows words from your journals.")
+            Text("One a day at most, silent, and never with words from your journals.")
         }
         .task(id: scenePhase) { refused = await DailyNote.shared.isRefused() }
     }

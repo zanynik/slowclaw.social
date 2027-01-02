@@ -31,7 +31,6 @@ struct FeedView: View {
                 } else {
                     BlockScroll {
                         LazyVStack(spacing: 14) {
-                            if !writer.mapsIdeas { AgentStatus() }
                             OpenStatus()
                             ForEach(feed) { b in
                                 if works.hasLeft(b) { PublishedLine(block: b) } else { BlockCard(block: b, inFeed: true) }
@@ -65,13 +64,13 @@ struct PutAwayNote: View {
     let block: Block
 
     var body: some View {
-        AwayNote(text: "Out of your Feed. It is in Projects, under Disliked.", reasons: ["Not my voice", "Boring", "Wrong idea"],
+        AwayNote(text: "Moved to Disliked", reasons: ["Not my voice", "Boring", "Wrong idea"],
                  undo: { works.toggleThumb(.down, block: block) }, pick: { works.sayWhy($0, block: block) },
                  done: { if works.justPutAway?.id == block.id { works.justPutAway = nil } })
     }
 }
 
-/// For a few seconds after a dislike, in the Feed and in Discover: Undo, and one tap to say why.
+/// For a few seconds after a dislike, in the Feed and in Discover: Undo, and a menu to say why.
 struct AwayNote: View {
     let text: String
     let reasons: [String]
@@ -81,25 +80,20 @@ struct AwayNote: View {
     @State private var picked: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(picked.map { "Noted: \($0.prefix(1).lowercased() + $0.dropFirst())." } ?? text).font(.footnote)
-                Spacer()
-                Button("Undo") { withAnimation { undo() } }.font(.footnote.weight(.semibold))
-            }
+        HStack(spacing: 20) {
+            Text(picked == nil ? text : "Noted")
+            Spacer()
             if picked == nil {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(reasons, id: \.self) { reason in
-                            Button(reason) { pick(reason); withAnimation { picked = reason } }
-                                .buttonStyle(.bordered).buttonBorderShape(.capsule).font(.footnote)
-                        }
+                Menu("Why?") {
+                    ForEach(reasons, id: \.self) { reason in
+                        Button(reason) { pick(reason); withAnimation { picked = reason } }
                     }
                 }
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
+            Button("Undo") { withAnimation { undo() } }.fontWeight(.semibold)
         }
-        .padding(12)
+        .font(.subheadline)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal).padding(.bottom, 8)
         .task(id: picked) {
@@ -151,19 +145,6 @@ struct BlockScroll<Content: View>: View {
     var body: some View {
         CardScroll(commenting: $commenting, content: content) { BlockComments(block: $0) }
             .environment(\.commenting, $commenting)
-    }
-}
-
-/// One line: when the works agent last ran.
-struct AgentStatus: View {
-    @EnvironmentObject private var works: WorksStore
-
-    var body: some View {
-        if let run = works.lastRun {
-            Text("Updated \((run.finishedAt ?? run.startedAt).formatted(.relative(presentation: .named)))")
-                .font(.footnote).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 }
 
@@ -282,7 +263,7 @@ struct BlockCard: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(topLine(w)).font(.caption).lineLimit(2).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
-                        if block.isRenewed { Text("Updated").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor) }
+                        if block.isRenewed, works.changes(of: block) == nil { Text("Updated").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor) }
                         Image(systemName: "chevron.right").font(.caption2)
                     }
                     .foregroundStyle(.secondary)
@@ -314,7 +295,7 @@ extension BlockCard {
     private var isCut: Bool { inFeed && !showsAll && Self.isLong(block.body) }
     static func isLong(_ text: String) -> Bool { text.count > 140 || text.filter(\.isNewline).count > 2 }
 
-    /// "Zero Profit · Chapter 3 · from your journal on 23 December"
+    /// "Zero Profit · Chapter 3 · 23 December"
     private func topLine(_ w: Work) -> String {
         // Single pieces lie in one big work for each kind, whose name says nothing new.
         let place = works.placement(of: block)
@@ -322,8 +303,8 @@ extension BlockCard {
         var from: String?
         if entries.count == 1, let at = entries.first?.createdAt {
             let thisYear = Calendar.current.isDate(at, equalTo: Date(), toGranularity: .year)
-            from = "from your journal on " + at.formatted(thisYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
-        } else if entries.count > 1 { from = "from \(entries.count) journal entries" }
+            from = at.formatted(thisYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
+        } else if entries.count > 1 { from = "\(entries.count) entries" }
         return [place?.work.title, place?.part ?? block.label(workKind: w.kind), from].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -352,12 +333,11 @@ extension BlockCard {
                 ClipView(path: video) { picture }
             } else if block.isSlideshow {
                 SlidesView(block: block)
-                SlidesVideoButton(block: block)
             } else if works.hasPicture(block) {
                 picture
             }
             if !block.title.isEmpty, !isCard, !block.isBookIdea { Text(block.title).font(.headline) }
-            if let changes { ChangesHeader(block: block, changes: changes) }
+            if let changes { ChangesHeader(changes: changes) }
             if let changes, isCard { Text("Before: “\(changes.before)”").font(.callout).foregroundStyle(.secondary) }
             if let changes, onlyNew {
                 Text(changes.onlyNew)
@@ -409,33 +389,6 @@ private struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-/// Makes a picture story into a video, for apps that want one. Only when it is asked for, because it takes a moment.
-private struct SlidesVideoButton: View {
-    @ObservedObject private var voiceClips = VoiceClipStore.shared
-    let block: Block
-    @State private var video: SharedClip?
-    @State private var problem: String?
-
-    var body: some View {
-        Button {
-            Task {
-                do { video = SharedClip(url: try await voiceClips.film(slideshow: block)) } catch is CancellationError {} catch {
-                    problem = UIApplication.shared.applicationState == .active ? error.localizedDescription : "Keep SlowClaw open while the video is made."
-                }
-            }
-        } label: {
-            if let part = voiceClips.filming[block.id] {
-                HStack(spacing: 8) { ProgressView(); Text("Making the video… \(Int(part * 100)) %").monospacedDigit() }
-            } else { Label("Make video", systemImage: "film") }
-        }
-        .buttonStyle(.bordered).font(.callout)
-        .disabled(voiceClips.filming[block.id] != nil)
-        .accessibilityHint("Makes a video of the pictures with music, to share or save")
-        .sheet(item: $video) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
-        .alert("No video", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { Button("OK") {} } message: { Text(problem ?? "") }
-    }
-}
-
 /// The same row under every card, whatever it is: like, dislike, comment, share, and on the right the one step
 /// that is left to the owner. That is Publish, or for an idea for a clip or a book, having it made.
 struct ReactionBar: View {
@@ -475,11 +428,20 @@ struct ReactionBar: View {
                     share { Label("Share", systemImage: "square.and.arrow.up") }
                 } label: { shareIcon }
                 .accessibilityLabel("Share")
+            } else if block.isSlideshow, block.clip == nil, block.video == nil {
+                Menu {
+                    share { Label("Share pictures", systemImage: "square.and.arrow.up") }
+                    Button(action: film) { Label("Make a video", systemImage: "film") }
+                } label: {
+                    if let part = voiceClips.filming[block.id] { Text("\(Int(part * 100)) %").font(.subheadline).monospacedDigit() } else { shareIcon }
+                }
+                .disabled(voiceClips.filming[block.id] != nil)
+                .accessibilityLabel(voiceClips.filming[block.id] == nil ? "Share" : "Making the video")
             } else {
                 share { shareIcon }.accessibilityLabel("Share")
             }
             Spacer(minLength: 0)
-            Group { if block.isBookIdea { MakeBookButton(block: block) } else if block.isProposal { film } else { publish } }
+            Group { if block.isBookIdea { MakeBookButton(block: block) } else if block.isProposal { makeClip } else { publish } }
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
         .buttonStyle(.borderless)
@@ -521,7 +483,7 @@ struct ReactionBar: View {
     }
 
     /// Nothing is made of a clip idea until the owner asks for it.
-    @ViewBuilder private var film: some View {
+    @ViewBuilder private var makeClip: some View {
         if works.filmAsked(block.id) {
             Menu {
                 Section("It is made on the next run of your works agent.") {
@@ -600,6 +562,15 @@ struct ReactionBar: View {
         }
     }
 
+    /// A picture story as a video, for apps that want one. Only when it is asked for, because it takes a moment.
+    private func film() {
+        Task {
+            do { clipToShare = SharedClip(url: try await voiceClips.film(slideshow: block)) } catch is CancellationError {} catch {
+                shareProblem = UIApplication.shared.applicationState == .active ? error.localizedDescription : "Keep SlowClaw open while the video is made."
+            }
+        }
+    }
+
     private var shareIcon: some View { Image(systemName: "square.and.arrow.up") }
 
     @ViewBuilder private func share<L: View>(@ViewBuilder label: () -> L) -> some View {
@@ -644,7 +615,6 @@ struct BlockComments: View {
 
     var body: some View {
         CommentPanel(prompt: "What should change?",
-                     hint: block.isOpen ? "The open model changes it now, on this iPhone. Your comment stays here." : "Your works agent changes it on its next run.",
                      earlier: works.reactions(for: block.id).filter { $0.kind == .note }.map(\.note)) { works.addNote($0, block: block) }
     }
 }

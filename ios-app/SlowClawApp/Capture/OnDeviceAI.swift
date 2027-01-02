@@ -32,6 +32,12 @@ enum OnDeviceAI {
         }
     }
 
+    /// The same, when something can be done about it.
+    static var tip: String? {
+        if case .unavailable(.appleIntelligenceNotEnabled) = SystemLanguageModel.default.availability { return unavailableReason }
+        return nil
+    }
+
     // MARK: - Transcript cleanup
 
     /// Removes filler words and fixes punctuation without changing meaning.

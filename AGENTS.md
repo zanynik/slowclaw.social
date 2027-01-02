@@ -8,8 +8,10 @@ Read `README.md` first.
 
 1. **Capture first.** Opening the app and recording must stay one tap. Never block saving on
    AI, network or sign-in; save first, process after.
-2. **Keep it small.** Prefer removing features to adding settings. A new screen needs a clear
-   daily use.
+2. **Keep it small, and quiet.** Prefer removing features to adding settings. A new screen needs a clear
+   daily use. No pop-up for something that worked or that the person can see; no small grey line that explains
+   a button, repeats what is on the screen or names a step of the work. Say what needs an answer, what went wrong,
+   and what privacy or Apple asks for, in as few words as stay true.
 3. **On-device AI, or the open model the user switched on.** Reading an entry (transcript, title, to-dos, ideas) uses
    Apple Foundation Models (`OnDeviceAI.swift`) with a rule-based fallback. Making pieces may also use an open
    model, only through `OpenModels/OpenModel.swift`, off until the user turns it on. No other
@@ -37,7 +39,7 @@ Read `README.md` first.
 
 - `ios-app/SlowClawApp/` (folders are groups only; XcodeGen picks up every file)
   - `App/` — `SlowClawApp.swift` (entry, tabs), `Models.swift`, `Store.swift` (the JSON store in
-    Application Support), `SettingsView.swift`, `WelcomeView.swift` (first screens, invite code, Feed status), `Shortcuts.swift` ("Record a journal" App Intent),
+    Application Support), `SettingsView.swift`, `SyncSettings.swift` (sync, browsers and the key, one page behind Settings), `WelcomeView.swift` (first screens, invite code, Feed status), `Shortcuts.swift` ("Record a journal" App Intent),
     `DailyNote.swift` (the one local notification a day, off until turned on; fixed words only, never text of the person; call `plan()` after background work),
     `Backup.swift` (one file with everything, joined to what is there at the next start; a new data file or `UserDefaults` key that matters goes into its lists),
     `AppLock.swift` (the lock, a window above everything; recording must keep working while it is locked),

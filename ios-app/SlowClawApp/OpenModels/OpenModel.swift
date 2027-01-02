@@ -19,9 +19,17 @@ enum OpenModel {
     nonisolated static let makersKey = "slowclaw.open.makers"
     nonisolated static var makersAllowed: Bool { UserDefaults.standard.bool(forKey: makersKey) }
     nonisolated static var mayPaint: Bool { route == .hosted && makersAllowed }
-    nonisolated static let makers = "SlowClaw can now paint your picture stories, and now and then tell a thought back to you in a computer voice. For that, a description of each picture goes to Microsoft Azure, and the lines that are read aloud go to a company called Together. Both go over our server and OpenRouter, and both companies promise to keep nothing and not to train on it. Your entry itself does not go to them."
+    nonisolated static let makers = "Paint your picture stories, and now and then read a thought aloud? Descriptions of the pictures go to Microsoft Azure, and the lines to read go to Together, over our server and OpenRouter. Both promise to keep nothing and not to train on it. Your entry itself does not go to them."
 
-    /// Before someone turns the Feed on.
+    /// Before someone turns the Feed on: who gets what, in a few lines. `welcome` has the rest, one tap away.
+    nonisolated static func welcomeInShort(_ route: Route) -> String {
+        switch route {
+        case .hosted: return "Your iPhone sends an entry, and at times older ones, to an open AI model at an outside company, such as DeepInfra, over our server and OpenRouter. Descriptions of pictures go to Microsoft Azure, and lines to read aloud go to Together. They can be read while the work is done. These companies promise to keep nothing and not to train on it."
+        case .sealed: return "Your iPhone locks an entry, and at times older ones, and sends them to an open AI model in a sealed machine. Nobody else can read them, and they are not kept."
+        }
+    }
+
+    /// The whole of it.
     nonisolated static func welcome(_ route: Route) -> String {
         switch route {
         case .hosted: return "To make these, your iPhone sends an entry, with the ideas and earlier entries that belong to it, over our server and a service called OpenRouter to an open AI model at an outside company, such as DeepInfra. Text can be read there while the model works on it. We keep none of it, and we only use companies that promise to keep nothing and not to train on it. Every few hours it also looks through some older ideas and entries in the same way. If your iPhone cannot find a title or the to-dos of an entry itself, the model does that in the same way. Some pictures are painted at Microsoft Azure, which gets only a description of the picture, and some clips are read aloud at a company called Together, on the same terms. If you want nobody to be able to read it, turn on Private AI in Settings first."

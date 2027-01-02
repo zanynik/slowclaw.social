@@ -3,14 +3,13 @@ import AVFoundation
 
 struct JournalListView: View {
     @EnvironmentObject private var store: Store
-    @EnvironmentObject private var processor: Processor
     @EnvironmentObject private var cloud: CloudSync
     @Binding var showRecorder: Bool
     @State private var search = ""
     @State private var showWriter = false
     @State private var showTodos = false
     @State private var showImporter = false
-    @State private var importNote: String?
+    @State private var nothingNew = false
     @State private var showSettings = false
     @State private var pendingDelete: Journal?
 
@@ -42,11 +41,6 @@ struct JournalListView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let activity = processor.activity {
-                    Label(activity, systemImage: "sparkles")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
                 if store.visibleJournals.isEmpty {
                     ContentUnavailableView("Start journaling",
                                            systemImage: "mic",
@@ -98,14 +92,11 @@ struct JournalListView: View {
             .fileImporter(isPresented: $showImporter, allowedContentTypes: AudioImport.types,
                           allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result {
-                    let n = AudioImport.importFiles(urls)
-                    importNote = n == 0 ? "Nothing new to import: those recordings are already in your journal."
-                        : "Imported \(n) \(n == 1 ? "recording" : "recordings"). Transcribing on this iPhone…"
+                    // The new entries show by themselves that they arrived.
+                    nothingNew = AudioImport.importFiles(urls) == 0
                 }
             }
-            .alert("Import", isPresented: Binding(get: { importNote != nil }, set: { if !$0 { importNote = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(importNote ?? "") }
+            .alert("These recordings are already in your journal", isPresented: $nothingNew) { Button("OK", role: .cancel) {} }
             .overlay(alignment: .bottom) {
                 Button { showRecorder = true } label: {
                     Image(systemName: "mic.fill")
@@ -245,9 +236,7 @@ struct JournalDetailView: View {
                             if !j.body.isEmpty { Text(j.body).foregroundStyle(.secondary) }
                         }
                     } footer: {
-                        let words = bodyText.split(whereSeparator: \.isWhitespace).count
-                        Text(j.createdAt.formatted(date: .complete, time: .shortened)
-                             + (words > 0 ? " · \(words) \(words == 1 ? "word" : "words")" : ""))
+                        Text(j.createdAt.formatted(date: .complete, time: .shortened))
                     }
 
                     if let about = j.about { AnsweredCard(about: about) }
@@ -261,37 +250,19 @@ struct JournalDetailView: View {
                         }
                     }
 
-                    let parts = j.audioPaths
-                        .compactMap { AudioRecorder.absoluteURL(forMediaRelativePath: $0) }
-                        .filter { FileManager.default.fileExists(atPath: $0.path) }
+                    let parts = recordings(j)
                     if !parts.isEmpty {
                         Section(parts.count == 1 ? "Recording" : "Recordings") {
                             ForEach(Array(parts.enumerated()), id: \.offset) { index, url in
-                                HStack {
-                                    Button {
-                                        player.toggle(url)
-                                    } label: {
-                                        let playingThis = player.playing && player.current == url
-                                        Label(playingThis ? "Pause" : (parts.count == 1 ? "Play recording" : "Play part \(index + 1)"),
-                                              systemImage: playingThis ? "pause.circle" : "play.circle")
-                                    }
-                                    .buttonStyle(.borderless)
-                                    Spacer()
-                                    Button {
-                                        save()
-                                        player.stop()
-                                        retranscribing = RetranscribeRequest(url: url, part: index, parts: parts.count)
-                                    } label: {
-                                        Label("Re-transcribe", systemImage: "text.badge.checkmark")
-                                            .labelStyle(.iconOnly)
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .disabled(j.status != .ready)
-                                    .accessibilityLabel(parts.count == 1 ? "Re-transcribe recording" : "Re-transcribe part \(index + 1)")
+                                Button {
+                                    player.toggle(url)
+                                } label: {
+                                    let playingThis = player.playing && player.current == url
+                                    Label(playingThis ? "Pause" : (parts.count == 1 ? "Play recording" : "Play part \(index + 1)"),
+                                          systemImage: playingThis ? "pause.circle" : "play.circle")
                                 }
+                                .buttonStyle(.borderless)
                             }
-                            Text("Audio stays on this iPhone and is not synced. Tap \(Image(systemName: "text.badge.checkmark")) to transcribe a recording again.")
-                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
 
@@ -318,6 +289,16 @@ struct JournalDetailView: View {
                                 Button {
                                     Task { working = true; await processor.reclean(journalID); bodyText = store.journal(journalID)?.body ?? bodyText; working = false }
                                 } label: { Label("Clean up transcript again", systemImage: "wand.and.stars") }
+                            }
+                            if j.status == .ready {
+                                let parts = recordings(j)
+                                ForEach(Array(parts.enumerated()), id: \.offset) { index, url in
+                                    Button {
+                                        save()
+                                        player.stop()
+                                        retranscribing = RetranscribeRequest(url: url, part: index, parts: parts.count)
+                                    } label: { Label(parts.count == 1 ? "Transcribe again" : "Transcribe part \(index + 1) again", systemImage: "text.badge.checkmark") }
+                                }
                             }
                             ShareLink(item: shareText(j)) { Label("Share", systemImage: "square.and.arrow.up") }
                             Button(role: .destructive) {
@@ -366,6 +347,11 @@ struct JournalDetailView: View {
                 if let newBody { bodyText = newBody }
             }
         }
+    }
+
+    /// Its recordings that are on this iPhone.
+    private func recordings(_ j: Journal) -> [URL] {
+        j.audioPaths.compactMap { AudioRecorder.absoluteURL(forMediaRelativePath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private func save() {

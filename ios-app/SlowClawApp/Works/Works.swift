@@ -483,7 +483,6 @@ final class WorksStore: ObservableObject {
         }
     }
 
-    var lastRun: AgentRun? { runs.max { $0.startedAt < $1.startedAt } }
 
     /// Draws an SVG picture once per version of the block.
     func drawPicture(_ b: Block) async {
