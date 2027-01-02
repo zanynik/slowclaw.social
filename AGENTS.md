@@ -72,6 +72,7 @@ Read `README.md` first.
     entry once (ideas, then an older piece that has to change, then decide and write) and rewrites after a note; `OpenRenewal.swift` has the rules for older pieces; `OpenPiece.swift` has the
     rules, the answers and the card drawing; `OpenModel.swift` asks the model and says what the app promises; `SealedAI.swift` is the sealed route. Its blocks have ids that start with
     `open:`; they and what is said about them stay on the phone. Keep the rules in step with `docs/works-agent.md`.
+    `OpenEditor.swift` reads each finished piece once more as a strict editor, for a new entry and for a look back: it goes back to the writer once or is left out, silently. Limits on kinds (`OpenKind.limit`) are only maximums; nothing may be made to fill them.
     `OpenDraw.swift` has the picture rules and checks each drawing. `OpenStory.swift` makes picture stories, one picture after the other, and the clips "said back to you" (`OpenKind.told`); unfinished ones wait in a file of their own.
     With the hosted route an image model paints them in a look from `PictureLook.swift`; with Private AI they are drawn, and there are no told clips: never send either to the painter or the voice then.
     `MadeFiles.swift` keeps painted pictures and spoken lines as files (folder `made`); a piece only names a picture by its SHA-256 (`<image href="picture:…"/>`), which `SVGCheck`, the migration `painted_pictures` and `tools/commons/painted.mjs` allow in exactly this form.

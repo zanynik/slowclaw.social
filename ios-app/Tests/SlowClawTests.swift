@@ -1099,6 +1099,18 @@ final class OpenModelTests: XCTestCase {
         XCTAssertTrue(card.contains("On &lt;slow&gt; walks") && SVGCheck.isSafe(card))
     }
 
+    func testTheEditorIsReadStrictly() {
+        XCTAssertEqual(OpenEditor.verdict(#"{"left": "a radio", "verdict": "keep", "note": ""}"#), .keep)
+        XCTAssertEqual(OpenEditor.verdict(#"{"left": "a radio", "verdict": "rewrite", "note": "Cut the last line."}"#), .rewrite("Cut the last line."))
+        XCTAssertEqual(OpenEditor.verdict(#"{"verdict": "rewrite"}"#), .drop, "Nothing to go by")
+        XCTAssertEqual(OpenEditor.verdict(#"{"left": "", "verdict": "drop"}"#), .drop)
+        XCTAssertNil(OpenEditor.verdict("Lovely."))
+        let d = OpenPrompt.Draft(title: "T", body: "B", mood: .calm, quotes: [])
+        for kind in OpenKind.allCases { XCTAssertTrue(OpenEditor.material(d, kind, said: "said").contains("said")) }
+        XCTAssertEqual(OpenPrompt.most(from: "A short entry"), 2)
+        XCTAssertEqual(OpenPrompt.most(from: String(repeating: "word ", count: 700)), 3)
+    }
+
     func testClipQuotesMustBeInTheEntry() {
         let entry = "A bench is a place\nto wait for nothing. That is its whole point."
         let good = #"{"title":"On benches","quotes":["A bench is a place to wait for nothing."],"mood":"calm"}"#

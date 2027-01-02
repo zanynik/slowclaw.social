@@ -412,12 +412,17 @@ final class OpenWriter: ObservableObject {
         if let reason = OpenSafety.declined(first) { refused = .init(reason: reason); return }
         guard let plans = OpenPrompt.plans(first, allowed: kinds) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
         var made: [(OpenKind, OpenPrompt.Draft)] = []
-        for plan in plans {
+        for plan in plans.prefix(OpenPrompt.most(from: j.body)) {
             status = plan.kind.doing
             let request = material + "\n\n" + plan.wish
             do {
-                let taken = made.compactMap { $0.1.plan?.look }
-                if let d = try await write(plan.kind, request: request, entry: j.body, looks: looks(also: taken)) { made.append((plan.kind, d)) }
+                let looks = looks(also: made.compactMap { $0.1.plan?.look })
+                guard let first = try await write(plan.kind, request: request, entry: j.body, looks: looks) else { continue }
+                status = "Reading it once more…"
+                let d = try await OpenEditor.read(first, plan.kind, said: Self.entry(j), lenient: new && made.isEmpty) {
+                    try await self.write(plan.kind, request: request + $0, entry: j.body, looks: looks)
+                }
+                if let d { made.append((plan.kind, d)) }
             } catch let no as OpenSafety.Refused { refused = no }
         }
         status = "Checking it…"
@@ -564,7 +569,7 @@ final class OpenWriter: ObservableObject {
             return .question
         case .improve(let n, let point, let from):
             let old = older[n]
-            guard let kind = OpenKind(workID: old.workID), let d = try await writeQuietly(kind, request: material + OpenQuiet.change(old, point: point)),
+            guard let kind = OpenKind(workID: old.workID), let d = try await writeQuietly(kind, request: material + OpenQuiet.change(old, point: point), from: used),
                   OpenRenewal.isChange(d.body, of: old.body) else { return .nothing }
             // Changed, turned down or taken away meanwhile.
             guard enabled, let there = works.blocks.first(where: { $0.id == old.id }), !there.deleted, there.revisedAt == old.revisedAt,
@@ -582,7 +587,7 @@ final class OpenWriter: ObservableObject {
             return .piece
         case .make(let plan, let from):
             let request = material + "\n\n\(plan.wish) It stands on the entries \(from.map { String($0 + 1) }.joined(separator: ", "))."
-            guard let d = try await writeQuietly(plan.kind, request: request) else { return .nothing }
+            guard let d = try await writeQuietly(plan.kind, request: request, from: from.map { used[$0] }) else { return .nothing }
             // An entry it stands on was deleted meanwhile.
             guard enabled, from.allSatisfy({ i in Store.shared.journal(used[i].id).map { !$0.deleted } ?? false }) else { return .nothing }
             let sources = from.map { used[$0].id }
@@ -600,9 +605,11 @@ final class OpenWriter: ObservableObject {
     }
 
     /// Nil also when the model declined or the check blocked it: nobody asked for this piece, so there is no notice.
-    private func writeQuietly(_ kind: OpenKind, request: String) async throws -> OpenPrompt.Draft? {
+    private func writeQuietly(_ kind: OpenKind, request: String, from entries: [Journal]) async throws -> OpenPrompt.Draft? {
         do {
-            guard let d = try await write(kind, request: request, entry: ""), try await OpenSafety.check([d.checked]).isEmpty else { return nil }
+            guard let first = try await write(kind, request: request, entry: "") else { return nil }
+            let said = entries.map { Self.earlier($0, limit: 3000) }.joined(separator: "\n\n")
+            guard let d = try await OpenEditor.read(first, kind, said: said, write: { try await self.write(kind, request: request + $0, entry: "") }), try await OpenSafety.check([d.checked]).isEmpty else { return nil }
             return d
         } catch is OpenSafety.Refused { return nil }
     }
