@@ -7,6 +7,7 @@ Picture stories are now painted, in the look that fits each story. Some clips te
 • Turn on one quiet notification a day in Settings. It never says what it is about
 • Lock the app with Face ID
 • Back up everything to one file, and restore it
+• Fewer and better pieces: each one is read again, and weak ones are left out
 • Cards and posts say what they are about, and quote cards are only made from lines that hold for anyone
 • Cards, posts and picture stories find their place in your books and essay series
 • A calmer app: fewer pop-ups and notes, shorter Settings
