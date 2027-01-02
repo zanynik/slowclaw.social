@@ -266,8 +266,10 @@ struct BlockCard: View {
                         if block.isRenewed, works.changes(of: block) == nil { Text("Updated").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor) }
                         Image(systemName: "chevron.right").font(.caption2)
                     }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary).contentShape(Rectangle())
                 }
+                // Grey, not tinted.
+                .buttonStyle(.plain)
             }
             piece
                 .contentShape(Rectangle())
@@ -302,8 +304,9 @@ extension BlockCard {
         let entries = block.journalIDs.compactMap { store.journal($0) }.filter { !$0.deleted }
         var from: String?
         if entries.count == 1, let at = entries.first?.createdAt {
-            let thisYear = Calendar.current.isDate(at, equalTo: Date(), toGranularity: .year)
-            from = at.formatted(thisYear ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
+            // In January, December needs no year.
+            let recent = Date().timeIntervalSince(at) < 300 * 86_400
+            from = at.formatted(recent ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
         } else if entries.count > 1 { from = "\(entries.count) entries" }
         return [place?.work.title, place?.part ?? block.label(workKind: w.kind), from].compactMap { $0 }.joined(separator: " · ")
     }

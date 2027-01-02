@@ -50,6 +50,7 @@ struct ProjectsView: View {
                     }
                 }
                 .padding()
+                .buttonStyle(.plain)
             }
             .navigationTitle("Projects")
             .refreshable { await cloud.sync() }

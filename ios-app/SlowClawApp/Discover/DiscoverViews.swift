@@ -310,8 +310,9 @@ struct FindCard: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption2)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondary).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         } else { label }
     }
 
