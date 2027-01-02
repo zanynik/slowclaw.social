@@ -1083,11 +1083,18 @@ final class OpenModelTests: XCTestCase {
         XCTAssertEqual(story.checked, "T\n\nB\n\nW\n\nS")
     }
 
-    func testDecisionIsReadStrictly() {
+    func testDecisionIsReadStrictly() throws {
         XCTAssertEqual(OpenPrompt.plans("```json\n{\"make\": []}\n```", allowed: OpenKind.allCases), [])
         XCTAssertNil(OpenPrompt.plans("Nothing here.", allowed: OpenKind.allCases))
         let answer = #"{"make":[{"form":"card","point":"a"},{"form":"card","point":"b"},{"form":"film","point":"c"},{"form":"clip","point":"d"}]}"#
         XCTAssertEqual(OpenPrompt.plans(answer, allowed: [.card, .post]), [.init(kind: .card, point: "a")])
+        // What needs its situation is no quote card.
+        let bound = #"{"make": [{"form": "card", "point": "a", "about": "opening a repair café"}]}"#
+        XCTAssertEqual(OpenPrompt.plans(bound, allowed: [.card, .post]), [.init(kind: .post, point: "a", about: "opening a repair café")])
+        XCTAssertEqual(OpenPrompt.plans(bound, allowed: [.card]), [])
+        XCTAssertTrue(OpenPrompt.Plan(kind: .post, point: "a", about: "a repair café").wish.contains("a repair café"))
+        let card = try XCTUnwrap(OpenCard.svg("Nobody is lost who is in no hurry", about: "On <slow> walks", mood: .calm, seed: "seed"))
+        XCTAssertTrue(card.contains("On &lt;slow&gt; walks") && SVGCheck.isSafe(card))
     }
 
     func testClipQuotesMustBeInTheEntry() {
@@ -1192,7 +1199,7 @@ final class OpenModelTests: XCTestCase {
         XCTAssertEqual(choice(#"{"do": "ask", "question": "Who sits there in winter?"}"#), .ask("Who sits there in winter?"))
         XCTAssertEqual(choice(#"{"do": "ask", "question": "Who sits there in winter?"}"#, ask: false), .nothing)
         let rules = OpenQuiet.rules([.card], improve: false, ask: true)
-        XCTAssertTrue(rules.contains("card, one line") && rules.contains(#""do": "ask""#) && rules.contains(OpenSafety.limits))
+        XCTAssertTrue(rules.contains("card, in their words: one line") && rules.contains(#""do": "ask""#) && rules.contains(OpenSafety.limits))
         XCTAssertFalse(rules.contains("improve") || rules.contains("piece, a passage"))
     }
 

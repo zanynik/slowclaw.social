@@ -297,7 +297,14 @@ extension BlockCard {
     private var isCut: Bool { inFeed && !showsAll && Self.isLong(block.body) }
     static func isLong(_ text: String) -> Bool { text.count > 140 || text.filter(\.isNewline).count > 2 }
 
-    /// "Zero Profit · Chapter 3 · 23 December"
+    /// What it was said about: the idea it belongs to, or the one its entry is linked to.
+    private func idea(_ w: Work) -> String? {
+        let atlas = AtlasStore.shared
+        let id = w.pageID ?? block.journalIDs.lazy.compactMap { atlas.snippet(forJournal: $0)?.pageIDs.first }.first
+        return id.flatMap { atlas.page($0)?.title }
+    }
+
+    /// "Zero Profit · Chapter 3 · 23 December", or for a single piece "Neighbourhood store · Quote card · 23 December"
     private func topLine(_ w: Work) -> String {
         // Single pieces lie in one big work for each kind, whose name says nothing new.
         let place = works.placement(of: block)
@@ -308,7 +315,7 @@ extension BlockCard {
             let recent = Date().timeIntervalSince(at) < 300 * 86_400
             from = at.formatted(recent ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
         } else if entries.count > 1 { from = "\(entries.count) entries" }
-        return [place?.work.title, place?.part ?? block.label(workKind: w.kind), from].compactMap { $0 }.joined(separator: " · ")
+        return [place?.work.title ?? idea(w), place?.part ?? block.label(workKind: w.kind), from].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func like() {

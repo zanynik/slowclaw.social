@@ -47,7 +47,7 @@ enum OpenQuiet {
             make: something new from what the person already said. Either two of the ideas meet in a way that they have not said themselves \
             but would recognise at once, because their own words carry both sides; or an old thought deserves another look, because it is strong and nothing \
             was made of it yet. Name the numbers of the entries it stands on. The forms: \(kinds.map(form).joined(separator: "; ")).
-            {"do": "make", "form": "...", "point": "one sentence: which thought, and what it says", "entries": [1, 4]}
+            {"do": "make", "form": "...", "point": "one sentence: which thought, and what it says", "about": "the project or situation it was said about, in 2 to 8 plain words, or empty when it holds for anyone's life", "entries": [1, 4]}
             """)
         }
         if improve {
@@ -80,7 +80,7 @@ enum OpenQuiet {
         switch k {
         case .piece: return "piece, a passage of 100 to 350 words, for two ideas that meet or a thought that needs room"
         case .post: return "post, 30 to 120 words that stand alone"
-        case .card: return "card, one line of 5 to 25 words, theirs, that a stranger understands"
+        case .card: return "card, in their words: " + OpenPrompt.cardTest
         case .story: return "story, a thought with a turn that 4 to 6 simple pictures can tell"
         case .told: return "told, a thought told back to the person by a calm voice with pictures and one comparison, for one they circle around"
         case .clip: return ""
@@ -102,8 +102,9 @@ enum OpenQuiet {
         for n in (v["entries"] as? [NSNumber] ?? []).map(\.intValue) where n >= 1 && n <= entries && !used.contains(n - 1) { used.append(n - 1) }
         switch what {
         case "make":
-            guard let k = OpenKind(rawValue: v["form"] as? String ?? ""), k != .clip, kinds.contains(k), !point.isEmpty, !used.isEmpty else { return .nothing }
-            return .make(.init(kind: k, point: point), entries: used)
+            guard let k = OpenKind(rawValue: v["form"] as? String ?? ""), k != .clip, kinds.contains(k), !point.isEmpty, !used.isEmpty,
+                  let plan = OpenPrompt.fitting(.init(kind: k, point: point, about: OpenPrompt.about(v)), allowed: kinds) else { return .nothing }
+            return .make(plan, entries: used)
         case "improve":
             guard let n = (v["piece"] as? NSNumber)?.intValue, n >= 1, n <= pieces, !point.isEmpty else { return .nothing }
             return .improve(piece: n - 1, point: point, entries: used)

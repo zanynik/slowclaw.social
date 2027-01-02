@@ -270,7 +270,7 @@ final class OpenWriter: ObservableObject {
             status = "Drawing a picture…"
             do {
                 let reply = try await OpenModel.ask(rules: rules, material: "<piece>\n\(b.title)\n\n\(b.body)\n</piece>", effort: "low")
-                if let drawing = OpenDraw.svg(reply, kind: kind), let svg = kind == .card ? OpenCard.svg(b.body, on: drawing) : drawing, SVGCheck.isSafe(svg) {
+                if let drawing = OpenDraw.svg(reply, kind: kind), let svg = kind == .card ? OpenCard.svg(b.body, about: b.title, on: drawing) : drawing, SVGCheck.isSafe(svg) {
                     WorksStore.shared.setPicture(svg, on: b)
                     pictures[Self.pictureKey(b)] = 9
                 } else {
@@ -414,7 +414,7 @@ final class OpenWriter: ObservableObject {
         var made: [(OpenKind, OpenPrompt.Draft)] = []
         for plan in plans {
             status = plan.kind.doing
-            let request = material + "\n\nMake this: \(plan.kind.rawValue). The thought: \(plan.point)"
+            let request = material + "\n\n" + plan.wish
             do {
                 let taken = made.compactMap { $0.1.plan?.look }
                 if let d = try await write(plan.kind, request: request, entry: j.body, looks: looks(also: taken)) { made.append((plan.kind, d)) }
@@ -581,7 +581,7 @@ final class OpenWriter: ObservableObject {
             renewals.append(Date())
             return .piece
         case .make(let plan, let from):
-            let request = material + "\n\nMake this: \(plan.kind.rawValue). The thought: \(plan.point) It stands on the entries \(from.map { String($0 + 1) }.joined(separator: ", "))."
+            let request = material + "\n\n\(plan.wish) It stands on the entries \(from.map { String($0 + 1) }.joined(separator: ", "))."
             guard let d = try await writeQuietly(plan.kind, request: request) else { return .nothing }
             // An entry it stands on was deleted meanwhile.
             guard enabled, from.allSatisfy({ i in Store.shared.journal(used[i].id).map { !$0.deleted } ?? false }) else { return .nothing }
@@ -633,7 +633,7 @@ final class OpenWriter: ObservableObject {
 
     private func block(_ kind: OpenKind, _ d: OpenPrompt.Draft, id: String, workID: String, journal: String) -> Block {
         let now = Date()
-        let svg = kind == .card ? OpenCard.svg(d.body, mood: d.mood, seed: id + d.body).flatMap { SVGCheck.isSafe($0) ? $0 : nil } : nil
+        let svg = kind == .card ? OpenCard.svg(d.body, about: d.title, mood: d.mood, seed: id + d.body).flatMap { SVGCheck.isSafe($0) ? $0 : nil } : nil
         return Block(id: id, workID: workID, parentID: nil, position: now.timeIntervalSince1970, title: d.title,
                      stage: kind == .clip ? .video : svg != nil ? .image : .text, body: d.body, revisedAt: now, history: [],
                      image: nil, caption: "", action: .share, actionTo: "", doneAt: nil, doneURL: nil, journalIDs: [journal],
