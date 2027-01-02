@@ -335,8 +335,10 @@ final class OpenWriter: ObservableObject {
         b.look = s.look
         b.mood = s.mood
         if s.isTold { b.clip = ClipSpec(journalID: s.journalID, quotes: s.words, mood: s.mood, spoken: s.spoken) }
+        b.adds = s.adds ?? old?.adds
         if let old { b.follow(old) }
         WorksStore.shared.saveOpen(b, kind: kind, idea: s.idea)
+        if old == nil, let book = s.book { BookShelf.shared.add(s.id, to: book, missing: s.missing ?? "") }
         if s.isTold { VoiceClipStore.shared.prepareNewest() }
         tidy()
     }
@@ -378,6 +380,24 @@ final class OpenWriter: ObservableObject {
 
     // MARK: - Making
 
+    /// Where the thinking on each idea stood before the entry that is read now: the update takes the entry in, and then it would look as if nothing in it was new.
+    private var before: (entry: String, thinking: [String: String])?
+
+    /// What is going on that this entry may move: the ideas it touches, without what it has just added to them, and the collections that grow.
+    private func going(_ pages: [AtlasPage], for j: Journal) -> OpenGoing {
+        let atlas = AtlasStore.shared, works = WorksStore.shared
+        let ideas = pages.map { p in
+            let said = atlas.path(of: p.id).filter { $0.journalID != j.id }
+            return OpenGoing.Item(kind: .idea, id: p.id, title: p.title, summary: p.summary, isNew: said.isEmpty && p.createdAt > j.createdAt,
+                                  held: before?.entry == j.id ? before?.thinking[p.id] : nil,
+                                  parts: said.prefix(6).map { "\($0.at.formatted(.iso8601.year().month().day())): \($0.text)" })
+        }
+        let books = BookShelf.shared.books().prefix(12).map { w in
+            OpenGoing.Item(kind: w.kind == "essay" ? .series : .book, id: w.id, title: w.title, summary: w.summary, parts: Array(works.blocks(in: w.id).map(\.title).suffix(20)), gaps: w.gaps)
+        }
+        return OpenGoing(items: ideas + books)
+    }
+
     /// The first step: what the entry does to the ideas.
     private func updateIdeas(from j: Journal) async throws {
         let atlas = AtlasStore.shared
@@ -388,6 +408,7 @@ final class OpenWriter: ObservableObject {
         guard let answer = IdeaPrompt.answer(reply) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
         // The entry may have been edited or deleted meanwhile.
         guard enabled, let now = Store.shared.journal(j.id), !now.deleted, now.updatedAt == j.updatedAt else { return }
+        before = (j.id, Dictionary(uniqueKeysWithValues: atlas.visiblePages.compactMap { p in p.thinking.map { (p.id, $0) } }))
         atlas.apply(answer, to: j)
         // An old recording takes no newer question away.
         if !j.isOld() || question == nil { ask(answer.question) }
@@ -406,37 +427,51 @@ final class OpenWriter: ObservableObject {
         let kinds = OpenKind.allCases.filter { mayMake($0) && ($0 != .clip || Self.hasRecording(j)) && ($0 != .told || Self.canTell(j.body)) }
         guard !kinds.isEmpty else { return }
         let material = await material(for: j)
+        let going = going(await pages(for: j), for: j)
         status = "Deciding what to make…"
         let new = works.blocks.filter { !$0.deleted && !$0.isIdea }.count < 3
-        let first = try await OpenModel.ask(rules: OpenPrompt.decide(kinds, new: new), material: material, effort: "high")
+        let first = try await OpenModel.ask(rules: OpenPrompt.decide(kinds, new: new), material: await self.material(for: j, going: going), effort: "high")
         if let reason = OpenSafety.declined(first) { refused = .init(reason: reason); return }
-        guard let plans = OpenPrompt.plans(first, allowed: kinds) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
-        var made: [(OpenKind, OpenPrompt.Draft)] = []
+        guard let plans = OpenPrompt.plans(first, allowed: kinds, going: going.items.count) else { throw OpenModel.Problem(message: "The open model's answer could not be read.") }
+        var made: [(OpenPrompt.Plan, OpenPrompt.Draft)] = []
         for plan in plans.prefix(OpenPrompt.most(from: j.body)) {
             status = plan.kind.doing
-            let request = material + "\n\n" + plan.wish
+            let request = material + "\n\n" + plan.wish + going.wish(plan)
             do {
                 let looks = looks(also: made.compactMap { $0.1.plan?.look })
                 guard let first = try await write(plan.kind, request: request, entry: j.body, looks: looks) else { continue }
                 status = "Reading it once more…"
-                let d = try await OpenEditor.read(first, plan.kind, said: Self.entry(j), lenient: new && made.isEmpty) {
+                let d = try await OpenEditor.read(first, plan.kind, said: Self.entry(j) + going.known(plan), lenient: new && made.isEmpty) {
                     try await self.write(plan.kind, request: request + $0, entry: j.body, looks: looks)
                 }
-                if let d { made.append((plan.kind, d)) }
+                if let d { made.append((plan, d)) }
             } catch let no as OpenSafety.Refused { refused = no }
         }
         status = "Checking it…"
-        let blocked = try await OpenSafety.check(made.map(\.1.checked))
+        let blocked = try await OpenSafety.check(made.map { [$0.1.checked, $0.0.adds, $0.0.missing].filter { !$0.isEmpty }.joined(separator: "\n\n") })
         if let reason = blocked.values.first { refused = .init(reason: reason) }
         made = made.enumerated().filter { blocked[$0.offset] == nil }.map(\.element)
         // Saved together at the end, so that an interrupted entry leaves nothing half made.
         guard enabled, let now = Store.shared.journal(j.id), !now.deleted else { return }
-        let idea = mapsIdeas ? AtlasStore.shared.snippet(forJournal: j.id)?.pageIDs.first : nil
-        for (kind, d) in made {
-            let id = Block.openPrefix + UUID().uuidString.lowercased()
-            if let plan = d.plan {
-                stories.append(story(kind, d, plan, id: id, workID: kind.workID(idea: idea), idea: idea, journal: j.id, text: j.body))
-            } else { works.saveOpen(block(kind, d, id: id, workID: kind.workID(idea: idea), journal: j.id), kind: kind, idea: idea) }
+        let linked = mapsIdeas ? AtlasStore.shared.snippet(forJournal: j.id)?.pageIDs ?? [] : []
+        for (plan, d) in made {
+            let id = Block.openPrefix + UUID().uuidString.lowercased(), kind = plan.kind
+            let place = plan.moves.map { going.items[$0] }
+            let book = place.flatMap { $0.kind == .idea ? nil : $0.id }
+            // It lies under the idea that it moves. One that was only near is not that.
+            let idea = place.flatMap { linked.contains($0.id) ? $0.id : nil } ?? linked.first
+            var adds: String? = plan.adds.isEmpty || (book == nil && idea != place?.id) ? nil : plan.adds
+            if book == nil, going.items.contains(where: { $0.isNew && $0.id == idea }) { adds = "new topic" }
+            if let pictures = d.plan {
+                var s = story(kind, d, pictures, id: id, workID: kind.workID(idea: idea), idea: idea, journal: j.id, text: j.body)
+                (s.adds, s.book, s.missing) = (adds, book, plan.missing)
+                stories.append(s)
+            } else {
+                var b = block(kind, d, id: id, workID: kind.workID(idea: idea), journal: j.id)
+                b.adds = adds
+                works.saveOpen(b, kind: kind, idea: idea)
+                if let book { BookShelf.shared.add(id, to: book, missing: plan.missing) }
+            }
         }
         VoiceClipStore.shared.prepareNewest()
     }
@@ -683,6 +718,7 @@ final class OpenWriter: ObservableObject {
                     }
                     var new = self.block(kind, d, id: b.id, workID: b.workID, journal: journal)
                     new.follow(b)
+                    new.adds = b.adds
                     // Until the changed words have a picture of their own.
                     if new.svg == nil, let svg = b.svg { new.svg = svg; new.stage = .image }
                     WorksStore.shared.saveOpen(new, kind: kind)
@@ -722,18 +758,23 @@ final class OpenWriter: ObservableObject {
             + "Never let it take back something newer. It can show where a thought began, or bring in one that is missing.</note>"
     }
 
-    /// The entry, the ideas it touches with where the thinking stands, a few earlier entries on them, and what the
-    /// was already made.
-    private func material(for j: Journal) async -> String {
-        let atlas = AtlasStore.shared, store = Store.shared
+    /// The ideas an entry touches.
+    private func pages(for j: Journal) async -> [AtlasPage] {
+        let atlas = AtlasStore.shared
         var ids = atlas.snippet(forJournal: j.id)?.pageIDs ?? []
         // The open model has already said which ideas the entry moves; otherwise the nearest ones come along.
         if !mapsIdeas || ids.isEmpty { for c in await atlas.shortlist(for: j.body, limit: 3) where !ids.contains(c.page.id) { ids.append(c.page.id) } }
-        let pages = ids.prefix(4).compactMap { atlas.page($0) }
+        return ids.prefix(4).compactMap { atlas.page($0) }
+    }
+
+    /// The entry, the ideas it touches with where the thinking stands, a few earlier entries on them, and what the
+    /// was already made.
+    /// `going`: for the question what to make, the ideas as they stood before, and the collections, take the place of the ideas as they are now.
+    private func material(for j: Journal, going: OpenGoing? = nil) async -> String {
+        let atlas = AtlasStore.shared, store = Store.shared
+        let pages = await pages(for: j)
         var parts = [Self.entry(j) + Self.age(j)]
-        for p in pages {
-            parts.append(Self.idea(p))
-        }
+        if let going { parts.append(going.text) } else { parts += pages.map(Self.idea) }
         var earlier: [Journal] = []
         for p in pages {
             for s in atlas.path(of: p.id) {

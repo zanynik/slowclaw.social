@@ -103,6 +103,8 @@ struct Block: Codable, Identifiable, Hashable {
     /// Of a story made on this iPhone: the `PictureLook` of its pictures, so that the next one gets another, and the mood for its music.
     var look: String? = nil
     var mood: ClipMood? = nil
+    /// What it adds to its idea or collection, in a few words, for its top line in the Feed. Of pieces made on this iPhone.
+    var adds: String? = nil
 
     /// Every picture, in order.
     var pictures: [String] { svg.map { [$0] + (slides ?? []) } ?? [] }

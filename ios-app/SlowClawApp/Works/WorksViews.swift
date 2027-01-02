@@ -306,7 +306,8 @@ extension BlockCard {
         return id.flatMap { atlas.page($0)?.title }
     }
 
-    /// "Zero Profit · Chapter 3 · 23 December", or for a single piece "Neighbourhood store · Quote card · 23 December"
+    /// "Zero Profit · Chapter 3 · 23 December", or for a single piece "Neighbourhood store · Quote card · 23 December".
+    /// In the Feed what it adds there goes before what it is: "Zero Profit · why the room comes first · 2 January"
     private func topLine(_ w: Work) -> String {
         // Single pieces lie in one big work for each kind, whose name says nothing new.
         let place = works.placement(of: block)
@@ -317,7 +318,9 @@ extension BlockCard {
             let recent = Date().timeIntervalSince(at) < 300 * 86_400
             from = at.formatted(recent ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year())
         } else if entries.count > 1 { from = "\(entries.count) entries" }
-        return [place?.work.title ?? idea(w), place?.part ?? block.label(workKind: w.kind), from].compactMap { $0 }.joined(separator: " · ")
+        let title = place?.work.title ?? idea(w)
+        if inFeed, let title, let adds = block.adds, !adds.isEmpty { return [title, adds, from].compactMap { $0 }.joined(separator: " · ") }
+        return [title, place?.part ?? block.label(workKind: w.kind), from].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func like() {

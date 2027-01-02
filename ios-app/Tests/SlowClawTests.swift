@@ -1099,6 +1099,30 @@ final class OpenModelTests: XCTestCase {
         XCTAssertTrue(card.contains("On &lt;slow&gt; walks") && SVGCheck.isSafe(card))
     }
 
+    /// An entry is read against what was there before it, and a piece says what it adds to which of it.
+    func testAPieceMovesSomethingForward() throws {
+        let going = OpenGoing(items: [
+            .init(kind: .idea, id: "i", title: "Neighbourhood store", summary: "A shop at cost.", held: "People join quickly.", parts: ["2026-12-27: Space is the hard part."]),
+            .init(kind: .idea, id: "n", title: "Empty hours", summary: "Hours nobody uses.", isNew: true),
+            .init(kind: .book, id: "b", title: "Zero Profit", summary: "How a shop opens.", parts: ["Seven signatures"], gaps: "Where the first room is."),
+        ])
+        XCTAssertTrue(going.text.contains("1 | idea | Neighbourhood store") && going.text.contains("3 | book | Zero Profit") && going.text.contains("Still missing: Where the first room is."))
+        XCTAssertFalse(going.text.contains("Hours nobody uses."), "What the entry itself has just opened would look known")
+        let answer = #"{"make": [{"form": "post", "point": "a", "about": "a store", "moves": 3, "adds": "hours instead of a room.", "missing": "Cold storage."}, {"form": "piece", "point": "b", "moves": 9, "adds": "x", "missing": "y"}]}"#
+        let plans = try XCTUnwrap(OpenPrompt.plans(answer, allowed: OpenKind.allCases, going: going.items.count))
+        XCTAssertEqual(plans, [.init(kind: .post, point: "a", about: "a store", moves: 2, adds: "hours instead of a room", missing: "Cold storage."), .init(kind: .piece, point: "b")])
+        XCTAssertTrue(going.wish(plans[0]).contains("the book \"Zero Profit\" and adds: hours instead of a room."))
+        XCTAssertTrue(going.known(plans[0]).contains("How a shop opens."))
+        XCTAssertEqual(going.wish(plans[1]) + going.known(plans[1]), "")
+        // A line for a card has to stay one.
+        let long = #"{"make": [{"form": "post", "point": "a", "moves": 1, "adds": "\#(String(repeating: "word ", count: 20))"}]}"#
+        XCTAssertEqual(OpenPrompt.plans(long, allowed: [.post], going: 3)?.first?.adds, "")
+        // Turned into a post, a card keeps its place.
+        let card = #"{"make": [{"form": "card", "point": "a", "about": "a store", "moves": 1, "adds": "who waters first"}]}"#
+        XCTAssertEqual(OpenPrompt.plans(card, allowed: [.card, .post], going: 3), [.init(kind: .post, point: "a", about: "a store", moves: 0, adds: "who waters first")])
+        XCTAssertTrue(OpenGoing(items: []).text.contains("Nothing yet"))
+    }
+
     func testTheEditorIsReadStrictly() {
         XCTAssertEqual(OpenEditor.verdict(#"{"left": "a radio", "verdict": "keep", "note": ""}"#), .keep)
         XCTAssertEqual(OpenEditor.verdict(#"{"left": "a radio", "verdict": "rewrite", "note": "Cut the last line."}"#), .rewrite("Cut the last line."))
@@ -1981,6 +2005,7 @@ final class BookTests: XCTestCase {
         XCTAssertFalse(BookShelf.mayPlace(card, placed: [], publishing: [card.id]))
         XCTAssertFalse(BookShelf.mayPlace(out, placed: [], publishing: []), "nothing moves in public by itself")
         XCTAssertFalse(BookShelf.mayPlace(piece, placed: [], publishing: []), "a chapter is chosen with more care")
+        XCTAssertNil(card.adds, "older pieces have none")
         XCTAssertEqual(PlacePrompt.answer(#"{"places": [{"piece": 2, "book": 1}, {"piece": 2, "book": 2}, {"piece": 9, "book": 1}]}"#, pieces: 3, books: 2), [1: 0])
         XCTAssertEqual(PlacePrompt.answer(#"{"places": []}"#, pieces: 3, books: 2), [:])
         XCTAssertNil(PlacePrompt.answer("no", pieces: 3, books: 2))
