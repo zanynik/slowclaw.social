@@ -51,7 +51,8 @@ Without permission for speech recognition the app still records, and writes the 
 You journal; things get made. While the app is open, an **open model** (see below) reads each new entry on the phone's behalf and makes **pieces**: a
 passage, a short post, a quote card, a picture story, a voice clip. It is the same for everyone. Nothing is ever sent or posted by itself: Share and
 Send happen from your phone, and Publish waits for your tap, then puts the piece in the commons.
-It starts from the strongest thought of the entry and makes at most two things from it, three from a long one; most entries give none. A second request reads each piece as a strict editor
+Each entry is read against what is going on first (`OpenGoing`): the ideas it touches as they stood before it, and the books and essay series. What it takes further, or opens as a new topic, can become a piece; what only says an earlier thought again makes nothing. The line above the piece says what it adds: "Zero Profit · hours instead of a room · 2 January".
+It starts from the strongest new thought of the entry and makes at most two things from it, three from a long one; most entries give none. A second request reads each piece as a strict editor
 (`OpenEditor`): a weak one is rewritten once or left out.
 
 A new entry can also change an older piece, when the thinking behind it has really moved (`OpenRenewal`). The new version comes back to the Feed, marked
@@ -136,7 +137,7 @@ book's page in the commons appears with the first one and grows with the rest. S
 
 When a new piece clearly carries a book or a series of essays further, the open model puts it at the end. Books from the time of the works
 agent grow this way, too: they stay in the database, while the new chapters are only on the iPhone, and on the book's page once published.
-Unpublished cards, posts, picture stories and clips go into the collection they were said about, each once; the top line of a piece shows the collection with its symbol, before and after Publish. What is published never moves by itself.
+A piece that a new entry brings for a collection goes there right away, and the collection's "still missing" is brought up to date with it. Other unpublished cards, posts, picture stories and clips go into the collection they were said about, each once; the top line of a piece shows the collection with its symbol, before and after Publish. What is published never moves by itself.
 
 ### The commons
 

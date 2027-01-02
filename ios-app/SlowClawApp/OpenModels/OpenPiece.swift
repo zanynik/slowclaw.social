@@ -102,16 +102,28 @@ enum OpenPrompt {
         if kinds.contains(.clip) { forms.append("clip: a passage of 40 to 150 words worth hearing in the person's own voice, with one complete thought and a strong first line") }
         return shared + """
         \n
+        The journal is how the person's work goes on: a philosophy gets a step further, a book gets a point it lacked, or something new begins. \
+        In <going-on> you see what this entry touches, as it stood before the entry, numbered.
         Go in this order, and never start from the forms.
-        1. Thoughts: which thoughts of their own does the entry hold? Most entries hold none worth showing: diary, plans for the day, tests \
+        1. What moves: compare the entry with <going-on> and with what was already made. What does it add that is not there yet: a step, a reason, \
+        an answer to what is missing, a turn, a doubt about what was held? Or does it open a topic of its own? The same thought in other words, or one more example of it, adds nothing, \
+        and nothing is made from it, however well it is said this time.
+        2. Thoughts: of what is new, which thoughts of their own does the entry hold? Most entries hold none worth showing: diary, plans for the day, tests \
         of the recorder, garbled recordings, and what everybody says about a subject give nothing. A stranger must learn something, see something differently or \
         feel caught. Say for each what it gives them, and be honest: "it is relatable" or "it is a good reminder" gives nothing.
-        2. Choose: take the strongest one. A second only when it is a separate thought and just as strong, which is rare. \(new ? "This person has just started and has nothing yet: when the entry holds a thought of their own, make something from the strongest one." : "When in doubt, make nothing. An empty answer is a good answer: nobody waits for a piece.")
-        3. Form: only now look at the forms, and take the one that suits this thought by what it needs. No form has to be used, and none has a turn.
+        3. Choose: take the strongest one. A second only when it is a separate thought and just as strong, which is rare. \(new ? "This person has just started and has nothing yet: when the entry holds a thought of their own, make something from the strongest one." : "When in doubt, make nothing. An empty answer is a good answer: nobody waits for a piece.")
+        4. Form: only now look at the forms, and take the one that suits this thought by what it needs. No form has to be used, and none has a turn. \
+        It can only be as long as what was said: what the entry says in under 100 words is a post and no piece, for a book, too.
         - \(forms.joined(separator: "\n- "))
         Use one thought for one form only, and each form at most once. Do not repeat what was already made.
-        Answer with JSON only: {"thoughts": [{"thought": "...", "gives": "what a stranger gets from it"}], "make": [{"form": "...", "point": "one sentence: which thought, and what it says", "about": "the project or situation \
-        it was said about, in 2 to 8 plain words, or empty when it holds for anyone's life"}]}. \
+        Answer with JSON only: {"thoughts": [{"thought": "...", "before": "what <going-on> and the made pieces already say of it, or empty", "new": "what the entry adds to that, or empty", "gives": "what a stranger gets from it"}], \
+        "make": [{"form": "...", "point": "one sentence: which thought, and what it says", "about": "the project or situation \
+        it was said about, in 2 to 8 plain words, or empty when it holds for anyone's life", "moves": 1, "adds": "...", "missing": "..."}]}.
+        - moves: the number in <going-on> of the one thing this piece takes further, or null when it belongs to none. Take a book or a series only when \
+        the piece speaks about its very project or question, so that its readers would be glad to find it there; then it goes before an idea on the same subject.
+        - adds: 2 to 6 words for the person, in the language of the entry, that stand beside the title of what it moves and name the new point itself, such as "why the room comes first". \
+        Empty for an idea opened by this entry and when moves is null. Do not repeat the title.
+        - missing: only when it moves a book or a series: what that still lacks after this piece, in one or two sentences to the person. Otherwise empty.
         For nothing: {"thoughts": [], "make": []}.
         """
     }
@@ -177,6 +189,10 @@ enum OpenPrompt {
     }
 
     struct Plan: Equatable { var kind: OpenKind; var point: String; var about = ""
+        /// What it takes further, counted from 0 in `OpenGoing`, the new point in a few words, and what a book lacks after it.
+        var moves: Int? = nil
+        var adds = ""
+        var missing = ""
 
         /// What the writing request says about it.
         var wish: String { "Make this: \(kind.rawValue). The thought: \(point) Only this one: leave out what else the entry talks about." + (about.isEmpty ? "" : " It was said about: \(about). Let the reader know that.") }
@@ -186,12 +202,21 @@ enum OpenPrompt {
     static func most(from entry: String) -> Int { entry.split(whereSeparator: \.isWhitespace).count >= 600 ? 3 : 2 }
 
     /// Nil when the answer cannot be read; empty when nothing should be made.
-    static func plans(_ answer: String, allowed: [OpenKind]) -> [Plan]? {
+    static func plans(_ answer: String, allowed: [OpenKind], going: Int = 0) -> [Plan]? {
         guard let list = json(answer)?["make"] as? [[String: Any]] else { return nil }
         var seen: Set<OpenKind> = []
         return list.compactMap { x in
-            guard let k = OpenKind(rawValue: x["form"] as? String ?? ""), allowed.contains(k),
-                  let p = fitting(Plan(kind: k, point: x["point"] as? String ?? "", about: about(x)), allowed: allowed),
+            func words(_ key: String, _ limit: Int) -> String { String((x[key] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit)) }
+            guard let k = OpenKind(rawValue: x["form"] as? String ?? ""), allowed.contains(k) else { return nil }
+            var plan = Plan(kind: k, point: x["point"] as? String ?? "", about: about(x))
+            if let n = (x["moves"] as? NSNumber)?.intValue, n >= 1, n <= going {
+                plan.moves = n - 1
+                // It stands in one line with the title and the day, so a whole sentence is left out.
+                let adds = words("adds", 200)
+                plan.adds = adds.count <= 60 ? adds.trimmingCharacters(in: CharacterSet(charactersIn: ".")) : ""
+                plan.missing = words("missing", 1000)
+            }
+            guard let p = fitting(plan, allowed: allowed),
                   seen.insert(p.kind).inserted else { return nil }
             return p
         }
@@ -202,7 +227,10 @@ enum OpenPrompt {
     /// A quote card has no room for a situation: what needs one becomes a short post, or nothing.
     static func fitting(_ p: Plan, allowed: [OpenKind]) -> Plan? {
         guard p.kind == .card, !p.about.isEmpty else { return p }
-        return allowed.contains(.post) ? Plan(kind: .post, point: p.point, about: p.about) : nil
+        guard allowed.contains(.post) else { return nil }
+        var p = p
+        p.kind = .post
+        return p
     }
 
     /// `quotes`: the passages of a clip, or the words of each picture of a story, which also has a `plan`.

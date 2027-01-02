@@ -25,6 +25,10 @@ struct OpenStory: Codable, Equatable, Identifiable {
     /// Told back: who speaks, and the files of the spoken lines once they are there.
     var voice: String? = nil
     var spoken: [String]? = nil
+    /// What it adds to what was there, and the collection it goes into once it is finished, with what that lacks then.
+    var adds: String? = nil
+    var book: String? = nil
+    var missing: String? = nil
 
     var isTold: Bool { OpenKind(workID: workID) == .told }
     var isDone: Bool { isDrawn && (!isTold || spoken != nil) }

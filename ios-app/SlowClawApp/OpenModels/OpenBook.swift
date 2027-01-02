@@ -25,7 +25,7 @@ final class BookShelf: ObservableObject {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
-    private func books() -> [Work] { WorksStore.shared.collections().filter(Self.grows) }
+    func books() -> [Work] { WorksStore.shared.collections().filter(Self.grows) }
 
     /// What a new piece can go on: a book, or a series of essays. A script or a letter is written in another way.
     nonisolated static func grows(_ w: Work) -> Bool { w.id.hasPrefix(Work.openBook) || (w.isCollection && ["book", "essay"].contains(w.kind)) }
@@ -78,6 +78,15 @@ final class BookShelf: ObservableObject {
     private var placed: Set<String> {
         get { Set(defaults.stringArray(forKey: "slowclaw.open.books.placed") ?? []) }
         set { defaults.set(Array(newValue), forKey: "slowclaw.open.books.placed") }
+    }
+
+    /// A new piece that was made for a collection goes there right away. It counts as looked at, so one that is taken out stays out.
+    func add(_ piece: String, to book: String, missing: String) {
+        let works = WorksStore.shared
+        guard let w = works.work(book), Self.grows(w), let b = works.blocks.first(where: { $0.id == piece }), !b.deleted, b.commonsID == nil, b.bookID == nil else { return }
+        works.join(piece, to: book)
+        placed.insert(piece)
+        if !missing.isEmpty { works.update(book: book) { $0.gaps = missing } }
     }
 
     /// Nothing moves on a public page by itself: what is published, or on its way, stays where the person saw it at the tap.
