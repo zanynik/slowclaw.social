@@ -166,26 +166,38 @@ struct JoinSheet: View {
     }
 }
 
-/// Asks once whether pictures may be painted and lines read aloud, when the Feed was turned on before that existed.
-struct AskMakers: View {
-    @ObservedObject private var writer = OpenWriter.shared
-    @AppStorage(OpenModel.privateKey) private var privateAI = false
-    /// Nil until there is an answer. Settings has a switch for it, too.
-    @AppStorage(OpenModel.makersKey) private var answer: Bool?
+/// Once, for people who turned the Feed on before there were a painter and a voice. Whoever turns it on now says yes to all of it there.
+struct MakersSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    /// The Feed is on, by the hosted way, and there is no answer yet.
+    @MainActor static var isNeeded: Bool {
+        OpenWriter.shared.mapsIdeas && OpenModel.route == .hosted && UserDefaults.standard.object(forKey: OpenModel.makersKey) == nil
+    }
 
     var body: some View {
-        if writer.mapsIdeas, !privateAI, answer == nil {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(OpenModel.makers).font(.subheadline)
-                Button("Agree") { answer = true }.buttonStyle(.borderedProminent)
-                Button("No, keep simple drawings") { answer = false }.buttonStyle(.bordered)
-                Link("Privacy", destination: SettingsView.privacy).font(.subheadline)
+        ScrollView {
+            VStack(spacing: 18) {
+                Image(systemName: "paintpalette").font(.system(size: 44)).foregroundStyle(Color.accentColor).padding(.top, 32).accessibilityHidden(true)
+                Text("Your stories, painted").font(.title.bold()).multilineTextAlignment(.center)
+                Text("Picture stories now get real paintings, and now and then a voice tells a thought back to you.")
+                    .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(OpenModel.makers).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+                Button { answer(true) } label: { Text("Agree").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                Button("No, keep simple drawings") { answer(false) }.foregroundStyle(.secondary)
+                Link("Privacy", destination: SettingsView.privacy).font(.footnote)
             }
-            .buttonStyle(.borderless)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+            .padding(28)
         }
+        // It comes only once, so it is answered and not swiped away by accident.
+        .interactiveDismissDisabled()
+    }
+
+    private func answer(_ yes: Bool) {
+        UserDefaults.standard.set(yes, forKey: OpenModel.makersKey)
+        dismiss()
+        if yes { OpenWriter.shared.kick() }
     }
 }
 
@@ -215,7 +227,6 @@ struct OpenStatus: View {
             .padding(14)
             .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
         }
-        AskMakers()
         if cloud.phoneOnly || writer.mapsIdeas {
             if writer.working || processor.activity != nil {
                 // The same words for every step, so that nothing on the screen keeps changing.
