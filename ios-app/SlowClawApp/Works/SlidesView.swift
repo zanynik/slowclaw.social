@@ -26,11 +26,6 @@ struct SlidesView: View {
             // Every slide has the shape of the first.
             .aspectRatio(SVGCheck.aspect(block.pictures[0]), contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(alignment: .topTrailing) {
-                Text("\(current + 1)/\(count)").font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.55), in: Capsule())
-                    .padding(10).accessibilityHidden(true)
-            }
             HStack(spacing: 6) {
                 ForEach(0..<count, id: \.self) { index in
                     Circle().fill(index == current ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary)).frame(width: 7, height: 7)

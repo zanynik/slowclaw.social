@@ -112,7 +112,15 @@ final class PublishQueue: ObservableObject {
     }
 
     /// Stopped, and the person does not know yet.
-    var untold: PublishJob? { jobs.first { $0.stop != nil && !$0.told } }
+    var untold: PublishJob? { jobs.first { Self.interrupts($0.stop) && !$0.told } }
+
+    /// Only something private or not allowed comes as a pop-up. What failed stands on its card, with "Try again".
+    nonisolated static func interrupts(_ stop: PublishJob.Stop?) -> Bool {
+        switch stop {
+        case .care, .refused: return true
+        case .failed, nil: return false
+        }
+    }
 
     // MARK: - What the person does
 

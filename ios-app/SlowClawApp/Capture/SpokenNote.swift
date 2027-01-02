@@ -97,8 +97,6 @@ struct CommentPanel: View {
     static let limit = 4000
 
     let prompt: String
-    /// Who reads it, and when.
-    let hint: String
     let earlier: [String]
     let send: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -173,8 +171,6 @@ struct CommentPanel: View {
             }
         } else if text.count > Self.limit {
             Text("Only the first \(Self.limit) characters are kept.").foregroundStyle(.orange)
-        } else {
-            Text(hint).foregroundStyle(.secondary)
         }
     }
 }

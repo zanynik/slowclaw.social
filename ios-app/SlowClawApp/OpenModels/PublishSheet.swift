@@ -31,13 +31,13 @@ struct PublishSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, with your public name and a short description. \(CloudSync.shared.phoneOnly ? "Your journal stays on this iPhone." : "Your journal stays private.") You can take it out again.")
+                    Text("Anyone can \(block.clip == nil ? "read" : "play") it at slowclaw.social/commons, with your public name. \(CloudSync.shared.phoneOnly ? "Your journal stays on this iPhone." : "Your journal stays private.") You can take it out again.")
                     if Self.isLetter(block) { Label("This was written as a letter to someone.", systemImage: "envelope").foregroundStyle(.orange) }
-                    if block.clip?.spoken != nil { Label("A computer voice tells it. The clip says so.", systemImage: "waveform") }
-                    else if block.clip != nil { Label("The clip is in your own voice. The rest of the recording stays on this iPhone.", systemImage: "waveform") }
-                    if let book { Label("The page of \"\(book.title)\" shows it, with the title, description and cover.", systemImage: "book") }
+                    if block.clip?.spoken != nil { Label("Told by a computer voice, and labelled as such.", systemImage: "waveform") }
+                    else if block.clip != nil { Label("In your own voice. The rest of the recording stays on this iPhone.", systemImage: "waveform") }
+                    if let book { Label("Shown as part of \"\(book.title)\", with its cover.", systemImage: "book") }
                 } footer: {
-                    Text("It is checked against the [rules](https://slowclaw.social/terms/) in the background, and you agree to them by publishing. You only hear about it if something in it is private or not allowed.")
+                    Text("By publishing you agree to the [rules](https://slowclaw.social/terms/). You only hear back if something in it is private or not allowed.")
                 }
                 if needsName {
                     Section("Your public name") {

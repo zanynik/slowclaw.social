@@ -6,12 +6,23 @@ name: App Store screenshots
 
 on:
     workflow_dispatch:
+        inputs:
+            shots:
+                description: light or dark, a dash, and the sample to show
+                default: light-journal light-piece light-discover dark-slides
+            commit:
+                description: also commit them to the branch
+                type: boolean
+                default: true
+            source:
+                description: an earlier commit to take the app from, for pictures of how it was (they go to shots/before)
+                default: ""
 
 permissions:
     contents: write
 
 concurrency:
-    group: screenshots-${{ github.ref }}
+    group: screenshots-${{ github.ref }}-${{ inputs.source }}
     cancel-in-progress: true
 
 jobs:
@@ -20,6 +31,13 @@ jobs:
         timeout-minutes: 40
         steps:
             - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+            - name: Take the app as it was
+              if: inputs.source != ''
+              env:
+                  SOURCE: ${{ inputs.source }}
+              run: |
+                  git fetch --depth 1 origin "$SOURCE"
+                  git restore --source=FETCH_HEAD --worktree ios-app
             - name: Generate Xcode project
               working-directory: ios-app
               run: |
@@ -33,6 +51,8 @@ jobs:
                     -destination "generic/platform=iOS Simulator" -derivedDataPath "${RUNNER_TEMP}/dd" \
                     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | tail -30
             - name: Take the pictures
+              env:
+                  SHOTS: ${{ inputs.shots }}
               run: |
                   set -euo pipefail
                   xcrun simctl list devices available | grep iPhone
@@ -46,7 +66,7 @@ jobs:
                   xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
                   APP="$(find "${RUNNER_TEMP}/dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)"
                   mkdir -p shots
-                  for shot in light-journal light-piece light-discover dark-slides; do
+                  for shot in $SHOTS; do
                     xcrun simctl ui "$UDID" appearance "${shot%-*}"
                     xcrun simctl uninstall "$UDID" com.slowclaw.app || true
                     xcrun simctl install "$UDID" "$APP"
@@ -66,12 +86,15 @@ jobs:
                   path: shots/
                   retention-days: 14
             - name: Commit them to the branch
-              if: github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+              if: inputs.commit && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+              env:
+                  FOLDER: tools/store/shots${{ inputs.source != '' && '/before' || '' }}
               run: |
                   set -euo pipefail
-                  mkdir -p tools/store/shots
-                  cp shots/*.png tools/store/shots/
+                  git restore ios-app
+                  mkdir -p "$FOLDER"
+                  cp shots/*.png "$FOLDER/"
                   git config user.name "github-actions[bot]"
                   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
                   git add tools/store/shots
-                  git diff --cached --quiet || { git commit -m "New screenshots"; git push; }
+                  git diff --cached --quiet || { git commit -m "New screenshots"; git pull --rebase --autostash; git push; }

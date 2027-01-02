@@ -158,7 +158,7 @@ struct AppLockSection: View {
             }
             .disabled(lock.asking || (!lock.enabled && lock.unavailable != nil))
         } footer: {
-            Text((lock.enabled ? nil : lock.unavailable) ?? "Asks for Face ID, Touch ID or your passcode when you open SlowClaw. You can still record without unlocking.")
+            Text((lock.enabled ? nil : lock.unavailable) ?? "You can still record without unlocking.")
         }
     }
 }

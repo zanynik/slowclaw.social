@@ -52,8 +52,6 @@ struct AtlasView: View {
                     } label: {
                         Label("Link \(atlas.unmappedOlderCount) older \(atlas.unmappedOlderCount == 1 ? "entry" : "entries") to ideas", systemImage: "link")
                     }
-                } footer: {
-                    Text("New entries are linked automatically. This reads older ones once, on this iPhone.")
                 }
             }
             if !search.isEmpty {
@@ -188,11 +186,7 @@ struct IdeaDetailView: View {
                         TextField("What is it?", text: $summary, axis: .vertical).lineLimit(2...10)
                     }
                     if let thinking = p.thinking {
-                        Section {
-                            Text(thinking).font(.callout).textSelection(.enabled)
-                        } header: { Text("Where my thinking stands") } footer: {
-                            Text("Written from the entries below, and renewed when a new one changes it.")
-                        }
+                        Section("Where my thinking stands") { Text(thinking).font(.callout).textSelection(.enabled) }
                     }
                     Section {
                         Picker("Status", selection: Binding(get: { p.status }, set: { s in atlas.updatePage(pageID) { $0.status = s } })) {

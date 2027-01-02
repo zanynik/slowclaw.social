@@ -49,8 +49,8 @@ struct DiscoverView: View {
         NavigationStack {
             CardScroll(commenting: $noting) {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    if let s = looker.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
                     if discover.visible.isEmpty {
+                        if let s = looker.status { Text(s).font(.subheadline).foregroundStyle(.secondary) }
                         empty
                     } else {
                         chips
@@ -72,7 +72,6 @@ struct DiscoverView: View {
                             }
                         }
                     }
-                    DiscoverStatus()
                 }
                 .padding()
             } panel: { FindComments(find: $0) }
@@ -84,10 +83,10 @@ struct DiscoverView: View {
                 }
             }
             .refreshable { await cloud.sync(); writer.kick(); begin() }
-            .alert("Done", isPresented: Binding(get: { discover.confirmed != nil }, set: { if !$0 { discover.confirmed = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(discover.confirmed ?? "") }
-            .safeAreaInset(edge: .bottom) { if let f = discover.justPutAway { HiddenNote(find: f).id(f.id) } }
+            .safeAreaInset(edge: .bottom) {
+                if let text = discover.confirmed { PassingNote(text: text) { discover.confirmed = nil }.id(text) }
+                else if let f = discover.justPutAway { HiddenNote(find: f).id(f.id) }
+            }
             .sheet(item: $reading, onDismiss: finishReading) { f in
                 if let url = f.link { SafariView(url: url).ignoresSafeArea() }
             }
@@ -189,13 +188,32 @@ struct CaughtUp: View {
     }
 }
 
+/// Says for a few seconds that something worked. Nothing has to be tapped away.
+struct PassingNote: View {
+    let text: String
+    let done: () -> Void
+
+    var body: some View {
+        Text(text).font(.subheadline)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal).padding(.bottom, 8)
+            .task {
+                AccessibilityNotification.Announcement(text).post()
+                try? await Task.sleep(for: .seconds(5))
+                if !Task.isCancelled { withAnimation { done() } }
+            }
+    }
+}
+
 /// Offers for a few seconds to take a thumbs-down back.
 struct HiddenNote: View {
     @EnvironmentObject private var discover: DiscoverStore
     let find: Find
 
     var body: some View {
-        AwayNote(text: "Hidden. You will get less like this.", reasons: ["Not my subject", "Too basic", "Knew it already"],
+        AwayNote(text: "Less like this", reasons: ["Not my subject", "Too basic", "Knew it already"],
                  undo: { discover.toggle(.down, find) }, pick: { discover.sayWhy($0, find) },
                  done: { if discover.justPutAway?.id == find.id { discover.justPutAway = nil } })
     }
@@ -292,10 +310,9 @@ struct FindCard: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption2)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondary).contentShape(Rectangle())
             }
-        } else if find.isSurprise {
-            HStack(spacing: 6) { label; Text("· outside your usual subjects").font(.caption).foregroundStyle(.secondary) }
+            .buttonStyle(.plain)
         } else { label }
     }
 
@@ -331,12 +348,13 @@ struct FindCard: View {
         }
     }
 
+    private var isCut: Bool { !showsAll && (!find.why.isEmpty || BlockCard.isLong(find.gist)) }
     private var isPlain: Bool { find.youTubeID == nil && find.svg == nil }
 
     /// The hook, three lines of what it says, and after "more" the rest with why it is here.
     @ViewBuilder private var words: some View {
         if !isPlain { Text(find.headline).font(.headline) }
-        let cut = !showsAll && (!find.why.isEmpty || BlockCard.isLong(find.gist))
+        let cut = isCut
         if !find.gist.isEmpty { Text(find.gist).lineLimit(cut ? 3 : nil) }
         if cut {
             Button("more") { withAnimation { showsAll = true } }
@@ -353,12 +371,12 @@ struct FindCard: View {
         }
     }
 
-    /// The original: its title when the hook stands above, where it is from, and how long it takes.
+    /// The original: where it is from, how long it takes, and after "more" its title, when the hook stands above.
     private var sourceLine: some View {
         Button(action: open) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if find.headline != find.title { Text(find.title).font(.footnote.weight(.medium)).foregroundStyle(.primary) }
+                    if !isCut, find.headline != find.title { Text(find.title).font(.footnote.weight(.medium)).foregroundStyle(.primary) }
                     Text(find.details).font(.caption).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.leading)
@@ -417,12 +435,13 @@ extension Find {
 /// When the agent last looked, and every search it sent to the web.
 struct DiscoverStatus: View {
     @EnvironmentObject private var discover: DiscoverStore
+    @ObservedObject private var looker = OpenDiscover.shared
 
     var body: some View {
         if let run = discover.lastRun {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Last looked \(run.startedAt.formatted(.relative(presentation: .named)))").font(.footnote.weight(.semibold))
-                if !run.summary.isEmpty { Text(run.summary).font(.footnote).foregroundStyle(.secondary) }
+            Section {
+                Text("Last looked \(run.startedAt.formatted(.relative(presentation: .named)))")
+                if let s = looker.status ?? (run.summary.isEmpty ? nil : run.summary) { Text(s).font(.subheadline).foregroundStyle(.secondary) }
                 if !discover.searches.isEmpty {
                     // Every query, word for word, as it left.
                     DisclosureGroup("Searches sent to the web (\(discover.searches.count))") {
@@ -430,14 +449,12 @@ struct DiscoverStatus: View {
                             ForEach(discover.searches, id: \.self) { Text("“\($0)”") }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 4)
+                        .font(.subheadline)
                     }
-                    .font(.footnote)
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        } else if let s = looker.status {
+            Text(s).font(.subheadline).foregroundStyle(.secondary)
         }
     }
 }
@@ -448,7 +465,6 @@ struct FindComments: View {
 
     var body: some View {
         CommentPanel(prompt: "More like this, less of that?",
-                     hint: find.isOpen || CloudSync.shared.phoneOnly ? "This is read before the next look." : "Your agent reads this before it looks again.",
                      earlier: discover.reactions(for: find.id).filter { $0.kind == .note }.map(\.note)) { discover.addNote($0, find) }
     }
 }
@@ -476,13 +492,14 @@ struct DislikedFindsView: View {
     }
 }
 
-/// What was opened, and the way to what was disliked.
+/// What was looked for and opened, and the way to what was disliked.
 struct DiscoverHistoryView: View {
     @EnvironmentObject private var discover: DiscoverStore
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         List {
+            DiscoverStatus()
             let disliked = discover.disliked.count
             if disliked > 0 {
                 NavigationLink { DislikedFindsView() } label: { Label("Disliked (\(disliked))", systemImage: "hand.thumbsdown") }

@@ -88,8 +88,14 @@ struct JoinFeed: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(OpenModel.welcome(privateAI ? .sealed : .hosted), systemImage: privateAI ? "lock" : "paperplane")
-            Label("For Discover, general subjects, never your words, are looked up on the web. Every search is shown to you.", systemImage: "magnifyingglass")
+            Text(OpenModel.welcomeInShort(privateAI ? .sealed : .hosted))
+            DisclosureGroup("More about what is sent") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(OpenModel.welcome(privateAI ? .sealed : .hosted))
+                    Text("For Discover, general subjects, never your words, are looked up on the web. Discover's history lists every search.")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            }
             Button(action: join) {
                 HStack { if busy { ProgressView() }; Text("Agree and turn on my Feed") }.frame(maxWidth: .infinity)
             }
@@ -170,11 +176,10 @@ struct AskMakers: View {
     var body: some View {
         if writer.mapsIdeas, !privateAI, answer == nil {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Painted pictures and a voice", systemImage: "paintpalette").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(OpenModel.makers).font(.subheadline)
-                Button("Agree and use both") { answer = true }.buttonStyle(.borderedProminent)
+                Button("Agree") { answer = true }.buttonStyle(.borderedProminent)
                 Button("No, keep simple drawings") { answer = false }.buttonStyle(.bordered)
-                Link("Privacy", destination: SettingsView.privacy).font(.footnote)
+                Link("Privacy", destination: SettingsView.privacy).font(.subheadline)
             }
             .buttonStyle(.borderless)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,28 +218,20 @@ struct OpenStatus: View {
         AskMakers()
         if cloud.phoneOnly || writer.mapsIdeas {
             if writer.working || processor.activity != nil {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(processor.activity ?? writer.status ?? "Reading an entry…")
-                        Text("Keep SlowClaw open. What is not finished goes on when you come back.").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .font(.subheadline)
-                .padding(14)
-                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+                // The same words for every step, so that nothing on the screen keeps changing.
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Working on your Feed…") }
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else if let s = writer.status {
                 Text(s).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             if let q = writer.question {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label("Carry on from here", systemImage: "quote.opening").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(q).font(.system(.title3, design: .serif))
                         Spacer()
                         Button { writer.ask(nil) } label: { Image(systemName: "xmark") }.foregroundStyle(.secondary).accessibilityLabel("Dismiss")
                     }
-                    Text(q).font(.system(.title3, design: .serif))
                     Button { RecordRequest.shared.answer(q) } label: { Label("Answer by talking", systemImage: "mic") }.buttonStyle(.bordered)
                 }
                 .buttonStyle(.borderless)
