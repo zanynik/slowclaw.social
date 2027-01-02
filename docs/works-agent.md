@@ -311,13 +311,16 @@ passage. Take the form that suits it: a line that lands in one breath is a card,
 few sentences is a post, a thought that lives from how it was said is a clip.
 
 **What qualifies.** A stranger understands it without the journal, and it says something: a claim, an
-image, a question, an observation. No truisms that could be on any calendar, no advice nobody asked for. Hard
+image, a question, an observation. A card has to be true far beyond the owner, like a line people copy from a
+book: never a step, a plan, a cost or a finding from one project, where people would ask "what is this
+about?". Such a thought is a post or a picture story, which says early and in plain words what it is about. No truisms that could be on any calendar, no advice nobody asked for. Hard
 rule 2 applies as strictly as for voice clips: nothing private, about the employer or about other people.
 
 **Quote cards** go in the work `quote-cards` (create it once: kind `card`, title "Quote cards", a cover,
 no `page_id`). One block per card, `stage = 'image'`, `action = 'publish'`:
 - `body`: the message, 5 to 25 words. Use the owner's own words, tidied but never made to say something else.
-- `title`: 2 to 5 words, a label for lists and for the card's page. The Feed does not show it.
+- `title`: 2 to 6 words that say what the words are about ("On asking for help"), for lists and for the card's page.
+  Set it small above the words on the card, too.
 - `svg`: the card. `viewBox="0 0 1080 1350"`, an upright picture for social media, under 12 KB. Start from
   `docs/quote-card.svg` and give each card its own picture and colours, drawn from what it says; the last
   few cards should not look alike.
@@ -337,7 +340,7 @@ no `page_id`). One block per post, `stage = 'text'`, `action = 'publish'`:
 - `body`: the post as it goes out, 30 to 120 words. The first line makes someone stop, the rest pays it
   off. Short paragraphs, the owner's voice, first person. No hashtags, no emoji, no "Here's the thing", no
   call to like or follow.
-- `title`: 2 to 6 words, a label. Sharing sends only the `body`.
+- `title`: 2 to 8 words that say what it is about, the project or situation, for someone who knows neither. Sharing sends only the `body`.
 - `svg`: optional, a picture of 960×540 like the others, when one makes the post better. Then `stage = 'image'`.
 - `journal_ids`: the entry.
 

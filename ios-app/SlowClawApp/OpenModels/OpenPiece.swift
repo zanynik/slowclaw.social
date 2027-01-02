@@ -72,6 +72,8 @@ enum OpenPrompt {
     - Leave out health, documents, money, addresses, the employer, and private details about other people.
     - What was already made may say that the person liked or disliked it, and why. Go for more in the spirit of what they \
     liked, and nothing like what they disliked.
+    - It is read by strangers who know nothing of the person, their projects or the entry. What was said about one project or situation \
+    says so itself, early and in plain words ("a repair café run by neighbours"), not with a name only the person knows.
     - Write in the language of the entry, in the first person where it is the person's own thought.
     - Plain and concrete. No truisms, no advice nobody asked for, no hashtags, no emoji, no sales talk.
 
@@ -84,8 +86,8 @@ enum OpenPrompt {
         if kinds.contains(.story) { forms.append("story: a thought told in 4 to 6 simple pictures with a few words on each. It is offered only now and then, and people like it best, so when the entry has a thought that starts from a place, a thing or a comparison one can draw, and that takes a step or a turn, choose story for it before piece and post") }
         if kinds.contains(.told) { forms.append("told: the thought told back to the person by a calm voice in half a minute, with pictures and one comparison that opens another side of it. Also offered only now and then: choose it before piece and post when the entry circles around one thought that matters to them and is not quite clear yet") }
         if kinds.contains(.piece) { forms.append("piece: a passage, a short essay, a scene or an email, when the entry says something new that carries 100 to 350 words, or connects two ideas, or answers an open question") }
-        if kinds.contains(.card) { forms.append("card: one line of 5 to 25 words that lands in one breath and that a stranger understands") }
-        if kinds.contains(.post) { forms.append("post: a thought that needs 30 to 120 words and stands alone") }
+        if kinds.contains(.card) { forms.append("card: " + cardTest) }
+        if kinds.contains(.post) { forms.append("post: a thought that needs 30 to 120 words and stands alone, with room to say what it is about. Good for what was learned in one project") }
         if kinds.contains(.clip) { forms.append("clip: a passage of 40 to 150 words worth hearing in the person's own voice, with one complete thought and a strong first line") }
         return shared + """
         \n
@@ -95,10 +97,19 @@ enum OpenPrompt {
         The forms:
         - \(forms.joined(separator: "\n- "))
         Use one thought for one form only, and each form at most once. Do not repeat what was already made.
-        Answer with JSON only: {"make": [{"form": "...", "point": "one sentence: which thought, and what it says"}]}. \
+        Answer with JSON only: {"make": [{"form": "...", "point": "one sentence: which thought, and what it says", "about": "the project or situation \
+        it was said about, in 2 to 8 plain words, or empty when it holds for anyone's life"}]}. \
         For nothing: {"make": []}.
         """
     }
+
+    /// What may become a quote card. Said in the rules for a new entry and for a look back.
+    static let cardTest = """
+    one line of 5 to 25 words that lands in one breath and is true far beyond this person, like a line people copy from a book: whoever \
+    sees it with nothing around it understands it and finds their own life in it. Few entries have one. Never a step, a plan, a cost, a list or a \
+    finding from one project ("volunteers are easy to find, the room is the hard part"): people would ask "what is this about?". Tell \
+    such a thought in a form with room for its situation, or leave it out
+    """
 
     /// `looks`: what the pictures of a story can be painted in.
     static func write(_ kind: OpenKind, looks: [PictureLook] = []) -> String {
@@ -113,13 +124,15 @@ enum OpenPrompt {
         case .card:
             form = """
             Write the quote card: 5 to 25 words, the person's own words, tidied but never made to say something else.
-            {"title": "2 to 5 words, a label", "body": "the words on the card", "mood": "calm | warm | bright | wonder | tense"}
+            The title stands small above the words and says what they are about, for someone who sees only this card. It names the subject and repeats nothing of the words.
+            {"title": "2 to 6 words, such as: On asking for help", "body": "the words on the card", "mood": "calm | warm | bright | wonder | tense"}
             """
         case .post:
             form = """
             Write the post as it goes out: 30 to 120 words, short paragraphs. The first line makes someone stop, the rest \
             pays it off. No call to like or follow.
-            {"title": "2 to 6 words, a label", "body": "the post, with \\n\\n between paragraphs"}
+            The title stands above it and says what it is about: the project or situation, in words a stranger understands.
+            {"title": "2 to 8 words, such as: Opening a repair café", "body": "the post, with \\n\\n between paragraphs"}
             """
         case .clip:
             form = """
@@ -150,16 +163,30 @@ enum OpenPrompt {
         return (try? JSONSerialization.jsonObject(with: Data(answer[a...b].utf8))) as? [String: Any]
     }
 
-    struct Plan: Equatable { var kind: OpenKind; var point: String }
+    struct Plan: Equatable { var kind: OpenKind; var point: String; var about = ""
+
+        /// What the writing request says about it.
+        var wish: String { "Make this: \(kind.rawValue). The thought: \(point)" + (about.isEmpty ? "" : " It was said about: \(about). Let the reader know that.") }
+    }
 
     /// Nil when the answer cannot be read; empty when nothing should be made.
     static func plans(_ answer: String, allowed: [OpenKind]) -> [Plan]? {
         guard let list = json(answer)?["make"] as? [[String: Any]] else { return nil }
         var seen: Set<OpenKind> = []
         return list.compactMap { x in
-            guard let k = OpenKind(rawValue: x["form"] as? String ?? ""), allowed.contains(k), seen.insert(k).inserted else { return nil }
-            return Plan(kind: k, point: x["point"] as? String ?? "")
+            guard let k = OpenKind(rawValue: x["form"] as? String ?? ""), allowed.contains(k),
+                  let p = fitting(Plan(kind: k, point: x["point"] as? String ?? "", about: about(x)), allowed: allowed),
+                  seen.insert(p.kind).inserted else { return nil }
+            return p
         }
+    }
+
+    static func about(_ v: [String: Any]) -> String { String((v["about"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)) }
+
+    /// A quote card has no room for a situation: what needs one becomes a short post, or nothing.
+    static func fitting(_ p: Plan, allowed: [OpenKind]) -> Plan? {
+        guard p.kind == .card, !p.about.isEmpty else { return p }
+        return allowed.contains(.post) ? Plan(kind: .post, point: p.point, about: p.about) : nil
     }
 
     /// `quotes`: the passages of a clip, or the words of each picture of a story, which also has a `plan`.
@@ -206,8 +233,8 @@ enum OpenPrompt {
 
 /// Sets the words of a quote card on the phone, on a simple ground until the open model has drawn one (`OpenDraw`).
 enum OpenCard {
-    static func svg(_ words: String, mood: ClipMood, seed: String) -> String? {
-        svg(words, on: ground(mood: mood, seed: seed))
+    static func svg(_ words: String, about: String = "", mood: ClipMood, seed: String) -> String? {
+        svg(words, about: about, on: ground(mood: mood, seed: seed))
     }
 
     /// A plain ground: a sky, a sun and hills.
@@ -225,10 +252,16 @@ enum OpenCard {
         """
     }
 
-    /// The words on a ground the open model drew.
-    static func svg(_ words: String, on ground: String) -> String? {
+    /// The words on a ground the open model drew. `about`: what they are about, small above them, so that it goes along wherever the card goes.
+    static func svg(_ words: String, about: String = "", on ground: String) -> String? {
         guard let letters = letters(words), let end = ground.range(of: "</svg>", options: [.caseInsensitive, .backwards]) else { return nil }
-        return String(ground[..<end.lowerBound]) + letters + "</svg>"
+        return String(ground[..<end.lowerBound]) + label(about) + letters + "</svg>"
+    }
+
+    private static func label(_ about: String) -> String {
+        guard !about.isEmpty, about.count <= 60 else { return "" }
+        let wide = (about as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 100)]).width
+        return "<text x=\"100\" y=\"108\" font-family=\"Helvetica, Arial, sans-serif\" font-size=\"\(min(38, Int(widest / max(1, wide) * 100)))\" fill=\"#fff8ec\" opacity=\".85\">\(escape(about))</text>"
     }
 
     private static func letters(_ words: String) -> String? {
