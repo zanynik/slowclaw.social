@@ -45,13 +45,23 @@ enum OpenKind: String, CaseIterable {
         case .clip, .told: return "video"
         }
     }
-    /// How many in how many days. Six painted pictures cost as much as all the rest of a day.
+    /// How many in how many days. Six painted pictures cost about as much as all the rest of a day.
     var limit: (count: Int, days: Double) {
         switch self {
         case .piece: return (3, 1)
         case .card, .post, .clip: return (2, 1)
-        case .story, .told: return (2, 7)
+        case .story: return (4, 7)
+        case .told: return (2, 7)
         }
+    }
+
+    /// Whether there is room for one more. `made`: when the others of this kind were made, and whether their pictures were painted.
+    /// Stories come at most once a day, so that one busy day does not use up the week. While pictures are painted (`paints`),
+    /// the cheap drawn stories of before take no place away from them.
+    func hasRoom(after made: [(at: Date, painted: Bool)], paints: Bool, now: Date = Date()) -> Bool {
+        let counted = self == .story && paints ? made.filter(\.painted) : made
+        func since(_ days: Double) -> Int { counted.filter { $0.at > now.addingTimeInterval(-days * 86_400) }.count }
+        return since(limit.days) < limit.count && (self != .story || since(0.8) == 0)
     }
 }
 
