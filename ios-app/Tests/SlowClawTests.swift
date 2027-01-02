@@ -117,6 +117,8 @@ final class BackupTests: XCTestCase {
         do { _ = try await OpenModel.speak(["Hello"], voice: "af_heart"); XCTFail("spoken without a yes") } catch { XCTAssertEqual(error as? OpenModel.Cannot, .notHere) }
         d.set(true, forKey: OpenModel.makersKey)
         XCTAssertTrue(OpenModel.mayPaint)
+        // The one yes names everyone who gets something.
+        for name in ["DeepInfra", "OpenRouter", "Microsoft Azure", "Together"] { XCTAssertTrue(OpenModel.welcomeInShort(.hosted).contains(name), name) }
         d.set(true, forKey: OpenModel.privateKey)
         XCTAssertFalse(OpenModel.mayPaint)
     }

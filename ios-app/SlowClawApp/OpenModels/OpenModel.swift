@@ -14,17 +14,17 @@ enum OpenModel {
     nonisolated static let privateKey = "slowclaw.open.private"
     nonisolated static var route: Route { UserDefaults.standard.bool(forKey: privateKey) ? .sealed : .hosted }
     nonisolated static let name = "DeepSeek V4.1 Flash"
-    /// The painter and the computer voice came later than the Feed, at two more companies. Whoever agreed to the Feed before is
-    /// asked once more. No value: not asked yet. Until there is a yes, stories are drawn, nothing is read aloud, and nothing goes there.
+    /// The painter and the computer voice. The yes that turns the Feed on covers them. Whoever turned it on before they existed is
+    /// asked once (`MakersSheet`). No value: not asked yet. Until there is a yes, stories are drawn, nothing is read aloud, and nothing goes there.
     nonisolated static let makersKey = "slowclaw.open.makers"
     nonisolated static var makersAllowed: Bool { UserDefaults.standard.bool(forKey: makersKey) }
     nonisolated static var mayPaint: Bool { route == .hosted && makersAllowed }
-    nonisolated static let makers = "Paint your picture stories, and now and then read a thought aloud? Descriptions of the pictures go to Microsoft Azure, and the lines to read go to Together, over our server and OpenRouter. Both promise to keep nothing and not to train on it. Your entry itself does not go to them."
+    nonisolated static let makers = "For that, descriptions of the pictures go to Microsoft Azure, and the lines to read go to a company called Together, over our server and OpenRouter. Both promise to keep nothing and not to train on it. Your entry itself does not go to them. You can change this in Settings."
 
     /// Before someone turns the Feed on: who gets what, in a few lines. `welcome` has the rest, one tap away.
     nonisolated static func welcomeInShort(_ route: Route) -> String {
         switch route {
-        case .hosted: return "Your iPhone sends an entry, and at times older ones, to an open AI model at an outside company, such as DeepInfra, over our server and OpenRouter. Descriptions of pictures go to Microsoft Azure, and lines to read aloud go to Together. They can be read while the work is done. These companies promise to keep nothing and not to train on it."
+        case .hosted: return "AI at outside companies writes, paints and reads aloud for you. Your iPhone sends entries, over our server and OpenRouter, to an open model at a company such as DeepInfra. Microsoft Azure gets only descriptions of pictures, and Together only the lines to read aloud. All of it can be read while the work is done, and these companies promise to keep nothing and not to train on it."
         case .sealed: return "Your iPhone locks an entry, and at times older ones, and sends them to an open AI model in a sealed machine. Nobody else can read them, and they are not kept."
         }
     }

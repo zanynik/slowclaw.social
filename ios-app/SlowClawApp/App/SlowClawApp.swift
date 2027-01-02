@@ -113,6 +113,7 @@ struct RootView: View {
     @State private var showRecorder = false
     @State private var didAutoOpen = false
     @State private var showWelcome = false
+    @State private var askMakers = false
     @State private var recordAfterWelcome = false
     @ObservedObject private var recordRequest = RecordRequest.shared
     @ObservedObject private var note = DailyNote.shared
@@ -146,6 +147,7 @@ struct RootView: View {
                 if recordAfterWelcome { recordAfterWelcome = false; tab = .journal; showRecorder = true }
             }) { WelcomeView(record: $recordAfterWelcome) }
         }
+        .background { Color.clear.sheet(isPresented: $askMakers) { MakersSheet() } }
         .onAppear {
             #if DEBUG
             SampleData.loadIfAsked()
@@ -158,13 +160,21 @@ struct RootView: View {
                 showRecorder = true
             } else if WelcomeView.isNeeded {
                 showWelcome = true
+            } else if MakersSheet.isNeeded {
+                askMakers = true
             }
+        }
+        .onChange(of: tab) { _, tab in
+            // When something else was open at the start, or the Feed went to the ordinary way since.
+            if tab == .feed, !showRecorder, !showWelcome, MakersSheet.isNeeded { askMakers = true }
         }
         .onChange(of: recordRequest.pending) { _, pending in
             // Siri / Action Button / Shortcuts asked to record.
             // While locked, the lock screen takes it.
             guard pending, !lock.locked else { return }
             recordRequest.pending = false
+            // The question comes back with the Feed.
+            askMakers = false
             tab = .journal
             showRecorder = true
         }
@@ -174,7 +184,7 @@ struct RootView: View {
             note.openFeed = false
             tab = .feed
         }
-        .modifier(PublishAlert(busy: showRecorder || showWelcome))
+        .modifier(PublishAlert(busy: showRecorder || showWelcome || askMakers))
         .alert("Storage problem", isPresented: Binding(
             get: { store.loadError != nil },
             set: { if !$0 { store.loadError = nil } })) {
