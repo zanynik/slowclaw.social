@@ -1199,7 +1199,7 @@ final class OpenModelTests: XCTestCase {
         XCTAssertEqual(choice(#"{"do": "ask", "question": "Who sits there in winter?"}"#), .ask("Who sits there in winter?"))
         XCTAssertEqual(choice(#"{"do": "ask", "question": "Who sits there in winter?"}"#, ask: false), .nothing)
         let rules = OpenQuiet.rules([.card], improve: false, ask: true)
-        XCTAssertTrue(rules.contains("card, one line") && rules.contains(#""do": "ask""#) && rules.contains(OpenSafety.limits))
+        XCTAssertTrue(rules.contains("card, in their words: one line") && rules.contains(#""do": "ask""#) && rules.contains(OpenSafety.limits))
         XCTAssertFalse(rules.contains("improve") || rules.contains("piece, a passage"))
     }
 
