@@ -92,6 +92,9 @@ struct JournalListView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showTodos) { TodosView() }
+            #if DEBUG
+            .onAppear { if SampleData.opensSettings { showSettings = true } }
+            #endif
             .fileImporter(isPresented: $showImporter, allowedContentTypes: AudioImport.types,
                           allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result {

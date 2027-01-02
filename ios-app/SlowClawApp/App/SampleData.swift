@@ -7,13 +7,16 @@ import Foundation
 enum SampleData {
     static var tab: AppTab? {
         switch UserDefaults.standard.string(forKey: "sample") {
-        case "journal": return .journal
+        case "journal", "settings": return .journal
         case "feed", "piece", "slides": return .feed
         case "projects": return .projects
         case "discover": return .discover
         default: return nil
         }
     }
+
+    /// For a picture of Settings.
+    static var opensSettings: Bool { UserDefaults.standard.string(forKey: "sample") == "settings" }
 
     static func loadIfAsked() {
         guard tab != nil, Store.shared.visibleJournals.isEmpty else { return }
