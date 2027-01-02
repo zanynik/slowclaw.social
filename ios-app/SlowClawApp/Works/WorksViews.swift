@@ -261,6 +261,8 @@ struct BlockCard: View {
             } else if inFeed, let w = works.work(block.homeID) {
                 NavigationLink { WorkView(workID: w.id, focus: block.id) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        // In a collection, and published as part of it.
+                        if w.isCollection { Image(systemName: w.symbol).font(.caption2).accessibilityLabel("In") }
                         Text(topLine(w)).font(.caption).lineLimit(2).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                         if block.isRenewed, works.changes(of: block) == nil { Text("Updated").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor) }

@@ -134,6 +134,7 @@ book's page in the commons appears with the first one and grows with the rest. S
 
 When a new piece clearly carries a book or a series of essays further, the open model puts it at the end. Books from the time of the works
 agent grow this way, too: they stay in the database, while the new chapters are only on the iPhone, and on the book's page once published.
+Unpublished cards, posts, picture stories and clips go into the collection they were said about, each once; the top line of a piece shows the collection with its symbol, before and after Publish. What is published never moves by itself.
 
 ### The commons
 
