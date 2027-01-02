@@ -1271,6 +1271,19 @@ final class OpenModelTests: XCTestCase {
 
     // MARK: - Painted pictures and thoughts told back
 
+    func testStoriesKeepComing() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func ago(_ days: Double, painted: Bool = true) -> (at: Date, painted: Bool) { (now.addingTimeInterval(-days * 86_400), painted) }
+        let drawn = [ago(0.1, painted: false), ago(3, painted: false), ago(4, painted: false), ago(5, painted: false)]
+        XCTAssertTrue(OpenKind.story.hasRoom(after: drawn, paints: true, now: now), "drawn stories take no place from painted ones")
+        XCTAssertFalse(OpenKind.story.hasRoom(after: drawn, paints: false, now: now))
+        XCTAssertTrue(OpenKind.story.hasRoom(after: [ago(1), ago(3), ago(6)], paints: true, now: now))
+        XCTAssertFalse(OpenKind.story.hasRoom(after: [ago(0.5)], paints: true, now: now), "one a day")
+        XCTAssertFalse(OpenKind.story.hasRoom(after: [ago(1), ago(2), ago(3), ago(6)], paints: true, now: now))
+        XCTAssertFalse(OpenKind.told.hasRoom(after: [ago(2), ago(3)], paints: true, now: now))
+        XCTAssertTrue(OpenKind.card.hasRoom(after: [ago(0.1)], paints: true, now: now))
+    }
+
     func testLooksTakeTurns() {
         XCTAssertEqual(PictureLook.offer(after: []), PictureLook.allCases)
         XCTAssertEqual(PictureLook.offer(after: [("ink", false), ("clay", false), ("lino", false), ("paper", true)]), [.painted, .lino, .photo])
