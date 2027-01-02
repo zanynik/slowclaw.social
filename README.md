@@ -74,7 +74,7 @@ share. The agent makes at most two of each a day. Publish puts them in the commo
 
 **Picture stories** are several upright pictures to swipe through, with dots under them: an idea explained step by step, or a scene of a
 script told in pictures. At most two a day. The commons lists them on a page of their own, slowclaw.social/commons/picture-stories/. Share hands all pictures to another app in order, for example for an Instagram carousel.
-The open model makes them too, straight from a journal idea and without a script: 4 to 6 pictures in one place that change with the thought, at most two a week. They come into the Feed when the last picture is there. An image model paints them in one of six looks (gouache, ink,
+The open model makes them too, straight from a journal idea and without a script: 4 to 6 pictures in one place that change with the thought, at most one a day and four a week. They come into the Feed when the last picture is there. An image model paints them in one of six looks (gouache, ink,
 linocut, cut paper, clay, photograph): the open model takes the look that fits the story, the looks of the last two stories rest, and so does for longer
 the look of a story that was disliked. With Private AI on, or when the painter fails, they are drawn as simple shapes. **Make video** under a story turns it into a video with music, only when it is tapped.
 

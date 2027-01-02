@@ -608,12 +608,11 @@ final class OpenWriter: ObservableObject {
     }
 
     private func mayMake(_ kind: OpenKind) -> Bool {
-        let since = Date().addingTimeInterval(-kind.limit.days * 86_400)
-        let blocks = WorksStore.shared.blocks
-        let made = blocks.filter { $0.isOpen && $0.createdAt > since && OpenKind(workID: $0.workID) == kind }.count
+        let now = Date(), blocks = WorksStore.shared.blocks
+        let made = blocks.filter { $0.isOpen && OpenKind(workID: $0.workID) == kind }.map { (at: $0.createdAt, painted: $0.look != nil) }
         // A change to a story that is in the Feed is no new one.
-        let waiting = stories.filter { s in OpenKind(workID: s.workID) == kind && !blocks.contains { $0.id == s.id } }.count
-        return made + waiting < kind.limit.count
+        let waiting = stories.filter { s in OpenKind(workID: s.workID) == kind && !blocks.contains { $0.id == s.id } }.map { _ in (at: now, painted: true) }
+        return kind.hasRoom(after: made + waiting, paints: OpenModel.mayPaint, now: now)
     }
 
     /// Nil when two answers in a row were not usable: then the piece is left out.
