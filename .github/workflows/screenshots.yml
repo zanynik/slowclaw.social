@@ -14,12 +14,15 @@ on:
                 description: also commit them to the branch
                 type: boolean
                 default: true
+            source:
+                description: an earlier commit to take the app from, for pictures of how it was (they go to shots/before)
+                default: ""
 
 permissions:
     contents: write
 
 concurrency:
-    group: screenshots-${{ github.ref }}
+    group: screenshots-${{ github.ref }}-${{ inputs.source }}
     cancel-in-progress: true
 
 jobs:
@@ -28,6 +31,13 @@ jobs:
         timeout-minutes: 40
         steps:
             - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+            - name: Take the app as it was
+              if: inputs.source != ''
+              env:
+                  SOURCE: ${{ inputs.source }}
+              run: |
+                  git fetch --depth 1 origin "$SOURCE"
+                  git restore --source=FETCH_HEAD --worktree ios-app
             - name: Generate Xcode project
               working-directory: ios-app
               run: |
@@ -77,11 +87,14 @@ jobs:
                   retention-days: 14
             - name: Commit them to the branch
               if: inputs.commit && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+              env:
+                  FOLDER: tools/store/shots${{ inputs.source != '' && '/before' || '' }}
               run: |
                   set -euo pipefail
-                  mkdir -p tools/store/shots
-                  cp shots/*.png tools/store/shots/
+                  git restore ios-app
+                  mkdir -p "$FOLDER"
+                  cp shots/*.png "$FOLDER/"
                   git config user.name "github-actions[bot]"
                   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
                   git add tools/store/shots
-                  git diff --cached --quiet || { git commit -m "New screenshots"; git push; }
+                  git diff --cached --quiet || { git commit -m "New screenshots"; git pull --rebase --autostash; git push; }
